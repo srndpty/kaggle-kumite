@@ -156,7 +156,11 @@ def run(
     labels, splits, evaluation = evaluation_for(feb, mar, digest)
     store, spec = RunStore(COMP), source(plan_path, trial)
 
-    def fold(_train: np.ndarray, _valid: np.ndarray) -> FoldOutput:
+    def fold(train_idx: np.ndarray, valid_idx: np.ndarray) -> FoldOutput:
+        if not np.array_equal(train_idx, np.arange(feb.height)) or not np.array_equal(
+            valid_idx, np.arange(feb.height, feb.height + mar.height)
+        ):
+            raise ValueError("固定月分割と学習・検証インデックスが一致しません")
         start = perf_counter()
         booster = fit(trial, feb)
         scores = predict(booster, trial, mar)
@@ -191,10 +195,7 @@ def main() -> None:
     path = args.plan.resolve()
     raw = json.loads(path.read_text(encoding="utf-8-sig"))
     plan = SelectionPlan(tuple(raw["candidates"]), float(raw["tolerance"]))
-    frames, digest = load_snapshots(
-        *(("feb", "mar", "apr") if args.action == "export" else ("feb", "mar"))
-    )
-    feb, mar = frames[:2]
+    (feb, mar), digest = load_snapshots("feb", "mar")
     if args.action == "cv":
         for run_id in args.run_ids or plan.candidates:
             run(run_id, path, plan, feb, mar, digest)
@@ -218,17 +219,23 @@ def main() -> None:
         parser.error("--export-id が必要です")
     choice = verify_selection(store, plan, args.receipt, assess)
     trial = purpose(choice.winner)
-    apr = frames[2]
+    (apr,), april_digest = load_snapshots("apr")
+    provenance = {"cv_identity": digest, "inference_identity": april_digest}
 
     def write(output: Path, _record: object) -> None:
         scores = predict(fit(trial, pl.concat([feb, mar])), trial, apr)
         apr.select(ID).with_columns(pl.Series(TARGET, scores)).write_csv(output / "submission.csv")
+        (output / "input-provenance.json").write_text(
+            json.dumps(provenance, sort_keys=True), encoding="utf-8"
+        )
 
     def validate(output: Path) -> None:
         frame = pl.read_csv(output / "submission.csv", schema_overrides={ID: pl.String})
         if frame.columns != [ID, TARGET] or not frame[ID].equals(apr[ID]):
             raise ValueError("提出 ID または列順が不正です")
         check_scores(frame[TARGET].to_numpy(), apr.height)
+        if json.loads((output / "input-provenance.json").read_text(encoding="utf-8")) != provenance:
+            raise ValueError("提出入力の来歴が一致しません")
 
     print(
         publish_export(
@@ -239,7 +246,7 @@ def main() -> None:
             assess=assess,
             source=source(path, trial),
             write=write,
-            required_outputs=("submission.csv",),
+            required_outputs=("submission.csv", "input-provenance.json"),
             validate_outputs=validate,
         )
     )

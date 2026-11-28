@@ -54,4 +54,8 @@ uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-
 if ($LASTEXITCODE) { throw '提出生成に失敗' }
 ```
 
-ベースラインは `selection-plan-baseline.json` で E00-external を単独選定し、export ID を baseline とする。既存 run の再実行では新しい run ID を事前に登録する。
+ベースラインは `selection-plan-baseline.json` で E00-external を単独選定し、export ID を baseline とする。再実行する場合は、新しい run ID と構成の対応を `src/train.py` の `purpose()` で受理できるようにし、候補計画へ登録する。
+
+同日の元ファイル行順は再現用のタイブレークで、実際の時刻順は確認できていない。「最新」はこの順序で定義した契約状態の代理。版間で全項目が一致する新版の行は、旧版に同じ内容が１件でもあれば全件除外する。旧版内の重複と、新版にしかない同一行の重複は保持する。
+
+現行コードは元 CSV・特徴量生成コード・２月と３月の Parquet を CV の識別子に含める。export では４月の入力識別子も別途、証跡付き成果物に保存する。既存 run と既存提出はコミット `464c507` 時点の識別子に対応する。現行コードで新規 export する場合は新しい run ID で CV から実行する。

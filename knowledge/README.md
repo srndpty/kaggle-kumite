@@ -95,3 +95,4 @@
 | [K058](K058-negative-subsampling-for-rare-positives.md) | 仮説 | #069 の LightGBM は学習 fold の陽性対陰性を 1:5 にすると OOF pAUC 0.02018 → 0.15543。確率 0/1 への飽和も解消 |
 | [K059](K059-hard-negatives-for-audio-tags.md) | 仮説 | #085 で弱い背景窓の半数を種別の誤検出窓に置換すると OOF lwlrap 0.347081 → 0.305969 |
 | [K060](K060-other-discourses-as-context.md) | 仮説 | #052 で対象論証に同じエッセイの他の論証を加えると OOF LogLoss 0.805329 → 0.751580 |
+| [K061](K061-label-availability-in-temporal-validation.md) | 仮説 | #036 では学習ラベルの観測期間が翌月の特徴量締切を越えた |

@@ -1,5 +1,6 @@
 """公式 CSV と特徴量 Parquet の指紋を記録する。"""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -22,6 +23,12 @@ def feature_hash() -> str:
     return files_sha256([Path(__file__), Path(__file__).with_name("features.py")])
 
 
+def history_for(name: str, old: pl.LazyFrame, updated: pl.LazyFrame) -> pl.LazyFrame:
+    if name != "apr":
+        return old
+    return pl.concat([old, updated.join(old, on=list(RAW), how="anti", maintain_order="left")])
+
+
 def prepare() -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     digest = source_hash()
@@ -30,13 +37,7 @@ def prepare() -> None:
     cohorts = [read_cohort(DATA / name, labeled=i < 2) for i, name in enumerate(TABLES[:3])]
     hashes = {}
     for i, (name, cohort, cutoff) in enumerate(zip(SNAPSHOTS, cohorts, CUTOFFS, strict=True)):
-        history = old
-        if name == "apr":
-            # 同一内容の新版行は旧版にある分を取り除き、新版にのみ存在する行を後ろに足す。
-            history = pl.concat(
-                [old, updated.join(old, on=list(RAW), how="anti", maintain_order="left")]
-            )
-        frame = make_snapshot(cohort, history, cutoff)
+        frame = make_snapshot(cohort, history_for(name, old, updated), cutoff)
         output = CACHE / f"{name}.parquet"
         staged = output.with_suffix(".tmp")
         frame.write_parquet(staged)
@@ -83,7 +84,12 @@ def load_snapshots(*names: str) -> tuple[list[pl.DataFrame], str]:
         if file_sha256(path) != manifest["parquet"][name]:
             raise ValueError(f"保存特徴量が不一致です: {name}")
         frames.append(pl.read_parquet(path))
-    return frames, digest
+    identity = {
+        "inputs": digest,
+        "features": manifest["features"],
+        "parquet": {name: manifest["parquet"][name] for name in names},
+    }
+    return frames, hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
 if __name__ == "__main__":

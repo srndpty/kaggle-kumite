@@ -29,6 +29,28 @@ P4 の OOF ROC-AUC は E00 0.67181、E01 0.68314、E02 0.69274、E03 0.67785。�
 ## P5–P6　上位解法と最終候補
 
 - １位 Bing Bai の解説では、ユーザーごとのアーティスト・言語・再生経路の条件付き頻度や、ユーザー×楽曲・アーティストの SVD を使った。 [１位本人の解説](https://www.kaggle.com/competitions/kkbox-music-recommendation-challenge/writeups/bing-bai-a-brief-introduction-to-the-1st-place-sol)
-- ６位チームの発表資料は、ユーザー×楽曲の行列分解と近傍ベースの協調フィルタリングに加え、アーティストや作曲者などのユーザー内類似度を記載している。 [６位チームの発表資料](https://kenluck2001.github.io/static/publications/wsdm-kaggle-kenneth.pdf)
+- ３位 Vasiliy Rubtsov の公開コードでは、前回の聴取からの間隔と LightFM の潜在表現を使い、XGBoost と CatBoost を学習した。 [３位本人の公開コード](https://github.com/VasiliyRubtsov/wsdm_music_recommendations/blob/master/pipeline.ipynb)
 
 E04 は E00 に、ユーザーの学習行のうち対象曲と同一の `artist_name` が占める割合を１列加える。E03 が再生 UI の利用を測るのに対し、E04 は曲をまたぐアーティストの選好を測る。アーティスト名は配布文字列をそのまま比較し、対象名が欠損または分母が０なら特徴量を欠損とする。同一ペア除外と fold 内集約は E03 と同じ。最終候補の再実行 ID と採用順は `selection-plan-final.json` に固定した。
+
+## 最終評価
+
+最終採用は E02-final（楽曲出現件数）。ROC-AUC は OOF 0.692737、Kaggle Public 0.61744、Private 0.62019。E00 の外部スコアは Public 0.61937、Private 0.62533 で、CV と外部評価の順位が逆転した。 [実験レポート](report.md)
+
+## 再現手順
+
+公式の４つの CSV を `data/` 直下に展開し、リポジトリルートで実行する。再現計画の `-repro` ID は同梱の実験ログで未使用。実行済みの作業コピーで繰り返す場合は、`trial_for()` の許可する新しい接尾辞を追加し、候補計画と比較コマンド、選定記録名、export ID を更新する。
+
+```powershell
+$d = 'competitions/035-kkbox-music-recommendation-challenge'
+$plan = "$d/selection-plan-repro.json"
+$receipt = "$d/outputs/selection-repro.json"
+uv run python "$d/src/train.py" cv --plan $plan
+if ($LASTEXITCODE) { throw '学習に失敗' }
+uv run python "$d/src/compare.py" E00-repro E01-repro E02-repro E03-repro E04-repro
+if ($LASTEXITCODE) { throw '比較に失敗' }
+uv run python "$d/src/train.py" select --plan $plan --receipt $receipt
+if ($LASTEXITCODE) { throw '選定に失敗' }
+uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final-repro
+if ($LASTEXITCODE) { throw '提出生成に失敗' }
+```

@@ -1,0 +1,1 @@
+{"evidence": {"E00-external": "6fd43f85005674169f451a3b1d4eb728d7a331e428edebd4226a8780d3b7a602"}, "plan": {"candidates": ["E00-external"], "tolerance": 0.001}, "scores": {"E00-external": 0.6718136798376073}, "winner": "E00-external"}

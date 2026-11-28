@@ -33,5 +33,6 @@ EloやAmerican Expressの取引履歴で、主表・全履歴集約・期間別�
 | #004 Home Credit | E01→E02 / E03 / E04 | seed42のfold平均AUC差 +0.005721 / +0.005666 / +0.005559 |
 | [#007 IEEE-CIS Fraud Detection](../competitions/007-ieee-fraud-detection/report.md) | E01 → E05 | カード近似キーの過去平均額に対する取引額の比率を追加し、時系列 CV の平均 AUC は +0.003303。キー欠損の集団では低下。全行再学習では Public +0.001907、Private −0.001518。 |
 | [#005 Home Credit Stability](../competitions/005-home-credit-credit-risk-model-stability/report.md) | E00 → E01 | 過去申込件数・経過日数を追加し、3窓平均安定性スコア +0.00512。 |
+| [#036 KKBox Churn](../competitions/036-kkbox-churn-prediction-challenge/report.md) | E00 → E01 | 最新取引に全履歴の集約を加えると翌月 LogLoss −0.001306。２月にもいた会員では +0.00001、３月のラベル集合に初登場の会員では −0.01434。 |
 
 [実験ログ](../competitions/004-home-credit-default-risk/experiments.jsonl) / [振り返り](../competitions/004-home-credit-default-risk/report.md)

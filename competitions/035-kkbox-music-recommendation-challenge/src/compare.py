@@ -4,11 +4,22 @@ import argparse
 import json
 
 import numpy as np
-from features import PAIR, SEED, load_events
-from train import COMP, DATA, auc, evaluation_for
+import polars as pl
+from features import PAIR, SEED, add_count, load_events
+from train import (
+    COMP,
+    DATA,
+    auc,
+    check_inputs,
+    evaluation_for,
+    inference_files,
+    load_train,
+    train_files,
+    validate_submission,
+)
 
 from kumite.provenance import files_sha256
-from kumite.quality_gates import dense_oof, verify_cv_run
+from kumite.quality_gates import dense_oof, verify_cv_run, verify_export
 from kumite.runs import RunStore
 
 
@@ -32,9 +43,64 @@ class WeightedAUC:
         return float(np.dot(positives, np.cumsum(negatives) - 0.5 * negatives) / pairs)
 
 
-def report(ids: list[str], draws: int) -> dict[str, object]:
-    events = load_events(DATA, "train")
-    digest = files_sha256(DATA / name for name in ("train.csv", "songs.csv"))
+def song_bands(counts: np.ndarray) -> dict[str, np.ndarray]:
+    return {
+        "unseen_song": counts == 0,
+        "song_1_to_5": (counts >= 1) & (counts <= 5),
+        "song_6_to_49": (counts >= 6) & (counts <= 49),
+        "song_50_plus": counts >= 50,
+    }
+
+
+def export_diagnostics(
+    export_id: str,
+    events: pl.DataFrame,
+    digest: str,
+    cv_counts: np.ndarray,
+    scores: dict[str, np.ndarray],
+) -> dict[str, object]:
+    exports = RunStore(COMP / "outputs" / "exports")
+    verify_export(exports, export_id)
+
+    def read(name: str) -> str:
+        return exports.artifact_path(export_id, name).read_text(encoding="utf-8")
+
+    selection = json.loads(read("selection.json"))
+    winner = selection["winner"]
+    if winner not in scores:
+        raise ValueError(f"export の採用 run を比較対象に指定してください: {winner}")
+    paths = inference_files(DATA)
+    provenance = json.loads(read("input-provenance.json"))
+    inference = files_sha256(paths)
+    if provenance != {"train": digest, "inference": inference}:
+        raise ValueError("保存済み export と入力の指紋が一致しません")
+    test = load_events(DATA, "test")
+    submission = pl.read_csv(exports.artifact_path(export_id, "submission.csv"))
+    validate_submission(submission, pl.read_csv(DATA / "sample_submission.csv"))
+    test_counts = add_count(
+        test.select("song_id"), events, ("song_id",), "song_count", exclude_pair=False
+    )["song_count"].to_numpy()
+
+    quantiles = [0.10, 0.50, 0.90, 0.99]
+    result = {}
+    for name, counts, values in (
+        ("cv", cv_counts, scores[winner]),
+        ("test", test_counts, submission["target"].to_numpy()),
+    ):
+        result[name] = {
+            "frequency": np.quantile(counts, quantiles).tolist(),
+            "frequency_bands": {
+                band: float(mask.mean()) for band, mask in song_bands(counts).items()
+            },
+            "probability_mean": float(values.mean()),
+            "probability": np.quantile(values, quantiles).tolist(),
+        }
+    check_inputs(paths, inference)
+    return {"winner": winner, "quantiles": quantiles, "distribution": result}
+
+
+def report(ids: list[str], draws: int, export_id: str | None = None) -> dict[str, object]:
+    events, digest = load_train(DATA)
     labels, splits, _ = evaluation_for(events, digest)
     assess = dense_oof(labels, splits, auc, expected_shape=labels.shape, data_hash=digest)
     store = RunStore(COMP)
@@ -60,10 +126,7 @@ def report(ids: list[str], draws: int) -> dict[str, object]:
     slices = {}
     for name, mask in {
         "unseen_user": counts[0] == 0,
-        "unseen_song": counts[1] == 0,
-        "song_1_to_5": (counts[1] >= 1) & (counts[1] <= 5),
-        "song_6_to_49": (counts[1] >= 6) & (counts[1] <= 49),
-        "song_50_plus": counts[1] >= 50,
+        **song_bands(counts[1]),
     }.items():
         y = labels[mask]
         slices[name] = {
@@ -100,17 +163,29 @@ def report(ids: list[str], draws: int) -> dict[str, object]:
             if len(valid_delta)
             else None,
         }
-    return {"baseline": ids[0], "draws": draws, "intervals": intervals, "slices": slices}
+    result: dict[str, object] = {
+        "baseline": ids[0],
+        "draws": draws,
+        "intervals": intervals,
+        "slices": slices,
+    }
+    if export_id is not None:
+        result["export_diagnostics"] = export_diagnostics(
+            export_id, events, digest, counts[1], scores
+        )
+    check_inputs(train_files(DATA), digest)
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_ids", nargs="+")
     parser.add_argument("--draws", type=int, default=200)
+    parser.add_argument("--export-id")
     args = parser.parse_args()
     if args.draws < 1:
         parser.error("--draws は正の整数が必要です")
-    print(json.dumps(report(args.run_ids, args.draws), allow_nan=False))
+    print(json.dumps(report(args.run_ids, args.draws, args.export_id), allow_nan=False))
 
 
 if __name__ == "__main__":

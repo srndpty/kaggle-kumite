@@ -47,6 +47,11 @@ HYPOTHESES = {
     "E03": "ユーザーの同一再生経路の利用比率が個人差を捉える",
     "E04": "同じアーティストの楽曲を選ぶ傾向が再聴取の順位を補う",
 }
+RUN_TRIALS = {
+    **{f"E{i:02}": f"E{i:02}" for i in range(4)},
+    "E00-external": "E00",
+    **{f"{trial}-{suffix}": trial for trial in HYPOTHESES for suffix in ("final", "repro")},
+}
 SHARED = (
     "__init__",
     "crossfit",
@@ -61,10 +66,36 @@ SHARED = (
 
 
 def trial_for(run_id: str) -> str:
-    trial, _, suffix = run_id.partition("-")
-    if trial not in HYPOTHESES or suffix not in {"", "external", "final", "repro"}:
+    if run_id not in RUN_TRIALS:
         raise ValueError(f"未知の run ID: {run_id}")
-    return trial
+    return RUN_TRIALS[run_id]
+
+
+def validate_candidates(store: RunStore, plan: SelectionPlan) -> None:
+    for run_id in plan.candidates:
+        if store.record(run_id).params.get("trial") != trial_for(run_id):
+            raise ValueError(f"候補と保存済みの実験設定が一致しません: {run_id}")
+
+
+def train_files(data: Path) -> tuple[Path, ...]:
+    return (data / "train.csv", data / "songs.csv")
+
+
+def inference_files(data: Path) -> tuple[Path, ...]:
+    return tuple(data / name for name in ("songs.csv", "test.csv", "sample_submission.csv"))
+
+
+def check_inputs(paths: tuple[Path, ...], digest: str) -> None:
+    if files_sha256(paths) != digest:
+        raise ValueError("処理中に入力が変更されました")
+
+
+def load_train(data: Path) -> tuple[pl.DataFrame, str]:
+    paths = train_files(data)
+    digest = files_sha256(paths)
+    events = load_events(data, "train")
+    check_inputs(paths, digest)
+    return events, digest
 
 
 def source(plan: Path, trial: str) -> SourceSpec:
@@ -138,7 +169,13 @@ def cv(
     if len(set(run_ids)) != len(run_ids) or not set(run_ids) <= set(plan.candidates):
         raise ValueError("run ID は候補計画に登録された重複のない ID を指定してください")
     labels, splits, evaluation = evaluation_for(events, digest)
+    paths = train_files(DATA)
+
+    def check_before_publish(_: Path) -> None:
+        check_inputs(paths, digest)
+
     for run_id in run_ids:
+        check_inputs(paths, digest)
         trial = trial_for(run_id)
         spec = source(path, trial)
 
@@ -157,7 +194,7 @@ def cv(
                 splits,
                 result,
                 perf_counter() - start,
-                lambda _: None,
+                check_before_publish,
                 save_query=False,
                 gate=(spec, evidence, labels.shape),
             )
@@ -182,27 +219,30 @@ def main() -> None:
     path = args.plan.resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
     plan = SelectionPlan(tuple(config["candidates"]), float(config["tolerance"]))
-    digest = files_sha256(DATA / name for name in ("train.csv", "songs.csv"))
-    events = load_events(DATA, "train")
+    events, digest = load_train(DATA)
     store = RunStore(COMP)
     if args.action == "cv":
         cv(store, path, plan, events, digest, args.run_ids or list(plan.candidates))
         return
     if not args.receipt:
         parser.error("--receipt が必要です")
+    validate_candidates(store, plan)
     labels, splits, _ = evaluation_for(events, digest)
     assess = dense_oof(labels, splits, auc, expected_shape=labels.shape, data_hash=digest)
     if args.action == "select":
-        write_selection(args.receipt, select_runs(store, plan, assess))
+        selection = select_runs(store, plan, assess)
+        check_inputs(train_files(DATA), digest)
+        write_selection(args.receipt, selection)
         return
     if not args.export_id:
         parser.error("--export-id が必要です")
     choice = verify_selection(store, plan, args.receipt, assess)
     trial = trial_for(choice.winner)
-    infer_files = tuple(DATA / name for name in ("songs.csv", "test.csv", "sample_submission.csv"))
+    infer_files = inference_files(DATA)
     inference = files_sha256(infer_files)
     test = load_events(DATA, "test")
     sample = pl.read_csv(DATA / "sample_submission.csv")
+    check_inputs(infer_files, inference)
     provenance = {"train": digest, "inference": inference}
 
     def write(out: Path, _: object) -> None:
@@ -214,10 +254,8 @@ def main() -> None:
 
     def validate(out: Path) -> None:
         validate_submission(pl.read_csv(out / "submission.csv"), sample)
-        if inference != files_sha256(infer_files) or digest != files_sha256(
-            DATA / name for name in ("train.csv", "songs.csv")
-        ):
-            raise ValueError("処理中に入力が変更されました")
+        check_inputs(infer_files, inference)
+        check_inputs(train_files(DATA), digest)
 
     print(
         publish_export(

@@ -39,7 +39,7 @@ E04 は E00 に、ユーザーの学習行のうち対象曲と同一の `artist
 
 ## 再現手順
 
-公式の４つの CSV を `data/` 直下に展開し、リポジトリルートで実行する。再現計画の `-repro` ID は同梱の実験ログで未使用。実行済みの作業コピーで繰り返す場合は、`trial_for()` の許可する新しい接尾辞を追加し、候補計画と比較コマンド、選定記録名、export ID を更新する。
+公式の４つの CSV を `data/` 直下に展開し、リポジトリルートで実行する。再現計画の `-repro` ID は同梱の実験ログで未使用。実行済みの作業コピーで繰り返す場合は、`RUN_TRIALS` に新しい ID と trial の対応を登録し、候補計画と比較コマンド、選定記録名、export ID を更新する。新しい export は同じソースで実行した CV の証跡を使う。
 
 ```powershell
 $d = 'competitions/035-kkbox-music-recommendation-challenge'
@@ -54,3 +54,5 @@ if ($LASTEXITCODE) { throw '選定に失敗' }
 uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final-repro
 if ($LASTEXITCODE) { throw '提出生成に失敗' }
 ```
+
+レビュー時の分布比較は、保存済み成果物がある作業コピーで `uv run python "$d/src/compare.py" E00-final E02-final --export-id final` を実行する。元 CSV と export の来歴を照合し、保存済み OOF と提出予測から集計する。

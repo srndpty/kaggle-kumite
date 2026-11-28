@@ -23,6 +23,7 @@ BLOCKS = {
     "E01": ("total_count", "cancel_rate", "mean_paid"),
     "E02": tuple(f"{name}_{days}" for days in (30, 90) for name in ("count", "cancel", "paid")),
     "E03": ("transaction_gap", "expiry_change", "auto_renew_change"),
+    "E04": ("days_since_cancel",),
 }
 RAW = (ID, DATE, EXPIRE, "payment_method_id", *BASE[:5])
 TABLES = (
@@ -85,5 +86,8 @@ def make_snapshot(cohort: pl.DataFrame, history: pl.LazyFrame, cutoff: date) -> 
         pl.col(DATE).diff().last().dt.total_days().alias("transaction_gap"),
         pl.col(EXPIRE).diff().last().dt.total_days().alias("expiry_change"),
         pl.col("is_auto_renew").diff().last().abs().alias("auto_renew_change"),
+        (pl.lit(cutoff) - pl.col(DATE).filter(pl.col("is_cancel") == 1).last())
+        .dt.total_days()
+        .alias("days_since_cancel"),
     )
     return cohort.lazy().join(summary, on=ID, how="left", maintain_order="left").collect()

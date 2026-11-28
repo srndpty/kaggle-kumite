@@ -27,7 +27,8 @@ def main() -> None:
     valid = splits[0][1]
     store = RunStore(COMP)
     users = mar[ID].to_numpy()
-    previous = np.isin(users, feb[ID].to_numpy())
+    previous_users = set(feb[ID].to_list())
+    previous = np.asarray([user in previous_users for user in users], dtype=np.bool_)
     counts = mar["total_count"].fill_null(0).to_numpy()
     slices = {
         "returning": previous,

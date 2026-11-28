@@ -27,6 +27,7 @@ def test_snapshot_cutoff_ties_and_missing_history() -> None:
     assert first["actual_amount_paid"].to_list() == [None, 30]
     assert first["expiry_change"].to_list() == [None, 1]
     assert first["auto_renew_change"].to_list() == [None, 1]
+    assert first["days_since_cancel"].to_list() == [None, 30]
     newer = make_snapshot(
         users.with_columns((1 - pl.col(TARGET)).alias(TARGET)),
         data.with_columns(

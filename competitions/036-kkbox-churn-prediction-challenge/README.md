@@ -2,6 +2,8 @@
 
 深さは Standard。契約満了後30日以内に有効な再契約がない確率を推定する。主指標は二値 LogLoss。
 
+P0〜P8 完了。直近30・90日の取引集約を加えた E02-final を採用。３月 LogLoss は 0.204854、Kaggle Late Private は 0.12201。 [実験レポート](report.md)
+
 [公式概要](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge/overview) · [主催者の論文](https://sdlinpaper.csie.ntu.edu.tw/publications/Conference/Music%20Recommendation%20and%20Churn%20Prediction..pdf) · [新版の対象に関する主催者説明](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge/discussion/43622)
 
 ## P0–P2　採点と検証

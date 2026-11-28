@@ -24,6 +24,7 @@ def load_events(data: Path, name: str) -> pl.DataFrame:
         .select(
             "song_id",
             "song_length",
+            "artist_name",
             pl.col("language").cast(pl.String),
             pl.col("genre_ids").str.split("|").list.len().alias("genre_count"),
         )
@@ -46,8 +47,8 @@ def make_splits(events: pl.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
     )
 
 
-def route_keys(events: pl.DataFrame) -> pl.DataFrame:
-    return events.select(*PAIR, *(pl.col(c).fill_null("").alias(c) for c in ROUTE))
+def event_keys(events: pl.DataFrame, context: tuple[str, ...]) -> pl.DataFrame:
+    return events.select(*PAIR, *(pl.col(c).fill_null("").alias(c) for c in context))
 
 
 def add_count(
@@ -78,7 +79,8 @@ class FoldFeatures:
         self.codes = {
             name: sorted(train[name].drop_nulls().unique().to_list()) for name in CATEGORIES
         }
-        self.sample = route_keys(train)
+        self.context = {"E03": ROUTE, "E04": ("artist_name",)}.get(trial, ())
+        self.sample = event_keys(train, self.context)
         self.trial = trial
 
     def transform(self, events: pl.DataFrame, *, training: bool = False) -> pl.DataFrame:
@@ -95,7 +97,7 @@ class FoldFeatures:
         )
         if self.trial == "E00":
             return encoded
-        keys = route_keys(events)
+        keys = event_keys(events, self.context)
         if self.trial == "E02":
             counts = add_count(keys, self.sample, ("song_id",), "song_count", exclude_pair=training)
             return encoded.hstack(counts.select("song_count"))
@@ -103,10 +105,13 @@ class FoldFeatures:
         if self.trial == "E01":
             return encoded.hstack(counts.select("user_count"))
         ratio = add_count(
-            counts, self.sample, ("msno", *ROUTE), "route_count", exclude_pair=training
+            counts, self.sample, ("msno", *self.context), "context_count", exclude_pair=training
         ).select(
-            pl.when(pl.col("user_count") > 0)
-            .then(pl.col("route_count") / pl.col("user_count"))
-            .alias("user_route_share")
+            pl.when(
+                (pl.col("user_count") > 0)
+                & (events["artist_name"].is_not_null() if self.trial == "E04" else pl.lit(True))
+            )
+            .then(pl.col("context_count") / pl.col("user_count"))
+            .alias("user_artist_share" if self.trial == "E04" else "user_route_share")
         )
         return encoded.hstack(ratio)

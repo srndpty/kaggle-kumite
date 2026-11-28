@@ -45,6 +45,7 @@ HYPOTHESES = {
     "E01": "学習データ内のユーザー活動量が再聴取の順位を補う",
     "E02": "学習データ内の楽曲人気が再聴取の順位を補う",
     "E03": "ユーザーの同一再生経路の利用比率が個人差を捉える",
+    "E04": "同じアーティストの楽曲を選ぶ傾向が再聴取の順位を補う",
 }
 SHARED = (
     "__init__",
@@ -126,9 +127,18 @@ def predict(train: pl.DataFrame, query: pl.DataFrame, trial: str) -> np.ndarray:
     return scores
 
 
-def cv(store: RunStore, path: Path, plan: SelectionPlan, events: pl.DataFrame, digest: str) -> None:
+def cv(
+    store: RunStore,
+    path: Path,
+    plan: SelectionPlan,
+    events: pl.DataFrame,
+    digest: str,
+    run_ids: list[str],
+) -> None:
+    if len(set(run_ids)) != len(run_ids) or not set(run_ids) <= set(plan.candidates):
+        raise ValueError("run ID は候補計画に登録された重複のない ID を指定してください")
     labels, splits, evaluation = evaluation_for(events, digest)
-    for run_id in plan.candidates:
+    for run_id in run_ids:
         trial = trial_for(run_id)
         spec = source(path, trial)
 
@@ -165,6 +175,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("cv", "select", "export"))
     parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--run-ids", nargs="+")
     parser.add_argument("--receipt", type=Path)
     parser.add_argument("--export-id")
     args = parser.parse_args()
@@ -175,7 +186,7 @@ def main() -> None:
     events = load_events(DATA, "train")
     store = RunStore(COMP)
     if args.action == "cv":
-        cv(store, path, plan, events, digest)
+        cv(store, path, plan, events, digest, args.run_ids or list(plan.candidates))
         return
     if not args.receipt:
         parser.error("--receipt が必要です")

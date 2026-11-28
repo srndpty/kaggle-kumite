@@ -80,7 +80,7 @@ def purpose(run_id: str) -> str:
     trial, _, suffix = run_id.partition("-")
     if (
         trial not in BLOCKS
-        or suffix not in {"", "final", "external"}
+        or suffix not in {"", "final", "external", "repro"}
         or (suffix == "external" and trial != "E00")
     ):
         raise ValueError(f"未知の run ID: {run_id}")

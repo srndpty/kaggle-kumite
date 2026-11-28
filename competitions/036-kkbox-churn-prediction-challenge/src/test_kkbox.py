@@ -7,11 +7,21 @@ import polars as pl
 import prepare as preparation
 import pytest
 from features import DATE, EXPIRE, ID, RAW, TARGET, make_snapshot
-from train import evaluation_for, logloss
+from train import COMP, evaluation_for, logloss, purpose
 
 from kumite.experiments import ExperimentRecord
 from kumite.provenance import file_sha256
 from kumite.quality_gates import dense_oof
+
+
+def test_reproduction_plan_preserves_final_configurations() -> None:
+    final = json.loads((COMP / "selection-plan-final.json").read_text(encoding="utf-8"))
+    repro = json.loads((COMP / "selection-plan-repro.json").read_text(encoding="utf-8"))
+    assert repro["tolerance"] == final["tolerance"]
+    assert [purpose(run_id) for run_id in repro["candidates"]] == [
+        purpose(run_id) for run_id in final["candidates"]
+    ]
+    assert set(final["candidates"]).isdisjoint(repro["candidates"])
 
 
 def test_snapshot_cutoff_ties_and_missing_history() -> None:

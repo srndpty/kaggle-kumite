@@ -40,21 +40,21 @@ P6 の E04 では「最後の取消から対象月初までの日数」を E00 �
 
 ```powershell
 $d = 'competitions/036-kkbox-churn-prediction-challenge'
-$plan = "$d/selection-plan-final.json"
-$receipt = "$d/outputs/final-selection-fresh.json"
+$plan = "$d/selection-plan-repro.json"
+$receipt = "$d/outputs/selection-repro.json"
 uv run python "$d/src/prepare.py"
 if ($LASTEXITCODE) { throw '特徴量生成に失敗' }
 uv run python "$d/src/train.py" cv --plan $plan
 if ($LASTEXITCODE) { throw '学習に失敗' }
-uv run python "$d/src/compare.py" E00-final E01-final E02-final E03-final E04-final
+uv run python "$d/src/compare.py" E00-repro E01-repro E02-repro E03-repro E04-repro
 if ($LASTEXITCODE) { throw '比較に失敗' }
 uv run python "$d/src/train.py" select --plan $plan --receipt $receipt
 if ($LASTEXITCODE) { throw '選定に失敗' }
-uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final
+uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final-repro
 if ($LASTEXITCODE) { throw '提出生成に失敗' }
 ```
 
-ベースラインは `selection-plan-baseline.json` で E00-external を単独選定し、export ID を baseline とする。再実行する場合は、新しい run ID と構成の対応を `src/train.py` の `purpose()` で受理できるようにし、候補計画へ登録する。
+この手順は新規 clone で未使用の `-repro` ID を使い、最終候補と同じ構成・同点判定順で比較する。実行済みの作業コピーで再実行する場合は、新しい run ID と構成の対応を `src/train.py` の `purpose()` に追加し、候補計画と比較コマンドに反映する。選定記録の出力先と export ID も新しくする。
 
 同日の元ファイル行順は再現用のタイブレークで、実際の時刻順は確認できていない。「最新」はこの順序で定義した契約状態の代理。版間で全項目が一致する新版の行は、旧版に同じ内容が１件でもあれば全件除外する。旧版内の重複と、新版にしかない同一行の重複は保持する。
 

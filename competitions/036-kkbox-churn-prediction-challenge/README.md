@@ -29,3 +29,27 @@ E00 は最新取引のプラン日数、価格、支払額、自動更新、取�
 | E03 | 最新２取引間の間隔と失効日・自動更新の差 | 更新の変化が予測を補う |
 
 候補は最良 LogLoss との差0.0005以内なら E00、E03、E02、E01、P6 候補の順。比較は固定予測の会員単位ペア bootstrap（1,000回、seed 42）。
+
+P6 の E04 では「最後の取消から対象月初までの日数」を E00 に加える。取消履歴がない場合は欠損とする。取消が古い場合と直近の場合を区別すると LogLoss が改善すると仮定する。 [１位の本人論文](https://arxiv.org/abs/1802.03396)
+
+## 再現手順
+
+公式アーカイブをコンペの `data/` 内に配布時のパスで展開し、リポジトリのルートで実行する。
+
+```powershell
+$d = 'competitions/036-kkbox-churn-prediction-challenge'
+$plan = "$d/selection-plan-final.json"
+$receipt = "$d/outputs/final-selection-fresh.json"
+uv run python "$d/src/prepare.py"
+if ($LASTEXITCODE) { throw '特徴量生成に失敗' }
+uv run python "$d/src/train.py" cv --plan $plan
+if ($LASTEXITCODE) { throw '学習に失敗' }
+uv run python "$d/src/compare.py" E00-final E01-final E02-final E03-final E04-final
+if ($LASTEXITCODE) { throw '比較に失敗' }
+uv run python "$d/src/train.py" select --plan $plan --receipt $receipt
+if ($LASTEXITCODE) { throw '選定に失敗' }
+uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final
+if ($LASTEXITCODE) { throw '提出生成に失敗' }
+```
+
+ベースラインは `selection-plan-baseline.json` で E00-external を単独選定し、export ID を baseline とする。既存 run の再実行では新しい run ID を事前に登録する。

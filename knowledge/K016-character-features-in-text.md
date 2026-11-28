@@ -23,6 +23,8 @@ seed43でもfold平均macro AUCは0.979964→0.985175（+0.005211）。2つの�
 
 #053 の英文エッセイ６軸回帰では、単語 unigram TF-IDF と Ridge に文字 3〜5-gram を追加すると、OOF MCRMSE が 0.547784 から 0.539892 へ下がった。単語 bigram の追加でも 0.539894 まで下がり、両者を実質同点とした。語数中央値 402 の文章で、各 TF-IDF ブロックは学習 fold だけで適合した。
 
+#044 の有害度順位では、単語１〜２ gram の個別分類に文字３〜５ gram を追加すると、OOF 順位一致率が 0.649329 から 0.646008 に下がった。３ fold すべてで低下し、連結成分単位の95%区間は０を含んだ。この条件で文字特徴の追加による改善は確認できなかった。
+
 ## 適用条件
 
 英語のWikipediaコメント・6ラベル分類。文面重複をグループ化した多ラベル層化3分割。語彙・IDFは学習foldのみでfit。min_df=3、単語最大10万・文字最大15万、sublinear_tf、各行列のL2正規化、LRのC=1。
@@ -54,3 +56,4 @@ seed43でもfold平均macro AUCは0.979964→0.985175（+0.005211）。2つの�
 | [#047 Google QUEST](../competitions/047-google-quest-challenge/report.md) | B00 → E02 | 結合した質問・回答テキストへの文字 3–5 gram 追加で OOF 平均 Spearman 0.29164 → 0.29677 |
 | [#053 Feedback Prize – English Language Learning](../competitions/053-feedback-prize-english-language-learning/report.md) | E00 → E02 | OOF MCRMSE −0.007892、本文グループ単位の95%区間 [−0.010071, −0.005663] |
 | [#052 Feedback Prize – Predicting Effective Arguments](../competitions/052-feedback-prize-effectiveness/report.md) | E00 → E02 | 論証の文字 3–5 gram で OOF LogLoss −0.008069、エッセイ単位の95%区間 [−0.010645, −0.005433]。Rebuttal は +0.00557 |
+| [#044 Jigsaw Rate Severity of Toxic Comments](../competitions/044-jigsaw-toxic-severity-rating/report.md) | E00-final → E02-final | OOF 順位一致率 −0.003321、連結成分単位の95%区間 [−0.007578, +0.001391] |

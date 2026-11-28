@@ -60,6 +60,11 @@ def fit(pairs: pd.DataFrame, trial: str) -> tuple[FeatureUnion, LogisticRegressi
         counts = pairs.groupby("worker")["worker"].transform("size").to_numpy(dtype=float)
         weights = 1 / counts
         weights = np.tile(weights / weights.mean(), 2)
+    if trial == "E04":
+        endpoints = pd.concat([pairs[side] for side in SIDES], ignore_index=True)
+        counts = endpoints.map(endpoints.value_counts()).to_numpy(dtype=float)
+        weights = 1 / counts
+        weights /= weights.mean()
     targets = np.repeat([0, 1], len(pairs))
     model = LogisticRegression(**SETTINGS, fit_intercept=trial != "E01")
     model.fit(vstack([less, more], format="csr"), targets, sample_weight=weights)

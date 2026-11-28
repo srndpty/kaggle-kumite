@@ -23,3 +23,13 @@ E00 は学習内ユニーク本文の単語１〜２ gram TF-IDF（min_df=2、�
 | E03 | 学習データ内の注釈者件数の逆数で両端を重みづけ | 注釈者ごとの担当件数の偏りを弱める |
 
 最良スコアの0.002以内で E00、E01、E02、E03、P6候補の順に採用する。
+
+P4 の OOF は E00 0.649329、E01 0.652385、E02 0.646008、E03 0.639432。比較順の直接学習が３ fold すべてで改善した。文字特徴の追加と注釈者の逆頻度重みは全体スコアを下げた。
+
+## P5–P6　上位解法と候補計画
+
+- ２位 Rayden Xu は過去コンペのラベルから連続ターゲットを作り、RoBERTa の回帰を学習した。 [本人の解説](https://www.kaggle.com/competitions/jigsaw-toxic-severity-rating/writeups/raydenx-toxic-solution-and-review-2nd-place)
+- 11位の解法は、配布比較からコメントごとの有害側選択率を算出し、TF-IDF 回帰や Detoxify などと組み合わせた。 [本人の解説](https://www.kaggle.com/competitions/jigsaw-toxic-severity-rating/writeups/bloom-into-you-simplest-gold-medal-11th-solution-r)
+- 26位 Bertrand P は pointwise、pairwise、listwise の損失で学習したモデルを組み合わせた。 [本人の解説](https://www.kaggle.com/competitions/jigsaw-toxic-severity-rating/writeups/bertrand-p-learning-to-rank-26)
+
+E04 は11位の着眼点を E00 で検証する。各コメントの学習内出現回数の逆数を端点の重みとし、平均１に正規化する。これはコメントごとの有害側選択率をソフトラベルとする等重みのロジスティック損失に相当する。この変更で、同じコメントの繰り返し出現による影響が弱まると予想する。候補と採用順は `selection-plan-final.json` に固定した。

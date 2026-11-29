@@ -1,4 +1,4 @@
-"""保存 OOF を再採点し、患者単位のペア bootstrap を行う。"""
+"""保存 OOF を再採点し、患者連結成分単位のペア bootstrap を行う。"""
 
 import argparse
 
@@ -14,6 +14,10 @@ from kumite.runs import RunStore
 
 def compare(baseline: str, candidate: str) -> None:
     _, identity, rows = current()
+    compare_snapshot(baseline, candidate, identity, rows)
+
+
+def compare_snapshot(baseline: str, candidate: str, identity: str, rows: pl.DataFrame) -> None:
     assess = assessor(rows, identity)
     store = RunStore(COMP)
     labels, totals = targets(rows.select(*VOTES).to_numpy())
@@ -24,7 +28,7 @@ def compare(baseline: str, candidate: str) -> None:
         pred = pl.read_parquet(store.artifact_path(run_id, "oof.parquet"))
         losses[name] = kl_rows(labels, pred.select(*VOTES).to_numpy())
     table = (
-        rows.select("patient_id")
+        rows.select("group")
         .with_columns(
             pl.Series("votes", np.digitize(totals, (4, 10))),
             pl.Series("entropy", np.digitize(entropy, (1e-12, 0.5))),
@@ -33,17 +37,17 @@ def compare(baseline: str, candidate: str) -> None:
         )
         .with_columns((pl.col("candidate") - pl.col("baseline")).alias("difference"))
     )
-    for column in ("votes", "entropy", "majority"):
+    for columns in (("votes",), ("entropy",), ("majority",), ("votes", "entropy")):
         print(
-            table.group_by(column)
+            table.group_by(*columns)
             .agg(pl.len(), pl.col("baseline", "candidate", "difference").mean())
-            .sort(column)
+            .sort(*columns)
             .write_csv()
         )
     blocks = (
-        table.group_by("patient_id")
+        table.group_by("group")
         .agg(pl.col("difference").sum(), pl.len())
-        .sort("patient_id")
+        .sort("group")
         .select("difference", "len")
         .to_numpy()
     )

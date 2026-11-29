@@ -2,6 +2,7 @@
 
 import json
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -9,7 +10,7 @@ from uuid import uuid4
 import numpy as np
 import polars as pl
 from sklearn.model_selection import StratifiedGroupKFold
-from spectrogram import FRAMES, VOTES, load_crop, representatives, targets
+from spectrogram import FRAMES, TEST_OFFSET, VOTES, crop, representatives, targets
 
 from kumite.provenance import file_sha256
 
@@ -63,8 +64,17 @@ def fingerprints(rows: pl.DataFrame) -> dict[str, str]:
     }
 
 
-def build(directory: Path, rows: pl.DataFrame) -> None:
-    before = fingerprints(rows)
+def read_training() -> tuple[pl.DataFrame, str]:
+    payload = (RAW / "train.csv").read_bytes()
+    return representatives(pl.read_csv(BytesIO(payload))), sha256(payload).hexdigest()
+
+
+def require_inputs(rows: pl.DataFrame, expected: dict[str, str]) -> None:
+    if fingerprints(rows) != expected:
+        raise ValueError("前処理中に入力が変わりました")
+
+
+def build(directory: Path, rows: pl.DataFrame, before: dict[str, str]) -> None:
     frames = np.lib.format.open_memmap(
         directory / "frames.npy",
         mode="w+",
@@ -74,10 +84,16 @@ def build(directory: Path, rows: pl.DataFrame) -> None:
     digests: list[str] = []
     missing = 0
     short = 0
+    earlier = equal = later = 0
     for n, (spec, offset) in enumerate(
         rows.select("spectrogram_id", "spectrogram_label_offset_seconds").iter_rows()
     ):
-        x = load_crop(RAW / "train_spectrograms" / f"{spec}.parquet", offset)
+        source = pl.read_parquet(RAW / "train_spectrograms" / f"{spec}.parquet")
+        x = crop(source, offset)
+        first = float(source["time"].to_numpy()[0])
+        earlier += int(first < offset)
+        equal += int(first == offset)
+        later += int(first > offset)
         frames[n] = x
         digests.append(sha256(x.tobytes()).hexdigest())
         missing += int(np.isnan(x).sum())
@@ -105,8 +121,21 @@ def build(directory: Path, rows: pl.DataFrame) -> None:
         if rows.group_by(name).agg(pl.col("fold").n_unique()).filter(pl.col("fold") != 1).height:
             raise ValueError(f"分割が重複しています: {name}")
     rows.write_parquet(directory / "rows.parquet")
-    if before != fingerprints(rows):
-        raise ValueError("前処理中に入力が変わりました")
+    test_windows = []
+    for spec in pl.read_csv(RAW / "test.csv")["spectrogram_id"].unique().sort():
+        source = pl.read_parquet(RAW / "test_spectrograms" / f"{spec}.parquet")
+        crop(source, TEST_OFFSET)
+        times = source["time"].to_numpy().astype(np.float64)
+        test_windows.append(
+            {
+                "spectrogram_id": spec,
+                "rows": len(times),
+                "first_seconds": float(times[0]),
+                "last_seconds": float(times[-1]),
+                "steps_seconds": np.unique(np.diff(times)).tolist(),
+            }
+        )
+    require_inputs(rows, before)
     manifest = {
         "inputs": before,
         "outputs": {name: file_sha256(directory / name) for name in ("frames.npy", "rows.parquet")},
@@ -122,6 +151,14 @@ def build(directory: Path, rows: pl.DataFrame) -> None:
         "vote_totals": rows.select(*VOTES).sum().row(0),
         "unanimous": int((votes.max(axis=1) == 1).sum()),
         "votes_per_window": [float(v) for v in np.quantile(totals, (0, 0.5, 1))],
+        "train_first_vs_offset": {"earlier": earlier, "equal": equal, "later": later},
+        "train_outside": 0,
+        "public_test_windows": test_windows,
+        "connected_groups": rows["group"].n_unique(),
+        "multi_patient_groups": rows.group_by("group")
+        .agg(pl.col("patient_id").n_unique())
+        .filter(pl.col("patient_id") > 1)
+        .height,
     }
     (directory / "eda.json").write_text(json.dumps(eda, indent=2), encoding="utf-8")
 
@@ -143,14 +180,17 @@ def current() -> tuple[Path, str, pl.DataFrame]:
 
 
 def main() -> None:
-    rows = representatives(pl.read_csv(RAW / "train.csv"))
+    rows, train_hash = read_training()
+    before = fingerprints(rows)
+    if before["train.csv"] != train_hash:
+        raise ValueError("読み込み後に train.csv が変わりました")
     CACHE.mkdir(parents=True, exist_ok=True)
     generation = uuid4().hex
     with TemporaryDirectory(dir=CACHE) as name:
         staging = Path(name)
         payload = staging / "payload"
         payload.mkdir()
-        build(payload, rows)
+        build(payload, rows, before)
         payload.rename(CACHE / generation)
         pointer = staging / "current"
         pointer.write_text(generation + "\n", encoding="ascii")

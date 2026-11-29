@@ -7,8 +7,8 @@ from zipfile import ZipFile
 import numpy as np
 import polars as pl
 import torch
-from model import network, normalize
-from spectrogram import VOTES, kl_rows, load_crop
+from model import network, normalize, validate_statistics
+from spectrogram import TEST_OFFSET, VOTES, kl_rows, load_crop
 
 
 def predict_submission(raw: Path, checkpoints: Path) -> pl.DataFrame:
@@ -28,13 +28,14 @@ def predict_submission(raw: Path, checkpoints: Path) -> pl.DataFrame:
             )
             model = network().eval()
             model.load_state_dict(state["state"])
+            validate_statistics(state["mean"], state["scale"])
             models.append((model, state["mean"], state["scale"]))
     predictions = []
     with torch.inference_mode():
         for spec in query["spectrogram_id"]:
-            x = torch.from_numpy(load_crop(raw / "test_spectrograms" / f"{spec}.parquet", None))[
-                None
-            ]
+            x = torch.from_numpy(
+                load_crop(raw / "test_spectrograms" / f"{spec}.parquet", TEST_OFFSET)
+            )[None]
             pred = [
                 model(normalize(x, mean, scale)).softmax(1).numpy()[0]
                 for model, mean, scale in models

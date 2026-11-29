@@ -7,12 +7,13 @@ from torch import nn
 BATCH = 32
 EPOCHS = 12
 LR = 0.001
+WIDTHS = (32, 64, 128)
 
 
 def network() -> nn.Sequential:
     layers: list[nn.Module] = []
     channels = 4
-    for width in (32, 64, 128):
+    for width in WIDTHS:
         layers.extend(
             (
                 nn.Conv2d(channels, width, 3, stride=2, padding=1, bias=False),
@@ -21,11 +22,23 @@ def network() -> nn.Sequential:
             )
         )
         channels = width
-    return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(128, 6))
+    return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(WIDTHS[-1], 6))
+
+
+def validate_statistics(mean: torch.Tensor, scale: torch.Tensor) -> None:
+    if (
+        mean.shape != (4,)
+        or scale.shape != (4,)
+        or not torch.isfinite(mean).all()
+        or not torch.isfinite(scale).all()
+        or not (scale > 0).all()
+    ):
+        raise ValueError("正規化統計量が不正です")
 
 
 def normalize(x: torch.Tensor, mean: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    return torch.nan_to_num((x - mean[None, :, None, None]) / scale[None, :, None, None])
+    standardized = (x - mean[None, :, None, None]) / scale[None, :, None, None]
+    return torch.where(torch.isnan(x), 0, standardized)
 
 
 def statistics(frames: np.ndarray, indices: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -40,4 +53,6 @@ def statistics(frames: np.ndarray, indices: np.ndarray) -> tuple[np.ndarray, np.
     safe = np.maximum(count, 1)
     mean = total / safe
     scale = np.sqrt(np.maximum(squares / safe - mean**2, 0))
+    if not np.isfinite(mean).all() or not np.isfinite(scale).all():
+        raise ValueError("学習データから非有限の正規化統計量が計算されました")
     return mean.astype(np.float32), np.where(scale > 1e-6, scale, 1).astype(np.float32)

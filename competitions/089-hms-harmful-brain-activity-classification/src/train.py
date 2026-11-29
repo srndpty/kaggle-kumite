@@ -12,7 +12,7 @@ from time import perf_counter
 import numpy as np
 import polars as pl
 import torch
-from model import BATCH, EPOCHS, LR, network, normalize, statistics
+from model import BATCH, EPOCHS, LR, WIDTHS, network, normalize, statistics, validate_statistics
 from prepare import COMP, SEED, SPLIT, current
 from spectrogram import VOTES, kl_rows, targets
 
@@ -36,6 +36,20 @@ TRIALS = {
     "E03": "学習時の30フレームのマスク",
     "E04": "各クラスに0.02票を足す学習ラベル平滑化",
 }
+VOTE_EXPONENT = 0.5
+MASK_PROBABILITY = 0.5
+MASK_LENGTH = 30
+PSEUDOCOUNT = 0.02
+
+
+def runtime_environment(device: torch.device) -> dict[str, object]:
+    return {
+        "device": str(device),
+        "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+        "pytorch": str(torch.__version__),
+        "cuda": torch.version.cuda if device.type == "cuda" else None,
+        "cudnn": torch.backends.cudnn.version() if device.type == "cuda" else None,
+    }
 
 
 def trial_of(run_id: str) -> str:
@@ -80,19 +94,43 @@ def source(plan: Path, trial: str) -> SourceSpec:
             "optimizer": "AdamW",
             "weight_decay": 0.01,
             "cuda_autocast": "bfloat16",
+            "widths": list(WIDTHS),
+            "vote_weight_exponent": VOTE_EXPONENT,
+            "mask_probability": MASK_PROBABILITY,
+            "mask_length": MASK_LENGTH,
+            "pseudocount": PSEUDOCOUNT,
         },
         import_roots=("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
     )
 
 
 def target_for(trial: str, y: np.ndarray, counts: np.ndarray | None = None) -> np.ndarray:
+    if trial not in TRIALS:
+        raise ValueError(f"未知の構成: {trial}")
     if trial == "E00":
         return np.eye(len(VOTES), dtype=np.float32)[y.argmax(axis=1)]
     if trial == "E04":
         if counts is None:
             raise ValueError("平滑化には総票数が必要です")
-        return (y * counts[:, None] + 0.02) / (counts[:, None] + 0.02 * len(VOTES))
+        return (y * counts[:, None] + PSEUDOCOUNT) / (counts[:, None] + PSEUDOCOUNT * len(VOTES))
     return y
+
+
+def training_weights(trial: str, counts: np.ndarray, train: np.ndarray) -> np.ndarray:
+    weights = np.ones(len(counts), dtype=np.float32)
+    if trial == "E02":
+        weights[train] = counts[train] ** VOTE_EXPONENT
+        weights[train] /= weights[train].mean()
+    return weights
+
+
+def augment(trial: str, x: torch.Tensor, rng: np.random.Generator, *, training: bool) -> None:
+    if trial == "E03" and training:
+        selected = np.flatnonzero(rng.random(len(x)) < MASK_PROBABILITY)
+        for row, beginning in zip(
+            selected, rng.integers(0, x.shape[-1] - MASK_LENGTH + 1, len(selected)), strict=True
+        ):
+            x[row, :, :, beginning : beginning + MASK_LENGTH] = 0
 
 
 def fit_fold(
@@ -104,8 +142,9 @@ def fit_fold(
     valid: np.ndarray,
     fold: int,
     output: Path,
+    *,
+    device: torch.device,
 ) -> np.ndarray:
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(SEED)
     torch.backends.cudnn.deterministic = True
     shuffle = np.random.default_rng(SEED)
@@ -113,31 +152,24 @@ def fit_fold(
     model = network().to(device).to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     mean, scale = (torch.from_numpy(a).to(device) for a in statistics(frames, train))
+    validate_statistics(mean, scale)
     labels = target_for(trial, y, counts)
-    weights = np.ones(len(y), dtype=np.float32)
-    if trial == "E02":
-        weights[train] = np.sqrt(counts[train])
-        weights[train] /= weights[train].mean()
+    weights = training_weights(trial, counts, train)
     for epoch in range(EPOCHS):
         order = shuffle.permutation(train)
         model.train()
         for start in range(0, len(order), BATCH):
             index = order[start : start + BATCH]
             x = normalize(torch.from_numpy(frames[index]).to(device), mean, scale)
-            if trial == "E03":
-                selected = np.flatnonzero(masking.random(len(index)) < 0.5)
-                for row, beginning in zip(
-                    selected,
-                    masking.integers(0, x.shape[-1] - 29, len(selected)),
-                    strict=True,
-                ):
-                    x[row, :, :, beginning : beginning + 30] = 0
+            augment(trial, x, masking, training=model.training)
             t = torch.from_numpy(labels[index]).float().to(device)
             w = torch.from_numpy(weights[index]).to(device)
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(x.contiguous(memory_format=torch.channels_last))
                 loss = (-(t * logits.float().log_softmax(1)).sum(1) * w).mean()
+            if not torch.isfinite(loss):
+                raise ValueError(f"学習損失が非有限です: {trial}, fold {fold}, epoch {epoch + 1}")
             loss.backward()
             optimizer.step()
         print(trial, "fold", fold, "epoch", epoch + 1, flush=True)
@@ -214,6 +246,8 @@ def main() -> None:
         print(selection)
         return
     frames = np.load(cache / "frames.npy", mmap_mode="r", allow_pickle=False)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    environment = runtime_environment(device)
     y, counts = targets(rows.select(*VOTES).to_numpy())
     folds = rows["fold"].to_numpy()
     for run_id in args.run_ids or plan.candidates:
@@ -239,7 +273,15 @@ def main() -> None:
                 for i, model_file in enumerate(model_files):
                     valid = np.flatnonzero(folds == i)
                     oof[valid] = fit_fold(
-                        trial, frames, y, counts, np.flatnonzero(folds != i), valid, i, model_file
+                        trial,
+                        frames,
+                        y,
+                        counts,
+                        np.flatnonzero(folds != i),
+                        valid,
+                        i,
+                        model_file,
+                        device=device,
                     )
                 output_predictions = rows.select("eeg_id").hstack(
                     pl.DataFrame(oof, schema=list(VOTES))
@@ -270,7 +312,7 @@ def main() -> None:
                     hypothesis=TRIALS[trial],
                     changed_one_thing=trial,
                     model="small 2D CNN",
-                    params={"trial": trial, "epochs": EPOCHS},
+                    params={"runtime": environment, **spec.settings},
                     fold_scores=scores,
                     oof_score=overall,
                     runtime_sec=perf_counter() - start,

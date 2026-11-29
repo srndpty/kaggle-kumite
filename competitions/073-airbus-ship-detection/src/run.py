@@ -38,12 +38,14 @@ OPTIONS = {
     "E01": (True, 1, False),
     "E02": (False, 16, False),
     "E03": (False, 1, True),
+    "E04": (False, 1, False),
 }
 HYPOTHESES = {
     "E00": "小型 U-Net と連結成分で船を検出する",
     "E01": "船有無分類で空画像の誤検出が減る",
     "E02": "小面積成分を除去すると微小な偽陽性が減る",
     "E03": "反転平均で方向による誤差が減る",
+    "E04": "収縮マーカーで接触する船の結合が減る",
 }
 SEG = tuple(f"seg-{i}.pt" for i in range(3))
 GATE = tuple(f"gate-{i}.pt" for i in range(3))
@@ -94,6 +96,7 @@ def source(path: Path, trial: str) -> SourceSpec:
             "epochs": EPOCHS,
             "lr": LR,
             "postprocess": list(OPTIONS[trial]),
+            "split_touching": trial == "E04",
         },
         import_roots=("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
     )
@@ -167,7 +170,7 @@ def assessor(rows: list[dict], data_hash: str):
 def parent_for(run_id: str, trial: str, reuse: str | None) -> str | None:
     if trial == "E00":
         return reuse
-    if trial in {"E01", "E02", "E03"}:
+    if trial in {"E01", "E02", "E03", "E04"}:
         return "E00" + run_id[3:]
     return None
 
@@ -180,7 +183,7 @@ def infer_batch(
     device: torch.device,
 ) -> list[list[str]]:
     _, minimum, flip = OPTIONS[trial]
-    return predict(models, gates, images, device, flip=flip, minimum=minimum)
+    return predict(models, gates, images, device, flip=flip, minimum=minimum, split=trial == "E04")
 
 
 def cv(

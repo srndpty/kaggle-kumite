@@ -7,6 +7,7 @@ from masks import components, decode, encode, f2, instances, ious, matches
 from model import model_probability, restore
 from prepare import select_groups
 from run import read_predictions, write_predictions
+from separate import split_touching
 
 
 def test_native_rle_edges_and_overlap() -> None:
@@ -63,3 +64,15 @@ def test_submission_empty_multiple_and_missing_id(tmp_path: Path) -> None:
     output.write_text("ImageId,EncodedPixels\na.jpg,1 1\nb.jpg,\na.jpg,2 1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="画像順"):
         read_predictions(output, keys)
+
+
+def test_separation_preserves_union_without_overlap() -> None:
+    mask = np.zeros((11, 19), dtype=bool)
+    mask[2:9, 1:7] = True
+    mask[2:9, 11:17] = True
+    mask[5, 7:11] = True
+    assert len(components(mask)) == 1
+    parts = split_touching(mask)
+    assert len(parts) == 2
+    instances(parts, mask.shape)
+    assert np.array_equal(np.logical_or.reduce([decode(p, mask.shape) for p in parts]), mask)

@@ -6,6 +6,7 @@ import numpy as np
 import torch
 from masks import NATIVE, components
 from prepare import SEED
+from separate import split_touching
 from torch import nn
 from torch.nn import functional as F
 
@@ -93,6 +94,7 @@ def predict(
     *,
     flip: bool = False,
     minimum: int = 1,
+    split: bool = False,
 ) -> list[list[str]]:
     x = torch.from_numpy(images.copy()).to(device).permute(0, 3, 1, 2).float() / 255
     x = x.contiguous(memory_format=torch.channels_last)
@@ -108,7 +110,8 @@ def predict(
     if confidence is not None:
         p[confidence[:, 0] < 0.5] = 0
     return [
-        components(mask, minimum) if mask.any() else [] for mask in (p[:, 0] >= 0.5).cpu().numpy()
+        (split_touching(mask) if split else components(mask, minimum)) if mask.any() else []
+        for mask in (p[:, 0] >= 0.5).cpu().numpy()
     ]
 
 

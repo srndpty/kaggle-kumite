@@ -42,17 +42,19 @@ SETTINGS = {
 }
 ROUNDS = 300
 SPLIT = "rolling-16d-v1"
+FINAL_BLOCKS = {**BLOCKS, "E04": ("recent_change",)}
 HYPOTHESES = {
     "E00": "直近販売量と商品・店舗・暦を使う",
     "E01": "販促予定が販促日の過小予測を減らす",
     "E02": "過去の販促頻度が系列間の差を捉える",
     "E03": "同店・同ファミリーの販売量が疎な履歴を補う",
+    "E04": "直近７日とその前21日の平均差で足元の販売水準の変化を捉える",
 }
 
 
 def trial_of(run_id: str) -> str:
     trial = run_id.partition("-")[0]
-    if trial not in BLOCKS:
+    if trial not in FINAL_BLOCKS:
         raise ValueError(f"未知の構成: {run_id}")
     return trial
 
@@ -102,14 +104,22 @@ def check_scores(scores: np.ndarray, rows: int) -> None:
         raise ValueError("販売量予測の形状または値が不正です")
 
 
+def add_recent_change(frame: pl.DataFrame) -> pl.DataFrame:
+    previous = (28 * pl.col("mean28") - 7 * pl.col("mean7")) / 21
+    return frame.with_columns((pl.col("mean7") - previous).alias("recent_change"))
+
+
 def fit_predict(trial: str, origin: date, query: pl.DataFrame) -> np.ndarray:
-    columns = (*BASE, *BLOCKS[trial])
+    columns = (*BASE, *FINAL_BLOCKS[trial])
+    cached = [column for column in columns if column != "recent_change"]
     train = pl.concat(
         [
-            pl.read_parquet(CACHE / f"{start}.parquet", columns=[*columns, "unit_sales", "weight"])
+            pl.read_parquet(CACHE / f"{start}.parquet", columns=[*cached, "unit_sales", "weight"])
             for start in training_starts(origin)
         ]
     )
+    if trial == "E04":
+        train, query = add_recent_change(train), add_recent_change(query)
     categorical = [column for column in columns if column in CATEGORIES]
     query = query.with_columns(
         pl.when(pl.col(column).is_in(train[column].unique().implode()))

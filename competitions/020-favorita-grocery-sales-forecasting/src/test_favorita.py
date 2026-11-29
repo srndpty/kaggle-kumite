@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 from features import BASE, BLOCKS, build_window, training_starts
-from train import check_scores, nwrmsle
+from train import add_recent_change, check_scores, nwrmsle
 
 
 def test_origin_and_missing_values() -> None:
@@ -60,3 +60,8 @@ def test_metric_and_invalid_predictions() -> None:
     for invalid in (np.array([np.nan]), np.array([-1.0]), np.array([0.0, 1.0])):
         with pytest.raises(ValueError):
             check_scores(invalid, 1)
+
+
+def test_recent_change_uses_disjoint_periods() -> None:
+    frame = pl.DataFrame({"mean7": [8.0], "mean28": [5.0]})
+    assert add_recent_change(frame)["recent_change"].item() == pytest.approx(4.0)

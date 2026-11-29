@@ -1,0 +1,378 @@
+"""学習・OOF 採点・選定・Kaggle export。"""
+
+import argparse
+import io
+import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from time import perf_counter
+from zipfile import ZipFile
+
+import numpy as np
+import torch
+from data import (
+    CACHE,
+    COMP,
+    DATA,
+    NATIVE,
+    SEED,
+    SIZES,
+    cache_path,
+    dice,
+    encode,
+    intervals,
+    labels,
+    members,
+    rows,
+    train_hash,
+    write_masks,
+)
+from model import BATCH, EPOCHS, LR, UNet, fit, predict
+from PIL import Image
+
+from kumite.experiments import ExperimentRecord
+from kumite.paths import REPO_ROOT
+from kumite.provenance import array_sha256, code_version, files_sha256
+from kumite.quality_gates import (
+    Artifact,
+    SelectionPlan,
+    SourceSpec,
+    publish_export,
+    publish_gated_cv,
+    reserve_cv,
+    select_runs,
+    verify_selection,
+    write_selection,
+)
+from kumite.runs import RunStore
+
+SPLIT = "vehicle-group-v1"
+HYPOTHESES = {
+    "E00": "低解像度の小型 U-Net で車両領域を予測する",
+    "E01": "左右反転 TTA で方向による局所誤りを減らす",
+    "E02": "入力解像度を上げて輪郭の誤りを減らす",
+    "E03": "BCE に soft Dice を追加して重なりを改善する",
+}
+CHECKPOINTS = tuple(f"fold-{i}.pt" for i in range(3))
+
+
+@dataclass(frozen=True)
+class Training:
+    truth: dict[str, str]
+    folds: np.ndarray
+    groups: np.ndarray
+    data_hash: str
+    split_hash: str
+
+    def check(self) -> None:
+        if train_hash() != self.data_hash:
+            raise ValueError("公式学習データが変更されました")
+
+    def mask_scores(self, values: dict[str, str]) -> np.ndarray:
+        if list(values) != list(self.truth):
+            raise ValueError("OOF 画像の ID・順番が一致しません")
+        return np.array([dice(target, values[name]) for name, target in self.truth.items()])
+
+    def aggregate(self, values: np.ndarray) -> tuple[list[float], float]:
+        return [float(values[self.folds == i].mean()) for i in range(3)], float(values.mean())
+
+    def assess(self, artifact: Artifact, record: ExperimentRecord) -> tuple[list[float], float]:
+        if (record.data_hash, record.split_hash, record.split_version) != (
+            self.data_hash,
+            self.split_hash,
+            SPLIT,
+        ):
+            raise ValueError("OOF の入力または分割の来歴が一致しません")
+        with artifact("oof.csv").open(encoding="utf-8", newline="") as stream:
+            return self.aggregate(self.mask_scores(rows(stream)))
+
+
+def load_training() -> Training:
+    manifest = json.loads((CACHE / "manifest.json").read_text(encoding="utf-8"))
+    truth = labels()
+    ids = sorted(truth)
+    folds = np.array(manifest["folds"])
+    groups = np.array(manifest["groups"])
+    paths = tuple(cache_path(i, kind) for i in range(len(SIZES)) for kind in ("rgb", "mask"))
+    if (
+        ids != manifest["ids"]
+        or folds.shape != (len(ids),)
+        or groups.shape != folds.shape
+        or set(folds) != {0, 1, 2}
+        or any(len(set(folds[groups == group])) != 1 for group in np.unique(groups))
+        or files_sha256(paths) != manifest["cache"]
+    ):
+        raise ValueError("キャッシュの画像、分割または指紋が不正です")
+    training = Training(
+        {name: truth[name] for name in ids},
+        folds,
+        groups,
+        manifest["inputs"],
+        array_sha256(np.stack([folds, groups])),
+    )
+    training.check()
+    return training
+
+
+def trial_for(run_id: str) -> str:
+    trial, _, suffix = run_id.partition("-")
+    if trial not in HYPOTHESES or suffix not in {"", "final", "repro", "baseline"}:
+        raise ValueError(f"未知の run ID: {run_id}")
+    return trial
+
+
+def spec(plan: Path, trial: str) -> SourceSpec:
+    code = ("src/run.py", "src/model.py", "src/data.py", "quality-gates.toml")
+    shared = (
+        "__init__",
+        "experiments",
+        "paths",
+        "provenance",
+        "quality_gates",
+        "runs",
+        "source_audit",
+        "crossfit",
+    )
+    return SourceSpec(
+        REPO_ROOT,
+        (
+            *((COMP / item).relative_to(REPO_ROOT).as_posix() for item in code),
+            *(f"src/kumite/{name}.py" for name in shared),
+            plan.relative_to(REPO_ROOT).as_posix(),
+            "pyproject.toml",
+            "uv.lock",
+        ),
+        {
+            "trial": trial,
+            "shape": SIZES[trial == "E02"],
+            "seed": SEED,
+            "batch": BATCH,
+            "epochs": EPOCHS,
+            "lr": LR,
+            "threshold": 0.5,
+        },
+        import_roots=("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
+    )
+
+
+def load_model(path: Path, device: torch.device) -> UNet:
+    net = UNet().to(device).to(memory_format=torch.channels_last)
+    net.load_state_dict(torch.load(path, map_location=device, weights_only=True))
+    return net.eval()
+
+
+def model_dependencies(store: RunStore, training: Training, parent: str | None) -> dict[str, str]:
+    if parent is None:
+        return {}
+    record = store.record(parent)
+    if (record.params.get("trial"), record.data_hash, record.split_hash) != (
+        "E00",
+        training.data_hash,
+        training.split_hash,
+    ):
+        raise ValueError("基準重みの設定、入力または分割が一致しません")
+    return store.input_hashes(parent, *CHECKPOINTS)
+
+
+def run_cv(
+    store: RunStore, training: Training, path: Path, plan: SelectionPlan, ids: list[str]
+) -> None:
+    if not set(ids) <= set(plan.candidates) or len(ids) != len(set(ids)):
+        raise ValueError("候補計画の run ID を重複なく指定してください")
+    device = torch.device("cuda")
+    names = list(training.truth)
+    for run_id in ids:
+        trial = trial_for(run_id)
+        parent = (
+            run_id.replace("E01", "E00", 1)
+            if trial == "E01"
+            else "E00-final"
+            if run_id == "E00-baseline"
+            else None
+        )
+        inputs = model_dependencies(store, training, parent)
+        source = spec(path, trial)
+        with reserve_cv(store, run_id, source, inputs, plan) as (reservation, evidence):
+            start = perf_counter()
+            predictions: dict[str, str] = {}
+            checkpoints = []
+            images = np.load(
+                cache_path(int(trial == "E02"), "rgb"), mmap_mode="r", allow_pickle=False
+            )
+            masks = np.load(
+                cache_path(int(trial == "E02"), "mask"), mmap_mode="r", allow_pickle=False
+            )
+            for i, checkpoint in enumerate(CHECKPOINTS):
+                train = np.flatnonzero(training.folds != i)
+                valid = np.flatnonzero(training.folds == i)
+                print(f"{run_id} fold {i}", flush=True)
+                model = (
+                    load_model(store.artifact_path(parent, checkpoint), device)
+                    if parent
+                    else fit(images, masks, train, trial, device)
+                )
+                for batch in np.array_split(valid, (len(valid) + BATCH - 1) // BATCH):
+                    binary = predict([model], images[batch], trial == "E01", device)
+                    predictions.update(
+                        (names[j], encode(mask)) for j, mask in zip(batch, binary, strict=True)
+                    )
+                checkpoints.append({key: value.cpu() for key, value in model.state_dict().items()})
+            predictions = {name: predictions[name] for name in names}
+            fold_scores, mean = training.aggregate(training.mask_scores(predictions))
+            record = ExperimentRecord(
+                competition_id="071",
+                run_id=run_id,
+                metric="Dice",
+                greater_is_better=True,
+                data_version="official-regular-v1",
+                data_hash=training.data_hash,
+                split_version=SPLIT,
+                split_hash=training.split_hash,
+                seed=SEED,
+                hypothesis=HYPOTHESES[trial],
+                changed_one_thing=trial,
+                model="UNet",
+                params={"trial": trial},
+                fold_scores=fold_scores,
+                oof_score=mean,
+                runtime_sec=perf_counter() - start,
+                code_version=code_version(REPO_ROOT),
+                inputs=inputs,
+            )
+
+            def write(
+                output: Path, result: dict[str, str] = predictions, weights=checkpoints
+            ) -> None:
+                write_masks(output / "oof.csv", result)
+                for name, weight in zip(CHECKPOINTS, weights, strict=True):
+                    torch.save(weight, output / name)
+                training.check()
+
+            publish_gated_cv(
+                store,
+                reservation,
+                record,
+                write,
+                source=source,
+                before_training=evidence,
+                assess=training.assess,
+            )
+            print(f"{run_id} Dice {mean:.8f}", flush=True)
+
+
+def test_inputs() -> tuple[Path, Path]:
+    return DATA / "test.zip", DATA / "sample_submission.csv.zip"
+
+
+def sample_ids() -> list[str]:
+    with (
+        ZipFile(test_inputs()[1]) as archive,
+        io.TextIOWrapper(archive.open("sample_submission.csv"), encoding="utf-8-sig") as stream,
+    ):
+        return list(rows(stream))
+
+
+def validate_submission(path: Path, ids: list[str]) -> None:
+    with path.open(encoding="utf-8", newline="") as stream:
+        values = rows(stream)
+    if list(values) != ids:
+        raise ValueError("提出の画像 ID または行順が不正です")
+    for value in values.values():
+        intervals(value, NATIVE[0] * NATIVE[1])
+
+
+def make_submission(
+    path: Path, ids: list[str], models: list[UNet], trial: str, device: torch.device
+) -> None:
+    import csv
+
+    shape = SIZES[trial == "E02"]
+    with (
+        ZipFile(test_inputs()[0]) as archive,
+        path.open("w", encoding="utf-8", newline="") as stream,
+    ):
+        names = members(archive, ".jpg")
+        if set(names) != set(ids):
+            raise ValueError("公式サンプルと test ZIP の画像集合が異なります")
+
+        def read(name: str) -> np.ndarray:
+            image = Image.open(io.BytesIO(archive.read(names[name]))).convert("RGB")
+            if image.size != NATIVE[::-1]:
+                raise ValueError(f"test 画像の解像度が不正です: {name}")
+            return np.asarray(image.resize((shape[1], shape[0]), Image.Resampling.BILINEAR))
+
+        writer = csv.writer(stream)
+        writer.writerow(["img", "rle_mask"])
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for offset in range(0, len(ids), BATCH):
+                batch = ids[offset : offset + BATCH]
+                images = np.stack(list(pool.map(read, batch)))
+                masks = predict(models, images, trial == "E01", device)
+                writer.writerows(zip(batch, pool.map(encode, masks), strict=True))
+                if offset % 8192 == 0:
+                    print(f"export {offset}/{len(ids)}", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("cv", "select", "export"))
+    parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--run-ids", nargs="+")
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--export-id")
+    args = parser.parse_args()
+    path = args.plan.resolve()
+    config = json.loads(path.read_text(encoding="utf-8"))
+    plan = SelectionPlan(tuple(config["candidates"]), float(config["tolerance"]))
+    training = load_training()
+    store = RunStore(COMP)
+    if args.action == "cv":
+        run_cv(store, training, path, plan, args.run_ids or list(plan.candidates))
+        return
+    if args.receipt is None:
+        parser.error("--receipt が必要です")
+    for candidate in plan.candidates:
+        if store.record(candidate).params.get("trial") != trial_for(candidate):
+            raise ValueError(f"候補と保存済み trial が一致しません: {candidate}")
+    if args.action == "select":
+        write_selection(args.receipt, select_runs(store, plan, training.assess))
+        return
+    if not args.export_id:
+        parser.error("--export-id が必要です")
+    selection = verify_selection(store, plan, args.receipt, training.assess)
+    trial = trial_for(selection.winner)
+    digest = files_sha256(test_inputs())
+    ids = sample_ids()
+
+    def write(output: Path, record: ExperimentRecord) -> None:
+        device = torch.device("cuda")
+        models = [load_model(store.artifact_path(record.run_id, f), device) for f in CHECKPOINTS]
+        make_submission(output / "submission.csv", ids, models, trial, device)
+        (output / "input-provenance.json").write_text(
+            json.dumps({"train": training.data_hash, "test": digest}), encoding="utf-8"
+        )
+
+    def validate(output: Path) -> None:
+        validate_submission(output / "submission.csv", ids)
+        training.check()
+        if files_sha256(test_inputs()) != digest:
+            raise ValueError("公式テスト入力が変更されました")
+
+    print(
+        publish_export(
+            store,
+            args.export_id,
+            plan=plan,
+            receipt=args.receipt,
+            assess=training.assess,
+            source=spec(path, trial),
+            write=write,
+            validate_outputs=validate,
+            required_outputs=("submission.csv", "input-provenance.json"),
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

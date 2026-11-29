@@ -3,6 +3,8 @@
 import argparse
 import json
 from collections.abc import Callable
+from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -32,6 +34,7 @@ TRIALS = {
     "E01": "専門家の票分布",
     "E02": "票数の平方根による損失重み",
     "E03": "学習時の30フレームのマスク",
+    "E04": "各クラスに0.02票を足す学習ラベル平滑化",
 }
 
 
@@ -82,8 +85,14 @@ def source(plan: Path, trial: str) -> SourceSpec:
     )
 
 
-def target_for(trial: str, y: np.ndarray) -> np.ndarray:
-    return np.eye(len(VOTES), dtype=np.float32)[y.argmax(axis=1)] if trial == "E00" else y
+def target_for(trial: str, y: np.ndarray, counts: np.ndarray | None = None) -> np.ndarray:
+    if trial == "E00":
+        return np.eye(len(VOTES), dtype=np.float32)[y.argmax(axis=1)]
+    if trial == "E04":
+        if counts is None:
+            raise ValueError("平滑化には総票数が必要です")
+        return (y * counts[:, None] + 0.02) / (counts[:, None] + 0.02 * len(VOTES))
+    return y
 
 
 def fit_fold(
@@ -104,7 +113,7 @@ def fit_fold(
     model = network().to(device).to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     mean, scale = (torch.from_numpy(a).to(device) for a in statistics(frames, train))
-    labels = target_for(trial, y)
+    labels = target_for(trial, y, counts)
     weights = np.ones(len(y), dtype=np.float32)
     if trial == "E02":
         weights[train] = np.sqrt(counts[train])
@@ -182,9 +191,18 @@ def main() -> None:
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--run-ids", nargs="+")
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--baseline-plan", type=Path)
     args = parser.parse_args()
     plan_path = args.plan.resolve()
     plan = read_plan(plan_path)
+    baseline_path = args.baseline_plan.resolve() if args.baseline_plan else None
+    baseline = read_plan(baseline_path) if baseline_path else None
+    if baseline is not None and (
+        len(baseline.candidates) != 1
+        or trial_of(baseline.candidates[0]) != "E00"
+        or baseline.candidates[0] in plan.candidates
+    ):
+        parser.error("外部評価用計画は固有の E00 run ID １件を指定してください")
     cache, identity, rows = current()
     assess = assessor(rows, identity)
     store = RunStore(COMP)
@@ -203,7 +221,16 @@ def main() -> None:
             raise ValueError(f"計画外の候補: {run_id}")
         trial = trial_of(run_id)
         spec = source(plan_path, trial)
-        with reserve_cv(store, run_id, spec, {}, plan) as (reservation, evidence):
+        with ExitStack() as stack:
+            reservation, evidence = stack.enter_context(reserve_cv(store, run_id, spec, {}, plan))
+            companion = None
+            if trial == "E00" and baseline is not None and baseline_path is not None:
+                other_id = baseline.candidates[0]
+                other_spec = source(baseline_path, trial)
+                other_reservation, other_evidence = stack.enter_context(
+                    reserve_cv(store, other_id, other_spec, {}, baseline)
+                )
+                companion = (other_id, other_spec, other_reservation, other_evidence)
             start = perf_counter()
 
             with TemporaryDirectory(dir=COMP / "outputs") as tmp:
@@ -258,6 +285,17 @@ def main() -> None:
                     before_training=evidence,
                     assess=assess,
                 )
+                if companion is not None:
+                    other_id, other_spec, other_reservation, other_evidence = companion
+                    publish_gated_cv(
+                        store,
+                        other_reservation,
+                        replace(record, run_id=other_id),
+                        write,
+                        source=other_spec,
+                        before_training=other_evidence,
+                        assess=assess,
+                    )
                 print(run_id, overall, flush=True)
 
 

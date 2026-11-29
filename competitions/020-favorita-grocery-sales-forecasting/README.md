@@ -24,17 +24,39 @@
 
 CPU LightGBM 回帰、300ラウンド、学習率0.05、31葉、seed 42。候補順は表の順、許容差は0.001。
 
+## 結果
+
+P0〜P8 を完了。保存 OOF の再採点で E01 を選定したが、Kaggle では E00 が両スコアで優位だった。
+
+| CV run | OOF NWRMSLE | export ID | Public | Private |
+|---|---:|---|---:|---:|
+| E00-external | 0.651077 | `favorita-baseline-v1` | 0.54798 | 0.58146 |
+| E01-final | 0.423581 | `favorita-final-v1` | 0.89853 | 0.91168 |
+
+検証で販促不明が欠行を示し、公式 test には販促不明がなかった。区分別評価、上位解法の調査と P6、選定記録は[実験レポート](report.md)を参照。
+
 ## 再現手順
 
-公式 CSV ５件を `data/raw/` に展開し、以下をリポジトリのルートで実行する。再実行のたびに、実験ログに存在しない接尾辞と保存先を選ぶ。
+公式 CSV ５件をコンペディレクトリの `data/raw/` に展開し、以下をリポジトリのルートで実行する。再実行のたびに、実験ログに存在しない接尾辞と保存先を選ぶ。最終選定は５構成、ベースラインの外部評価は E00 単独の計画で行う。
 
 ```powershell
 $d = 'competitions/020-favorita-grocery-sales-forecasting'
+New-Item -ItemType Directory -Force "$d/outputs" | Out-Null
 $plan = "$d/outputs/selection-repro-01.json"
 $receipt = "$d/outputs/receipt-repro-01.json"
-'{"candidates":["E00-repro-01","E01-repro-01","E02-repro-01","E03-repro-01"],"tolerance":0.001}' | Set-Content $plan
+'{"candidates":["E00-repro-01","E01-repro-01","E02-repro-01","E03-repro-01","E04-repro-01"],"tolerance":0.001}' | Set-Content $plan
 uv run python "$d/src/prepare.py"
 uv run python "$d/src/train.py" cv --plan $plan
 uv run python "$d/src/train.py" select --plan $plan --receipt $receipt
 uv run python "$d/src/train.py" export --plan $plan --receipt $receipt --export-id final-repro-01
+
+# 選定構成が E00 以外の場合のみ、比較用のベースラインを export する
+$basePlan = "$d/outputs/selection-baseline-repro-01.json"
+$baseReceipt = "$d/outputs/receipt-baseline-repro-01.json"
+'{"candidates":["E00-baseline-repro-01"],"tolerance":0.001}' | Set-Content $basePlan
+uv run python "$d/src/train.py" cv --plan $basePlan
+uv run python "$d/src/train.py" select --plan $basePlan --receipt $baseReceipt
+uv run python "$d/src/train.py" export --plan $basePlan --receipt $baseReceipt --export-id baseline-repro-01
 ```
+
+保存 OOF の区分別評価と店舗×商品ペア単位の区間推定は `analyze.py E00-repro-01 E01-repro-01` で実行できる。第２引数は比較したい run ID に置き換える。

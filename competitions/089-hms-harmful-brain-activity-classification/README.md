@@ -23,6 +23,10 @@
 
 公式４領域を100周波数×300時点に揃え、対数変換と fold 内標準化を行う。CNN は幅32・64・128の３ブロック、AdamW、学習率0.001、batch 32、12 epoch、seed 42。許容差は0.002。分析・実測はレポートに記録する。
 
+## 結果
+
+票分布を学習すると OOF KL が 0.966666 から 0.902361 に改善した。各クラスへ0.02票を足した E04-final を 0.894363 で選定し、Kaggle Private でも E00 の 0.784810 から 0.688934 に改善した。区分別の結果と証跡は[実験レポート](report.md)を参照。
+
 ## 再現手順
 
 公式 CSV ３件と `train_spectrograms/`、`test_spectrograms/` をコンペの `data/raw/` に配置する。新規 run ID を使い、以下をリポジトリルートから実行する。
@@ -37,9 +41,19 @@ function Invoke-Hms {
 New-Item -ItemType Directory -Force "$d/outputs" | Out-Null
 $plan = "$d/outputs/selection-repro-01.json"
 $receipt = "$d/outputs/receipt-repro-01.json"
-'{"candidates":["E00-repro-01","E01-repro-01","E02-repro-01","E03-repro-01"],"tolerance":0.002}' | Set-Content $plan
+$basePlan = "$d/outputs/selection-baseline-repro-01.json"
+$baseReceipt = "$d/outputs/receipt-baseline-repro-01.json"
+'{"candidates":["E00-repro-01","E01-repro-01","E02-repro-01","E03-repro-01","E04-repro-01"],"tolerance":0.002}' | Set-Content $plan
+'{"candidates":["E00-external-repro-01"],"tolerance":0.002}' | Set-Content $basePlan
 Invoke-Hms "$d/src/prepare.py"
-Invoke-Hms "$d/src/train.py" cv --plan $plan
+Invoke-Hms "$d/src/train.py" cv --plan $plan --baseline-plan $basePlan
 Invoke-Hms "$d/src/train.py" select --plan $plan --receipt $receipt
 Invoke-Hms "$d/src/export.py" --plan $plan --receipt $receipt --export-id hms-repro-01
+Invoke-Hms "$d/src/analyze.py" E00-repro-01 E01-repro-01
+
+# 選定構成が E00 以外の場合のベースライン
+Invoke-Hms "$d/src/train.py" select --plan $basePlan --receipt $baseReceipt
+Invoke-Hms "$d/src/export.py" --plan $basePlan --receipt $baseReceipt --export-id hms-baseline-repro-01
 ```
+
+確定した export から `notebooks/deploy.py <export ID> <Kaggle Dataset ID> <Kaggle Notebook ID> <新規出力先>` で提出用の資材を生成する。`dataset/` の fold 重みを私有 Dataset に登録し、`notebook/` を Kaggle CLI で登録する。実行環境で各重みの SHA-256 を照合してから同じ推論関数を呼ぶ。ネット接続を無効にし、実行完了後に Notebook の ID・バージョンと `submission.csv` を指定して Late Submission で採点する。Windows では Kaggle CLI の前に `$env:PYTHONUTF8 = '1'` を設定する。

@@ -20,3 +20,32 @@ E00 は入力384×576、小型４段 U-Net、初段16チャネル、AdamW（学�
 | E03 | BCE と soft Dice の等重み平均 | マスク全体の重なりが改善する |
 
 最良値から0.001以内で E00、E01、E03、E02、P6 候補の順に採用する。
+
+P4 の OOF Dice は E00 0.988971、E01 0.988445、E02 0.984198、E03 0.992952。固定設定では高解像度化で全体 Dice が低下し、損失変更が最も改善した。
+
+## P5–P6　上位解法と最終候補
+
+- １位チームは境界に応じた画素の重みづけ、モデル平均、低信頼領域の補正を使った。 [本人インタビュー](https://medium.com/kaggle-blog/carvana-image-masking-challenge-1st-place-winners-interview-78fcc5c887a8)
+- 11位 Sukjae Cho は低解像度の粗いマスクと、境界タイルを扱う２段目のモデルを組み合わせた。本人の発表には５位の穴埋め後処理も紹介されている。 [本人の発表資料](https://forums.fast.ai/uploads/default/original/2X/9/9db0efb1be3122448432b65eeac302bfaba4d7e0.pdf)
+
+E04 は E00 の二値マスクのうち、端に接しない500画素以下の４近傍背景成分を埋める。車体内の小さな欠落を減らす仮説を検証する。今回の再検証では、学習設定が同じ重みを指紋照合のうえ再利用し、最終候補用の新しい run ID で元解像度 OOF を再生成する。対応する重みの依存先は実験ログに記録する。
+
+## 再現手順
+
+通常版の５つの ZIP を `data/` に配置し、リポジトリのルートで実行する。ZIP から直接読み込む。キャッシュは `outputs/cache/` に生成する。`-repro` は同梱の実験ログで未使用の ID。
+
+```powershell
+$d = 'competitions/071-carvana-image-masking-challenge'
+$plan = "$d/plan-repro.json"
+$receipt = "$d/outputs/selection-repro.json"
+uv run python "$d/src/data.py"
+if ($LASTEXITCODE) { throw '公式データの照合に失敗' }
+uv run python "$d/src/run.py" cv --plan $plan
+if ($LASTEXITCODE) { throw '学習または OOF 公開に失敗' }
+uv run python "$d/src/compare.py" E00-repro E01-repro E03-repro E02-repro E04-repro
+if ($LASTEXITCODE) { throw '再採点または比較に失敗' }
+uv run python "$d/src/run.py" select --plan $plan --receipt $receipt
+if ($LASTEXITCODE) { throw '選定に失敗' }
+uv run python "$d/src/run.py" export --plan $plan --receipt $receipt --export-id final-repro
+if ($LASTEXITCODE) { throw '提出 CSV の生成に失敗' }
+```

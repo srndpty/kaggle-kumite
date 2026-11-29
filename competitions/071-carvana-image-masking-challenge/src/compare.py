@@ -34,9 +34,10 @@ def compare(run_ids: list[str]) -> dict[str, object]:
         truth = decode(encoded)
         edge = truth & np.logical_not(binary_erosion(truth))
         band = binary_dilation(edge, structure=disk)
+        size = int(band.sum())
         return np.array(
             [
-                (np.count_nonzero((decode(predictions[r][name]) != truth) & band), int(band.sum()))
+                (np.count_nonzero((decode(predictions[r][name]) != truth) & band), size)
                 for r in run_ids
             ]
         )

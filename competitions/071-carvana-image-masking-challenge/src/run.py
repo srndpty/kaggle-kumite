@@ -30,10 +30,11 @@ from data import (
 )
 from model import BATCH, EPOCHS, LR, UNet, fit, predict
 from PIL import Image
+from scipy.ndimage import label
 
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
-from kumite.provenance import array_sha256, code_version, files_sha256
+from kumite.provenance import array_sha256, code_version, file_sha256, files_sha256
 from kumite.quality_gates import (
     Artifact,
     SelectionPlan,
@@ -53,6 +54,7 @@ HYPOTHESES = {
     "E01": "左右反転 TTA で方向による局所誤りを減らす",
     "E02": "入力解像度を上げて輪郭の誤りを減らす",
     "E03": "BCE に soft Dice を追加して重なりを改善する",
+    "E04": "二値予測内の小さな穴を補って局所的な欠落を減らす",
 }
 CHECKPOINTS = tuple(f"fold-{i}.pt" for i in range(3))
 
@@ -162,17 +164,58 @@ def load_model(path: Path, device: torch.device) -> UNet:
     return net.eval()
 
 
-def model_dependencies(store: RunStore, training: Training, parent: str | None) -> dict[str, str]:
+def checkpoint_parent(run_id: str, trial: str) -> str | None:
+    if trial in {"E01", "E04"}:
+        return "E00" + run_id[len(trial) :]
+    if run_id == "E00-baseline":
+        return "E00-final"
+    return trial if run_id.endswith("-final") else None
+
+
+def model_dependencies(
+    store: RunStore, training: Training, parent: str | None, trial: str
+) -> dict[str, str]:
     if parent is None:
         return {}
     record = store.record(parent)
     if (record.params.get("trial"), record.data_hash, record.split_hash) != (
-        "E00",
+        "E00" if trial in {"E01", "E04"} else trial,
         training.data_hash,
         training.split_hash,
     ):
         raise ValueError("基準重みの設定、入力または分割が一致しません")
+    evidence = json.loads(
+        store.artifact_path(parent, "cv_evidence.json").read_text(encoding="utf-8")
+    )
+    source = json.loads(evidence["source"])
+    for name in ("model.py", "data.py"):
+        path = COMP / "src" / name
+        if source["files"][path.relative_to(REPO_ROOT).as_posix()] != file_sha256(path):
+            raise ValueError("基準重みと学習ソースの指紋が一致しません")
+    expected = {
+        "shape": list(SIZES[trial == "E02"]),
+        "batch": BATCH,
+        "epochs": EPOCHS,
+        "seed": SEED,
+        "lr": LR,
+    }
+    if any(source["settings"].get(key) != value for key, value in expected.items()):
+        raise ValueError("基準重みと学習設定が一致しません")
     return store.input_hashes(parent, *CHECKPOINTS)
+
+
+def fill_small_holes(mask: np.ndarray) -> np.ndarray:
+    groups = np.empty(mask.shape, dtype=np.int32)
+    label(~mask, output=groups)
+    size = np.bincount(groups.ravel())
+    fill = size <= 500
+    fill[np.unique(np.r_[0, groups[0], groups[-1], groups[:, 0], groups[:, -1]])] = False
+    return mask | fill[groups]
+
+
+def predict_rle(models: list[UNet], images: np.ndarray, trial: str, device: torch.device):
+    for mask in predict(models, images, trial == "E01", device):
+        yield encode(fill_small_holes(mask) if trial == "E04" else mask)
 
 
 def run_cv(
@@ -184,14 +227,8 @@ def run_cv(
     names = list(training.truth)
     for run_id in ids:
         trial = trial_for(run_id)
-        parent = (
-            run_id.replace("E01", "E00", 1)
-            if trial == "E01"
-            else "E00-final"
-            if run_id == "E00-baseline"
-            else None
-        )
-        inputs = model_dependencies(store, training, parent)
+        parent = checkpoint_parent(run_id, trial)
+        inputs = model_dependencies(store, training, parent, trial)
         source = spec(path, trial)
         with reserve_cv(store, run_id, source, inputs, plan) as (reservation, evidence):
             start = perf_counter()
@@ -213,9 +250,9 @@ def run_cv(
                     else fit(images, masks, train, trial, device)
                 )
                 for batch in np.array_split(valid, (len(valid) + BATCH - 1) // BATCH):
-                    binary = predict([model], images[batch], trial == "E01", device)
+                    encoded = predict_rle([model], images[batch], trial, device)
                     predictions.update(
-                        (names[j], encode(mask)) for j, mask in zip(batch, binary, strict=True)
+                        (names[j], rle) for j, rle in zip(batch, encoded, strict=True)
                     )
                 checkpoints.append({key: value.cpu() for key, value in model.state_dict().items()})
             predictions = {name: predictions[name] for name in names}
@@ -308,8 +345,9 @@ def make_submission(
             for offset in range(0, len(ids), BATCH):
                 batch = ids[offset : offset + BATCH]
                 images = np.stack(list(pool.map(read, batch)))
-                masks = predict(models, images, trial == "E01", device)
-                writer.writerows(zip(batch, pool.map(encode, masks), strict=True))
+                writer.writerows(
+                    zip(batch, predict_rle(models, images, trial, device), strict=True)
+                )
                 if offset % 8192 == 0:
                     print(f"export {offset}/{len(ids)}", flush=True)
 

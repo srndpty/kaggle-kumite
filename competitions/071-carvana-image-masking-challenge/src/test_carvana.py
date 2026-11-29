@@ -5,7 +5,7 @@ import pytest
 import torch
 from data import decode, dice, encode, group_folds, vehicle, write_masks
 from model import probabilities, restore
-from run import validate_submission
+from run import fill_small_holes, validate_submission
 from torch import nn
 
 
@@ -48,3 +48,13 @@ def test_submission_rejects_id_order_and_out_of_range(tmp_path: Path) -> None:
     write_masks(out, {"a.jpg": "2455040 2", "b.jpg": ""})
     with pytest.raises(ValueError, match="範囲"):
         validate_submission(out, ["a.jpg", "b.jpg"])
+
+
+def test_hole_fill_preserves_external_background_and_large_holes() -> None:
+    mask = np.ones((32, 40), dtype=bool)
+    mask[1:25, 1:25] = False
+    mask[:5, 28] = False
+    mask[28, 29] = False
+    expected = mask.copy()
+    expected[28, 29] = True
+    np.testing.assert_array_equal(fill_small_holes(mask), expected)

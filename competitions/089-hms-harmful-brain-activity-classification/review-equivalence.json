@@ -1,0 +1,54 @@
+{
+  "historical_cache_manifest_sha256": "699bcc5e0f40c780ef415dc85130068e05d86ea11d9f7691fa809d7e6e773feb",
+  "review_cache_manifest_sha256": "2799e2cb09697953c7292496008136fe973fdd4b64cda333768e2dc3013971e0",
+  "cache_sha256": {
+    "historical": {
+      "frames.npy": "73d03bac3e854eef3ffc9523d23e60354833e71f62b70f387631be762f54d548",
+      "rows.parquet": "b04c27fe82d3cc0bd866cafbc52fe2ffcf7eb0d90a7afeaf89e5e9a8cbd62deb"
+    },
+    "review": {
+      "frames.npy": "73d03bac3e854eef3ffc9523d23e60354833e71f62b70f387631be762f54d548",
+      "rows.parquet": "b04c27fe82d3cc0bd866cafbc52fe2ffcf7eb0d90a7afeaf89e5e9a8cbd62deb"
+    }
+  },
+  "identical_frames": true,
+  "identical_rows_votes_and_folds": true,
+  "review_environment": {
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "pytorch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "cudnn": 92400
+  },
+  "temporal_and_group_checks": {
+    "train_first_vs_offset": {
+      "earlier": 5951,
+      "equal": 0,
+      "later": 11138
+    },
+    "train_outside": 0,
+    "public_test_windows": [
+      {
+        "spectrogram_id": 853520,
+        "rows": 300,
+        "first_seconds": 1.0,
+        "last_seconds": 599.0,
+        "steps_seconds": [
+          2.0
+        ]
+      }
+    ],
+    "connected_groups": 1950,
+    "multi_patient_groups": 0
+  },
+  "historical_exports": {
+    "hms-baseline-v1": {
+      "same_public_sample_predictions": true,
+      "rows": 1
+    },
+    "hms-final-v1": {
+      "same_public_sample_predictions": true,
+      "rows": 1
+    }
+  }
+}

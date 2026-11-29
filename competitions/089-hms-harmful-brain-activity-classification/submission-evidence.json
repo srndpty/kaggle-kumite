@@ -1,0 +1,54 @@
+{
+  "baseline": {
+    "export": "hms-baseline-v1",
+    "export_artifacts": {
+      "folds.zip": "7736c931a097ff275b77add680fdb233750159d888152ecb47d3b816df9613d2",
+      "infer.py": "fb6ac4714f57747e086e7cc953bd1f34b39cdb335f4e00d18e82157a04855df6",
+      "selection.json": "88aba413ac7261d3cd618e8a9bf0fddd68253cd34382ea244123c62df61e38c8",
+      "export_evidence.json": "8ebb01fc87e471a222175f0ae5bcde28d2680b3b5a337469dea42a3093ccbfff"
+    },
+    "weights": {
+      "fold-0.pt": "24a2ab3838e198ef78b6fcce89713ac4736c4ba8138e651e1c9dcad86b325f25",
+      "fold-1.pt": "8786726bae26eb76f9449faea983b25a2b3124dfc794a11fd59c0ff75a48b821",
+      "fold-2.pt": "fc853952831b47ff18a730a8e33c8eaa96574c9bf52ad8df4d50ad3b1973be39"
+    },
+    "notebook_sha256": "8033c291f2ca4594ceecb3777f91465c2c77f6315c0808ec3ab4bcfeee33a9db",
+    "dataset": "shion5/kumite-hms-weights-baseline-v1",
+    "kernel": "shion5/kumite-hms-baseline-v1-deployment",
+    "cv_run": "E00-external",
+    "kernel_version": 3,
+    "dataset_version": 2,
+    "message": "#089 hms-baseline-v1",
+    "public_sample_csv_sha256": "ae3cb5164155e410e37f007dc78f636de82fca70a8f1ad36671eaecc4583b620",
+    "public": 0.725159,
+    "private": 0.78481,
+    "submitted_at_utc": "2026-11-29T16:47:55Z",
+    "status": "COMPLETE"
+  },
+  "final": {
+    "export": "hms-final-v1",
+    "export_artifacts": {
+      "folds.zip": "7efb0871bec6590e367a80bfd5c7777eac27a091e8089e99dd92bcf5af2b678d",
+      "infer.py": "fb6ac4714f57747e086e7cc953bd1f34b39cdb335f4e00d18e82157a04855df6",
+      "selection.json": "cd390b21383902d571b5391bdee985fdc6e9894ec4b0efa4868da50df77b87fd",
+      "export_evidence.json": "2093377d0de34760d2dbf8cd13b8880c3a444b8208183afba177bec07a9fd869"
+    },
+    "weights": {
+      "fold-0.pt": "478bf407a6ad67cd75b98f098c0edf56c080757448fd7ab8f5c5ba539e1a1f77",
+      "fold-1.pt": "e5125bbef188820c4f03a4572b50cb9726ae005bd13c1c94f06c0dc19b687d04",
+      "fold-2.pt": "ad06ed216db556c079cd4e14d281029ebb4e5650169f6894794bec88d9eb6c6e"
+    },
+    "notebook_sha256": "276983c0b9862f1107c7ade7da7bae5b3fc808ca0b3e3353e315235cb876420c",
+    "dataset": "shion5/kumite-hms-weights-final-v1",
+    "kernel": "shion5/kumite-hms-final-v1",
+    "cv_run": "E04-final",
+    "kernel_version": 1,
+    "dataset_version": 1,
+    "message": "#089 hms-final-v1",
+    "public_sample_csv_sha256": "76757a5a52020cf95962b073fcfe23fc3e4dde2d8395b0126c6277cddae2c7c7",
+    "public": 0.631231,
+    "private": 0.688934,
+    "submitted_at_utc": "2026-11-29T16:50:46.217000Z",
+    "status": "COMPLETE"
+  }
+}

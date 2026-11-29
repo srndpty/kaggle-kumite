@@ -17,6 +17,9 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from kumite.provenance import file_sha256, files_sha256
+from kumite.rle import decode as decode_rle
+from kumite.rle import encode as encode_rle
+from kumite.rle import parse
 
 COMP = Path(__file__).resolve().parents[1]
 DATA = COMP / "data"
@@ -29,33 +32,18 @@ TRAIN_FILES = ("train.zip", "train_masks.zip", "train_masks.csv.zip")
 
 
 def intervals(encoded: str, pixels: int) -> tuple[np.ndarray, np.ndarray]:
-    tokens = np.asarray(encoded.split(), dtype=np.int64)
-    if len(tokens) % 2:
-        raise ValueError("RLE の区間指定が不完全です")
-    starts, lengths = tokens[::2] - 1, tokens[1::2]
-    if np.any((starts < 0) | (starts >= pixels) | (lengths < 1) | (lengths > pixels - starts)):
-        raise ValueError("RLE の画素範囲が不正です")
-    ends = starts + lengths
-    if np.any(ends[:-1] > starts[1:]):
-        raise ValueError("RLE の区間が重複しています")
-    return starts, ends
+    mask = parse(encoded, (1, pixels))
+    return mask.starts, mask.ends
 
 
 def decode(
     encoded: str, shape: tuple[int, int] = NATIVE, *, order: Literal["C", "F"] = "C"
 ) -> np.ndarray:
-    starts, ends = intervals(encoded, shape[0] * shape[1])
-    mask = np.zeros(shape[0] * shape[1], dtype=bool)
-    for start, end in zip(starts, ends, strict=True):
-        mask[start:end] = True
-    return mask.reshape(shape, order=order)
+    return decode_rle(encoded, shape, order=order)
 
 
 def encode(mask: np.ndarray) -> str:
-    edges = np.flatnonzero(np.diff(mask.ravel(), prepend=False, append=False))
-    edges[1::2] -= edges[::2]
-    edges[::2] += 1
-    return " ".join(edges.astype(str))
+    return encode_rle(mask, order="C")
 
 
 def dice(truth: str, prediction: str, pixels: int = NATIVE[0] * NATIVE[1]) -> float:

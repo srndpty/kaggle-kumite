@@ -213,6 +213,8 @@ def spec(plan: Path, trial: str) -> SourceSpec:
         "runs",
         "source_audit",
         "crossfit",
+        "unet",
+        "rle",
     )
     return SourceSpec(
         REPO_ROOT,

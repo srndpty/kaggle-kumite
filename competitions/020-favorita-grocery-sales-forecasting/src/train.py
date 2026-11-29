@@ -13,11 +13,11 @@ import lightgbm as lgb
 import numpy as np
 import polars as pl
 from features import BASE, BLOCKS, CATEGORIES, KEY, TEST, VALID, training_starts
-from prepare import CACHE, COMP, verify_cache
+from prepare import COMP, Snapshot, verify_cache
 
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
-from kumite.provenance import code_version, file_sha256
+from kumite.provenance import code_version
 from kumite.quality_gates import (
     SelectionPlan,
     SourceSpec,
@@ -45,7 +45,6 @@ SPLIT = "rolling-16d-v1"
 FINAL_BLOCKS = {**BLOCKS, "E04": ("recent_change",)}
 HYPOTHESES = {
     "E00": "直近販売量と商品・店舗・暦を使う",
-    "E01": "販促予定が販促日の過小予測を減らす",
     "E02": "過去の販促頻度が系列間の差を捉える",
     "E03": "同店・同ファミリーの販売量が疎な履歴を補う",
     "E04": "直近７日とその前21日の平均差で足元の販売水準の変化を捉える",
@@ -109,12 +108,12 @@ def add_recent_change(frame: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns((pl.col("mean7") - previous).alias("recent_change"))
 
 
-def fit_predict(trial: str, origin: date, query: pl.DataFrame) -> np.ndarray:
+def fit_predict(cache: Path, trial: str, origin: date, query: pl.DataFrame) -> np.ndarray:
     columns = (*BASE, *FINAL_BLOCKS[trial])
     cached = [column for column in columns if column != "recent_change"]
     train = pl.concat(
         [
-            pl.read_parquet(CACHE / f"{start}.parquet", columns=[*cached, "unit_sales", "weight"])
+            pl.read_parquet(cache / f"{start}.parquet", columns=[*cached, "unit_sales", "weight"])
             for start in training_starts(origin)
         ]
     )
@@ -165,10 +164,49 @@ def oof_scores(frames: tuple[pl.DataFrame, ...], oof: pl.DataFrame) -> tuple[lis
     return fold_scores, score(pl.concat(frames), oof["prediction"].to_numpy())
 
 
+def validation_frames(snapshot: Snapshot) -> tuple[pl.DataFrame, ...]:
+    return tuple(pl.read_parquet(snapshot.path / f"{day}.parquet") for day in VALID)
+
+
+def split_identity(snapshot: Snapshot) -> str:
+    return sha256(":".join(snapshot.hashes[str(day)] for day in VALID).encode()).hexdigest()
+
+
+def assessor(snapshot: Snapshot, frames: tuple[pl.DataFrame, ...], *, historical: bool = False):
+    split_hash = split_identity(snapshot)
+
+    def assess(
+        artifact: Callable[[str], Path], record: ExperimentRecord
+    ) -> tuple[list[float], float]:
+        trial = record.run_id.partition("-")[0] if historical else trial_of(record.run_id)
+        if (record.data_hash, record.split_version, record.split_hash) != (
+            snapshot.identity,
+            SPLIT,
+            split_hash,
+        ) or record.params["trial"] != trial:
+            raise ValueError("OOF の入力、分割または構成が一致しません")
+        return oof_scores(frames, pl.read_parquet(artifact("oof.parquet")))
+
+    return assess
+
+
+def validate_submission(output: Path, sample: pl.Series) -> None:
+    result = pl.read_csv(output / "submission.csv")
+    if result.columns != ["id", "unit_sales"] or not result["id"].equals(sample):
+        raise ValueError("提出列または ID の順序が一致しません")
+    check_scores(result["unit_sales"].to_numpy(), len(sample))
+    with ZipFile(output / "submission.zip") as archive:
+        if (
+            archive.namelist() != ["submission.csv"]
+            or archive.read("submission.csv") != (output / "submission.csv").read_bytes()
+        ):
+            raise ValueError("提出 ZIP の内容が一致しません")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("cv", "select", "export"))
-    parser.add_argument("--plan", type=Path, default=COMP / "selection-plan.json")
+    parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--run-ids", nargs="+")
     parser.add_argument("--receipt", type=Path)
     parser.add_argument("--export-id")
@@ -176,22 +214,12 @@ def main() -> None:
     plan_path = args.plan.resolve()
     raw = json.loads(plan_path.read_text(encoding="utf-8-sig"))
     plan = SelectionPlan(tuple(raw["candidates"]), float(raw["tolerance"]))
-    hashes = verify_cache()
-    identity = file_sha256(CACHE / "manifest.json")
-    split_hash = sha256(":".join(hashes[str(day)] for day in VALID).encode()).hexdigest()
-    frames = tuple(pl.read_parquet(CACHE / f"{day}.parquet") for day in VALID)
+    for candidate in plan.candidates:
+        trial_of(candidate)
+    snapshot = verify_cache()
+    frames = validation_frames(snapshot)
     store = RunStore(COMP)
-
-    def assess(
-        artifact: Callable[[str], Path], record: ExperimentRecord
-    ) -> tuple[list[float], float]:
-        if (record.data_hash, record.split_version, record.split_hash) != (
-            identity,
-            SPLIT,
-            split_hash,
-        ) or record.params["trial"] != trial_of(record.run_id):
-            raise ValueError("OOF の入力、分割または構成が一致しません")
-        return oof_scores(frames, pl.read_parquet(artifact("oof.parquet")))
+    assess = assessor(snapshot, frames)
 
     if args.action == "cv":
         for run_id in args.run_ids or plan.candidates:
@@ -203,7 +231,7 @@ def main() -> None:
                 start = perf_counter()
                 parts = []
                 for day, frame in zip(VALID, frames, strict=True):
-                    pred = fit_predict(trial, day, frame)
+                    pred = fit_predict(snapshot.path, trial, day, frame)
                     print(run_id, day, score(frame, pred), flush=True)
                     parts.append(
                         frame.select(
@@ -212,7 +240,7 @@ def main() -> None:
                     )
                 oof = pl.concat(parts)
                 fold_scores, overall = oof_scores(frames, oof)
-                if verify_cache() != hashes:
+                if verify_cache(snapshot.path) != snapshot:
                     raise ValueError("学習中にキャッシュが変更されました")
                 record = ExperimentRecord(
                     competition_id="020",
@@ -220,9 +248,9 @@ def main() -> None:
                     metric="NWRMSLE",
                     greater_is_better=False,
                     data_version="favorita-v1",
-                    data_hash=identity,
+                    data_hash=snapshot.identity,
                     split_version=SPLIT,
-                    split_hash=split_hash,
+                    split_hash=split_identity(snapshot),
                     seed=42,
                     hypothesis=HYPOTHESES[trial],
                     changed_one_thing=trial,
@@ -258,31 +286,23 @@ def main() -> None:
         parser.error("--export-id が必要です")
     selection = verify_selection(store, plan, args.receipt, assess)
     trial = trial_of(selection.winner)
-    query = pl.read_parquet(CACHE / f"{TEST}.parquet")
-    sample = pl.read_parquet(CACHE / "sample_submission.parquet")["id"]
+    query = pl.read_parquet(snapshot.path / f"{TEST}.parquet")
+    sample = pl.read_parquet(snapshot.path / "sample_submission.parquet")["id"]
 
     def write(output: Path, _record: ExperimentRecord) -> None:
-        pred = fit_predict(trial, TEST, query)
+        pred = fit_predict(snapshot.path, trial, TEST, query)
         csv_path = output / "submission.csv"
         query.select("id", pl.Series("unit_sales", pred)).write_csv(csv_path)
         with ZipFile(output / "submission.zip", "w", compression=ZIP_DEFLATED) as archive:
             archive.write(csv_path, "submission.csv")
         (output / "input-provenance.json").write_text(
-            json.dumps({"manifest": identity, "cache": hashes}, sort_keys=True), encoding="utf-8"
+            json.dumps({"manifest": snapshot.identity, "cache": snapshot.hashes}, sort_keys=True),
+            encoding="utf-8",
         )
 
     def validate(output: Path) -> None:
-        result = pl.read_csv(output / "submission.csv")
-        if result.columns != ["id", "unit_sales"] or not result["id"].equals(sample):
-            raise ValueError("提出列または ID の順序が一致しません")
-        check_scores(result["unit_sales"].to_numpy(), len(sample))
-        with ZipFile(output / "submission.zip") as archive:
-            if (
-                archive.namelist() != ["submission.csv"]
-                or archive.read("submission.csv") != (output / "submission.csv").read_bytes()
-            ):
-                raise ValueError("提出 ZIP の内容が一致しません")
-        if verify_cache() != hashes:
+        validate_submission(output, sample)
+        if verify_cache(snapshot.path) != snapshot:
             raise ValueError("推論中にキャッシュが変更されました")
 
     print(

@@ -1,0 +1,29 @@
+{
+  "kind": "retrospective-cv-only",
+  "historical_selection": "selection-final.json",
+  "excluded": {
+    "E01-final": "future-sales-record-presence"
+  },
+  "historical_manifest": "54356910756fa178d71820616ef18bea2628fd7b418aa90ec7c6f722f72deb06",
+  "corrected_manifest": "29769d9af323e497dfa7e34eb19c5ec61293485d77491b8292bce9701a9b5cce",
+  "order": [
+    "E00-final",
+    "E02-final",
+    "E03-final",
+    "E04-final"
+  ],
+  "tolerance": 0.001,
+  "scores": {
+    "E00-final": 0.6510770101548629,
+    "E02-final": 0.6492465554322878,
+    "E03-final": 0.6509991485232915,
+    "E04-final": 0.6509567259400092
+  },
+  "cv_evidence": {
+    "E00-final": "81d4d23795d9efdc120e98aafe1ce51198b9319cb601f5cf4f4d76b105b90918",
+    "E02-final": "6cc24f8bf479465e0fd082b1433f845ad56b415a45542d13d8ee0541c7e16cc5",
+    "E03-final": "3b6ff718287f1c215d2f4d70b88e84327a524cb6138b339c73d060d472722a71",
+    "E04-final": "87459b14e9dc41bd9f7fefbc38cfafa365b6cb0f17c866a237396751c84aba84"
+  },
+  "winner": "E02-final"
+}

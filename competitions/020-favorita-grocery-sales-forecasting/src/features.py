@@ -12,16 +12,31 @@ TEST = date(2017, 8, 16)
 BASE = (*PAIR, "class", "cluster", "lead", "weekday", "mean7", "mean28")
 BLOCKS = {
     "E00": (),
-    "E01": ("promo",),
     "E02": ("promo_days", "known_days"),
     "E03": ("family_sales",),
 }
-CATEGORIES = (*PAIR, "class", "cluster", "weekday", "promo")
+CATEGORIES = (*PAIR, "class", "cluster", "weekday")
 ZERO = ("mean7", "mean28", "promo_days", "known_days", "family_sales", "history_rows")
 
 
 def training_starts(origin: date) -> tuple[date, ...]:
-    return tuple(origin - HORIZON * i for i in range(8, 0, -1))
+    starts = tuple(origin - HORIZON * i for i in range(8, 0, -1))
+    check_training_starts(origin, starts)
+    return starts
+
+
+def check_training_starts(origin: date, starts: tuple[date, ...]) -> None:
+    if any(start + HORIZON > origin for start in starts):
+        raise ValueError("学習ラベルが予測起点を越えます")
+
+
+def attach_labels(features: pl.DataFrame, observations: pl.DataFrame, origin: date) -> pl.DataFrame:
+    actual = observations.filter(
+        pl.col("date").is_between(origin, origin + HORIZON, closed="left")
+    ).select(*KEY, pl.col("unit_sales").clip(lower_bound=0))
+    return features.join(
+        actual, on=KEY, how="left", validate="1:1", maintain_order="left"
+    ).with_columns(pl.col("unit_sales").fill_null(0))
 
 
 def build_window(
@@ -57,16 +72,9 @@ def build_window(
         dates = pl.DataFrame(
             {"date": pl.date_range(origin, origin + HORIZON, closed="left", eager=True)}
         )
-        actual = observations.filter(
-            pl.col("date").is_between(origin, origin + HORIZON, closed="left")
-        )
-        query = (
-            history_pairs.select(*PAIR)
-            .join(dates, how="cross")
-            .join(actual, on=KEY, how="left", validate="1:1")
-            .sort(KEY)
-            .with_columns(sale.fill_null(0))
-        )
+        query = history_pairs.select(*PAIR).join(dates, how="cross").sort(KEY)
+    else:
+        query = query.select("id", *KEY) if "id" in query.columns else query.select(*KEY)
     return (
         query.join(history_pairs, on=PAIR, how="left", validate="m:1", maintain_order="left")
         .join(items, on="item_nbr", how="left", validate="m:1", maintain_order="left")
@@ -76,8 +84,7 @@ def build_window(
             pl.col(*ZERO).fill_null(0),
             (pl.col("date") - origin).dt.total_days().cast(pl.UInt8).alias("lead"),
             pl.col("date").dt.weekday().alias("weekday"),
-            pl.col("onpromotion").cast(pl.Int8).fill_null(2).alias("promo"),
             pl.when(pl.col("perishable") == 1).then(1.25).otherwise(1.0).alias("weight"),
         )
-        .drop("onpromotion", "family", "perishable")
+        .drop("family", "perishable")
     )

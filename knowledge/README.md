@@ -98,3 +98,4 @@
 | [K061](K061-label-availability-in-temporal-validation.md) | 仮説 | #036 では学習ラベルの観測期間が翌月の特徴量締切を越えた |
 | [K062](K062-song-frequency-and-temporal-generalization.md) | 仮説 | #035 の楽曲頻度は OOF AUC +0.020923、後続期間の Private AUC −0.00514 |
 | [K063](K063-segmentation-resolution-and-boundary.md) | 仮説 | #071 で高解像度化すると境界誤分類率は18.17% → 15.45%、全体 Dice は0.988971 → 0.984198 |
+| [K064](K064-target-derived-missingness.md) | 仮説 | #020 では販促不明が将来の販売実績行の欠損を示し、値だけの改変テストでは検出できなかった |

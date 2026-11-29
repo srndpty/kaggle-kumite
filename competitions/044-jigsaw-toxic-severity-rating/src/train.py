@@ -160,20 +160,26 @@ def run_cv(
             )
 
 
-def notebook_source(trial: str, digest: str) -> str:
+def notebook_source(
+    trial: str,
+    digest: str,
+    *,
+    input_root: Path = Path("/kaggle/input"),
+    output: Path = Path("/kaggle/working/submission.csv"),
+) -> str:
     model_source = (COMP / "src/model.py").read_text(encoding="utf-8")
     return (
         model_source
         + f"""
 import hashlib
 
-root, = (file.parent for file in Path('/kaggle/input').rglob('validation_data.csv')
+root, = (file.parent for file in Path({input_root.as_posix()!r}).rglob('validation_data.csv')
          if file.parent.name == {SLUG!r})
 pair_file = root / 'validation_data.csv'
 if hashlib.sha256(pair_file.read_bytes()).hexdigest() != {digest!r}:
     raise ValueError('Unexpected training data')
 result = submission(root, fit(load_pairs(pair_file), {trial!r}))
-result.to_csv('/kaggle/working/submission.csv', index=False)
+result.to_csv(Path({output.as_posix()!r}), index=False)
 """
     )
 

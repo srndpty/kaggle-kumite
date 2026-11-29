@@ -12,6 +12,7 @@ from sklearn.pipeline import FeatureUnion
 
 SEED = 42
 SIDES = ("less_toxic", "more_toxic")
+TRIALS = frozenset(("E00", "E01", "E02", "E03", "E04"))
 SUBMISSION = ["comment_id", "score"]
 
 
@@ -38,12 +39,16 @@ SETTINGS: LogisticSettings = {
 
 def load_pairs(path: Path) -> pd.DataFrame:
     pairs = pd.read_csv(path, dtype=str, keep_default_na=False)
-    if list(pairs.columns) != ["worker", *SIDES] or pairs.empty or (pairs["worker"] == "").any():
+    if list(pairs.columns) != ["worker", *SIDES] or pairs.empty:
         raise ValueError("比較ファイルの形式が不正です")
+    if pairs.map(lambda value: not value.strip()).to_numpy().any():
+        raise ValueError("比較ファイルに空の注釈者 ID または本文があります")
     return pairs
 
 
 def fit(pairs: pd.DataFrame, trial: str) -> tuple[FeatureUnion, LogisticRegression]:
+    if trial not in TRIALS:
+        raise ValueError(f"未知の trial: {trial}")
     unique = pd.unique(pairs[list(SIDES)].to_numpy().ravel()).tolist()
     vectorizers = [("word", TfidfVectorizer(ngram_range=(1, 2), **TFIDF))]
     if trial == "E02":

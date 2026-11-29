@@ -1,0 +1,1 @@
+{"evidence": {"E00-baseline": "225230d582ee775b75be0649fcea8142cefdf9e07051f7dbababcf076d06e701"}, "plan": {"candidates": ["E00-baseline"], "tolerance": 0.002}, "scores": {"E00-baseline": 0.649329081971569}, "winner": "E00-baseline"}

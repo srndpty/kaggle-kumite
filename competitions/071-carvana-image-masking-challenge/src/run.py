@@ -1,8 +1,11 @@
 """学習・OOF 採点・選定・Kaggle export。"""
 
 import argparse
+import hashlib
+import inspect
 import io
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,17 +21,31 @@ from data import (
     NATIVE,
     SEED,
     SIZES,
+    cache_files,
     cache_path,
     dice,
     encode,
+    group_folds,
     intervals,
     labels,
     members,
+    preprocessing,
     rows,
     train_hash,
     write_masks,
 )
-from model import BATCH, EPOCHS, LR, UNet, fit, predict
+from model import (
+    BATCH,
+    EPOCHS,
+    LR,
+    UNet,
+    block,
+    fit,
+    fit_fold,
+    fold_indices,
+    predict,
+    require_finite,
+)
 from PIL import Image
 from scipy.ndimage import label
 
@@ -43,6 +60,7 @@ from kumite.quality_gates import (
     publish_gated_cv,
     reserve_cv,
     select_runs,
+    verify_dependencies,
     verify_selection,
     write_selection,
 )
@@ -66,10 +84,15 @@ class Training:
     groups: np.ndarray
     data_hash: str
     split_hash: str
+    directory: Path
+    raw_hash: str
+    cache_hash: str
 
     def check(self) -> None:
-        if train_hash() != self.data_hash:
+        if train_hash() != self.raw_hash:
             raise ValueError("公式学習データが変更されました")
+        if files_sha256(cache_files(self.directory)) != self.cache_hash:
+            raise ValueError("学習中にキャッシュが変更されました")
 
     def mask_scores(self, values: dict[str, str]) -> np.ndarray:
         if list(values) != list(self.truth):
@@ -96,25 +119,80 @@ def load_training() -> Training:
     ids = sorted(truth)
     folds = np.array(manifest["folds"])
     groups = np.array(manifest["groups"])
-    paths = tuple(cache_path(i, kind) for i in range(len(SIZES)) for kind in ("rgb", "mask"))
+    generation = manifest.get("generation", "")
+    config = preprocessing()
+    if len(generation) != 32 or any(c not in "0123456789abcdef" for c in generation):
+        raise ValueError("キャッシュの世代が不正です。data.py を再実行してください")
+    directory = CACHE / generation
+    digests = manifest.get("image_hashes")
     if (
         ids != manifest["ids"]
         or folds.shape != (len(ids),)
         or groups.shape != folds.shape
+        or folds.dtype.kind not in "iu"
+        or groups.dtype.kind not in "iu"
+        or not isinstance(digests, list)
+        or len(digests) != len(ids)
         or set(folds) != {0, 1, 2}
-        or any(len(set(folds[groups == group])) != 1 for group in np.unique(groups))
-        or files_sha256(paths) != manifest["cache"]
+        or manifest.get("preprocessing") != config
     ):
-        raise ValueError("キャッシュの画像、分割または指紋が不正です")
+        raise ValueError("キャッシュの画像、分割または前処理が不正です")
+    expected_folds, expected_groups = group_folds(ids, digests)
+    if not (np.array_equal(folds, expected_folds) and np.array_equal(groups, expected_groups)):
+        raise ValueError("保存分割が車両・重複画像による分割と一致しません")
+    for i, shape in enumerate(SIZES):
+        for kind, dimensions in (("rgb", (len(ids), *shape, 3)), ("mask", (len(ids), *shape))):
+            array = np.load(cache_path(directory, i, kind), mmap_mode="r", allow_pickle=False)
+            if array.shape != dimensions or array.dtype != np.uint8:
+                raise ValueError("キャッシュ配列の形状または dtype が不正です")
+    raw, cached = manifest["inputs"], manifest["cache"]
+    identity = hashlib.sha256(
+        json.dumps([raw, cached, config], sort_keys=True).encode()
+    ).hexdigest()
     training = Training(
         {name: truth[name] for name in ids},
         folds,
         groups,
-        manifest["inputs"],
+        identity,
         array_sha256(np.stack([folds, groups])),
+        directory,
+        raw,
+        cached,
     )
     training.check()
     return training
+
+
+def training_fingerprint(training: Training, trial: str) -> dict[str, object]:
+    objective = "E00" if trial in {"E01", "E04"} else trial
+    return {
+        "data": training.data_hash,
+        "split": training.split_hash,
+        "source": hashlib.sha256(
+            "\n".join(
+                inspect.getsource(fn)
+                for fn in (block, UNet, fit, fit_fold, fold_indices, require_finite)
+            ).encode()
+        ).hexdigest(),
+        "lock": file_sha256(REPO_ROOT / "uv.lock"),
+        "objective": objective,
+        "shape": list(SIZES[objective == "E02"]),
+        "epochs": EPOCHS,
+        "batch": BATCH,
+        "seed": SEED,
+        "lr": LR,
+        "environment": {
+            "python": sys.version.split()[0],
+            "numpy": np.__version__,
+            "torch": str(torch.__version__),
+            "cuda": torch.version.cuda,
+            "cudnn": torch.backends.cudnn.version(),
+            "gpu": torch.cuda.get_device_name() if torch.cuda.is_available() else None,
+            "deterministic": torch.are_deterministic_algorithms_enabled(),
+            "cudnn_deterministic": torch.backends.cudnn.deterministic,
+            "cudnn_benchmark": torch.backends.cudnn.benchmark,
+        },
+    }
 
 
 def trial_for(run_id: str) -> str:
@@ -184,24 +262,11 @@ def model_dependencies(
         training.split_hash,
     ):
         raise ValueError("基準重みの設定、入力または分割が一致しません")
-    evidence = json.loads(
-        store.artifact_path(parent, "cv_evidence.json").read_text(encoding="utf-8")
-    )
-    source = json.loads(evidence["source"])
-    for name in ("model.py", "data.py"):
-        path = COMP / "src" / name
-        if source["files"][path.relative_to(REPO_ROOT).as_posix()] != file_sha256(path):
-            raise ValueError("基準重みと学習ソースの指紋が一致しません")
-    expected = {
-        "shape": list(SIZES[trial == "E02"]),
-        "batch": BATCH,
-        "epochs": EPOCHS,
-        "seed": SEED,
-        "lr": LR,
-    }
-    if any(source["settings"].get(key) != value for key, value in expected.items()):
-        raise ValueError("基準重みと学習設定が一致しません")
-    return store.input_hashes(parent, *CHECKPOINTS)
+    if record.params.get("training_fingerprint") != training_fingerprint(training, trial):
+        raise ValueError("基準重みと学習条件の指紋が一致しません")
+    dependencies = store.input_hashes(parent, *CHECKPOINTS)
+    verify_dependencies(store, dependencies)
+    return dependencies
 
 
 def fill_small_holes(mask: np.ndarray) -> np.ndarray:
@@ -235,19 +300,22 @@ def run_cv(
             predictions: dict[str, str] = {}
             checkpoints = []
             images = np.load(
-                cache_path(int(trial == "E02"), "rgb"), mmap_mode="r", allow_pickle=False
+                cache_path(training.directory, int(trial == "E02"), "rgb"),
+                mmap_mode="r",
+                allow_pickle=False,
             )
             masks = np.load(
-                cache_path(int(trial == "E02"), "mask"), mmap_mode="r", allow_pickle=False
+                cache_path(training.directory, int(trial == "E02"), "mask"),
+                mmap_mode="r",
+                allow_pickle=False,
             )
             for i, checkpoint in enumerate(CHECKPOINTS):
-                train = np.flatnonzero(training.folds != i)
-                valid = np.flatnonzero(training.folds == i)
+                _, valid = fold_indices(training.folds, i)
                 print(f"{run_id} fold {i}", flush=True)
                 model = (
                     load_model(store.artifact_path(parent, checkpoint), device)
                     if parent
-                    else fit(images, masks, train, trial, device)
+                    else fit_fold(images, masks, training.folds, i, trial, device)
                 )
                 for batch in np.array_split(valid, (len(valid) + BATCH - 1) // BATCH):
                     encoded = predict_rle([model], images[batch], trial, device)
@@ -262,7 +330,7 @@ def run_cv(
                 run_id=run_id,
                 metric="Dice",
                 greater_is_better=True,
-                data_version="official-regular-v1",
+                data_version="official-regular-cache-v1",
                 data_hash=training.data_hash,
                 split_version=SPLIT,
                 split_hash=training.split_hash,
@@ -270,7 +338,10 @@ def run_cv(
                 hypothesis=HYPOTHESES[trial],
                 changed_one_thing=trial,
                 model="UNet",
-                params={"trial": trial},
+                params={
+                    "trial": trial,
+                    "training_fingerprint": training_fingerprint(training, trial),
+                },
                 fold_scores=fold_scores,
                 oof_score=mean,
                 runtime_sec=perf_counter() - start,

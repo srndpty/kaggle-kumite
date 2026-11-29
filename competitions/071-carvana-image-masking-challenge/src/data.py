@@ -8,6 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 from zipfile import ZipFile
 
 import numpy as np
@@ -15,7 +16,7 @@ from PIL import Image
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
-from kumite.provenance import files_sha256
+from kumite.provenance import file_sha256, files_sha256
 
 COMP = Path(__file__).resolve().parents[1]
 DATA = COMP / "data"
@@ -138,8 +139,23 @@ def members(archive: ZipFile, suffix: str) -> dict[str, str]:
     return result
 
 
-def cache_path(index: int, kind: str) -> Path:
-    return CACHE / f"{index}-{kind}.npy"
+def cache_path(root: Path, index: int, kind: str) -> Path:
+    return root / f"{index}-{kind}.npy"
+
+
+def cache_files(root: Path) -> tuple[Path, ...]:
+    return tuple(cache_path(root, i, kind) for i in range(len(SIZES)) for kind in ("rgb", "mask"))
+
+
+def preprocessing() -> dict[str, object]:
+    return {
+        "version": 1,
+        "source": file_sha256(Path(__file__)),
+        "sizes": [list(shape) for shape in SIZES],
+        "rgb": "Pillow bilinear",
+        "mask": "Pillow nearest, >127",
+        "pillow": Image.__version__,
+    }
 
 
 def train_hash() -> str:
@@ -148,6 +164,7 @@ def train_hash() -> str:
 
 def prepare() -> None:
     digest = train_hash()
+    config = preprocessing()
     truth = labels()
     ids = sorted(truth)
     views: dict[str, set[int]] = {}
@@ -156,13 +173,22 @@ def prepare() -> None:
     if any(angles != set(range(1, 17)) for angles in views.values()) or len(ids) != 16 * len(views):
         raise ValueError("車両の16方向が揃っていません")
     CACHE.mkdir(parents=True, exist_ok=True)
+    generation = uuid4().hex
+    directory = CACHE / generation
+    directory.mkdir()
     arrays = [
         (
             np.lib.format.open_memmap(
-                cache_path(i, "rgb"), mode="w+", dtype=np.uint8, shape=(len(ids), *shape, 3)
+                cache_path(directory, i, "rgb"),
+                mode="w+",
+                dtype=np.uint8,
+                shape=(len(ids), *shape, 3),
             ),
             np.lib.format.open_memmap(
-                cache_path(i, "mask"), mode="w+", dtype=np.uint8, shape=(len(ids), *shape)
+                cache_path(directory, i, "mask"),
+                mode="w+",
+                dtype=np.uint8,
+                shape=(len(ids), *shape),
             ),
         )
         for i, shape in enumerate(SIZES)
@@ -204,11 +230,14 @@ def prepare() -> None:
         y.flush()
     hashes, fractions, column_matches = zip(*checks, strict=True)
     folds, groups = group_folds(ids, list(hashes))
-    if train_hash() != digest:
+    if train_hash() != digest or preprocessing() != config:
         raise ValueError("キャッシュの作成中に学習 ZIP が変わりました")
-    paths = [cache_path(i, key) for i in range(len(SIZES)) for key in ("rgb", "mask")]
+    paths = cache_files(directory)
     manifest = {
         "inputs": digest,
+        "preprocessing": config,
+        "generation": generation,
+        "image_hashes": list(hashes),
         "cache": files_sha256(paths),
         "ids": ids,
         "folds": folds.tolist(),
@@ -230,8 +259,12 @@ def prepare() -> None:
             for angle in range(1, 17)
         ],
     }
-    (CACHE / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    print({k: v for k, v in manifest.items() if k not in {"ids", "groups", "folds"}})
+    staged = directory / "manifest.json"
+    staged.write_text(json.dumps(manifest), encoding="utf-8")
+    staged.replace(CACHE / "manifest.json")
+    print(
+        {k: v for k, v in manifest.items() if k not in {"ids", "groups", "folds", "image_hashes"}}
+    )
     print("folds", np.bincount(folds).tolist())
 
 

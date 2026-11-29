@@ -73,19 +73,53 @@ def fit(
             loss.backward()
             optimizer.step()
             losses.append(loss.detach())
-        print(f"epoch {epoch + 1}/{EPOCHS}: {torch.stack(losses).mean().item():.6f}", flush=True)
+        metrics = torch.stack(losses)
+        require_finite(metrics, "学習損失")
+        print(f"epoch {epoch + 1}/{EPOCHS}: {metrics.mean().item():.6f}", flush=True)
     return model.eval()
 
 
+def fold_indices(folds: np.ndarray, fold: int) -> tuple[np.ndarray, np.ndarray]:
+    return np.flatnonzero(folds != fold), np.flatnonzero(folds == fold)
+
+
+def fit_fold(
+    images: np.ndarray,
+    masks: np.ndarray,
+    folds: np.ndarray,
+    fold: int,
+    trial: str,
+    device: torch.device,
+) -> UNet:
+    train, _ = fold_indices(folds, fold)
+    return fit(images, masks, train, trial, device)
+
+
+def require_finite(values: torch.Tensor, name: str) -> torch.Tensor:
+    if not torch.isfinite(values).all():
+        raise ValueError(f"{name}に非有限値があります")
+    return values
+
+
 def probabilities(model: nn.Module, x: torch.Tensor, flip: bool) -> torch.Tensor:
-    original = model(x).float().sigmoid()
+    original = require_finite(model(x).float(), "推論 logits").sigmoid()
     if flip:
-        return (original + model(x.flip(-1)).float().sigmoid().flip(-1)) / 2
+        return (
+            original + require_finite(model(x.flip(-1)).float(), "反転 logits").sigmoid().flip(-1)
+        ) / 2
     return original
 
 
 def restore(probability: torch.Tensor, shape: tuple[int, int] = NATIVE) -> torch.Tensor:
-    return F.interpolate(probability, size=shape, mode="bilinear", align_corners=False) >= 0.5
+    return (
+        F.interpolate(
+            require_finite(probability, "予測確率"),
+            size=shape,
+            mode="bilinear",
+            align_corners=False,
+        )
+        >= 0.5
+    )
 
 
 @torch.inference_mode()

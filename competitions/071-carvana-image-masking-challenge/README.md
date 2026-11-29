@@ -36,7 +36,9 @@ E04 は E00 の二値マスクのうち、端に接しない500画素以下の�
 
 ## 再現手順
 
-通常版の５つの ZIP を `data/` に配置し、リポジトリのルートで実行する。ZIP から直接読み込む。キャッシュは `outputs/cache/` に生成する。`-repro` は同梱の実験ログで未使用の ID。
+通常版の５つの ZIP を `data/` に配置し、リポジトリのルートで実行する。ZIP から直接読み込む。キャッシュは `outputs/cache/` に世代別で生成する。前処理変更後はキャッシュを再生成する。`-repro` は同梱の実験ログで未使用の ID。
+
+旧選定記録と提出はコミット `3ef6c21` までの入力識別子に対応する。現行コードでの新規選定・export は、前処理とキャッシュを含む新しい識別子で CV から実行する。旧 OOF の診断専用コマンドは `uv run python "$d/src/compare.py" E00-final E02-final --historical --worst-sheet "$d/outputs/e02-fold2-worst.png"`。
 
 ```powershell
 $d = 'competitions/071-carvana-image-masking-challenge'

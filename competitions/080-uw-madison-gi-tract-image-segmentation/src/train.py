@@ -4,12 +4,21 @@ import argparse
 import json
 import tomllib
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+from shutil import copyfile
 from time import perf_counter
 
 import torch
-from gi_data import Slice, encode_rle, index_scans, load_labels, split_patients
+from gi_data import (
+    CLASSES,
+    Slice,
+    encode_rle,
+    index_scans,
+    load_labels,
+    split_patients,
+    suppress_isolated_masks,
+)
 from gi_metric import METRIC, assess_masks
 from gi_model import TRIALS, Settings, UNet, input_image, loss, resize_prediction, target_image
 from torch import Tensor
@@ -23,6 +32,7 @@ from kumite.quality_gates import (
     publish_gated_cv,
     reserve_cv,
     select_runs,
+    verify_cv_run,
     write_selection,
 )
 from kumite.runs import RunStore
@@ -33,6 +43,9 @@ DATA = ROOT / "data"
 MANIFEST = ROOT / "outputs" / "split-v1.json"
 PLAN = ROOT / "selection.toml"
 OOF = "oof.json"
+CHECKPOINTS = tuple(f"fold-{fold}.pt" for fold in range(4))
+P6_BASE = TRIALS["E00"]
+CONFIGS = {**TRIALS, "S00": P6_BASE, "S01": replace(P6_BASE, suppress_isolated=True)}
 
 
 class TrainingSlices(Dataset[tuple[Tensor, Tensor]]):
@@ -95,8 +108,8 @@ def source(config: Settings) -> SourceSpec:
     )
 
 
-def run(trial: str, run_id: str, plan_path: Path, smoke: bool) -> None:
-    config = TRIALS[trial]
+def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -> None:
+    config = CONFIGS[trial]
     scans, labels, folds, manifest_hash = dataset()
     keys = sorted(scans)
     store = RunStore(ROOT)
@@ -155,19 +168,39 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool) -> None:
         return predictions, {name: value.cpu() for name, value in network.state_dict().items()}
 
     if smoke:
+        if config.suppress_isolated:
+            raise ValueError("スモークテストには学習を行う候補を指定してください")
         predictions, _ = train_and_predict(0)
         print(f"smoke: {len(predictions)} スライスの推論に成功")
         return
 
-    with reserve_cv(store, run_id, spec, {}, plan) as (reservation, start):
+    inputs = store.input_hashes(parent_id, OOF, *CHECKPOINTS) if config.suppress_isolated else {}
+    with reserve_cv(store, run_id, spec, inputs, plan) as (reservation, start):
         started = perf_counter()
-        predictions: dict[str, dict[str, object]] = {}
         checkpoints: list[dict[str, Tensor]] = []
-        for fold in range(4):
-            fold_predictions, checkpoint = train_and_predict(fold)
-            predictions.update(fold_predictions)
-            checkpoints.append(checkpoint)
-        rows = [predictions[key] for key in keys]
+        rows: list[dict[str, object]]
+        if config.suppress_isolated:
+            parent = verify_cv_run(store, parent_id, assess)
+            if parent.params != asdict(P6_BASE):
+                raise ValueError("S01 の依存 run が P4 選定構成の再実行設定と一致しません")
+            raw_rows = json.loads(store.artifact_path(parent_id, OOF).read_text(encoding="utf-8"))
+            raw_masks = {
+                (key, region): mask
+                for key, row in zip(keys, raw_rows, strict=True)
+                for region, mask in zip(CLASSES, row["masks"], strict=True)
+            }
+            masks = suppress_isolated_masks(raw_masks, scans)
+            rows = [
+                {"id": key, "fold": folds[key], "masks": [masks[key, region] for region in CLASSES]}
+                for key in keys
+            ]
+        else:
+            all_predictions: dict[str, dict[str, object]] = {}
+            for fold in range(4):
+                fold_predictions, checkpoint = train_and_predict(fold)
+                all_predictions.update(fold_predictions)
+                checkpoints.append(checkpoint)
+            rows = [all_predictions[key] for key in keys]
         fold_scores, overall = assess_masks(scans, folds, labels, rows)
         record = ExperimentRecord(
             competition_id="080",
@@ -187,12 +220,17 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool) -> None:
             oof_score=overall,
             runtime_sec=perf_counter() - started,
             code_version=code_version(REPO),
+            inputs=inputs,
         )
 
         def write(directory: Path) -> None:
             (directory / OOF).write_text(json.dumps(rows), encoding="utf-8")
-            for fold, checkpoint in enumerate(checkpoints):
-                torch.save(checkpoint, directory / f"fold-{fold}.pt")
+            if config.suppress_isolated:
+                for name in CHECKPOINTS:
+                    copyfile(store.artifact_path(parent_id, name), directory / name)
+            else:
+                for name, checkpoint in zip(CHECKPOINTS, checkpoints, strict=True):
+                    torch.save(checkpoint, directory / name)
 
         print(
             publish_gated_cv(
@@ -203,14 +241,15 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("trial", choices=(*TRIALS, "select"))
+    parser.add_argument("trial", choices=(*CONFIGS, "select"))
     parser.add_argument("--run-id")
     parser.add_argument("--plan", type=Path, default=PLAN)
     parser.add_argument("--receipt", type=Path, default=ROOT / "outputs/selection.json")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--parent", default="S00")
     args = parser.parse_args()
     if args.trial != "select":
-        run(args.trial, args.run_id or args.trial, args.plan, args.smoke)
+        run(args.trial, args.run_id or args.trial, args.plan, args.smoke, args.parent)
         return
     scans, labels, folds, manifest_hash = dataset()
 

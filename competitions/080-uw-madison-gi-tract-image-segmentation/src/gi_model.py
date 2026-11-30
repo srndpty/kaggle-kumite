@@ -20,6 +20,7 @@ class Settings:
     batch: int = 16
     learning_rate: float = 0.001
     threshold: float = 0.5
+    suppress_isolated: bool = False
 
 
 TRIALS = {

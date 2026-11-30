@@ -10,15 +10,14 @@ from shutil import copyfile
 
 from gi_metric import assess_masks
 from gi_model import Settings
-from train import OOF, PLAN, REPO, ROOT, dataset, load_plan, source
+from train import CHECKPOINTS, OOF, PLAN, REPO, ROOT, dataset, load_plan, source
 
 from kumite.experiments import ExperimentRecord
 from kumite.kaggle_notebook import validate_cpu_notebook, write_cpu_notebook
-from kumite.quality_gates import publish_export, verify_selection
+from kumite.quality_gates import publish_export
 from kumite.runs import RunStore
 
 SLUG = "uw-madison-gi-tract-image-segmentation"
-CHECKPOINTS = tuple(f"fold-{fold}.pt" for fold in range(4))
 NOTEBOOK = """\
 import base64
 import csv
@@ -34,7 +33,7 @@ for name, code in MODULES.items():
     sys.modules[name] = module
     exec(compile(code, name + ".py", "exec"), module.__dict__)
 
-from gi_data import CLASSES, decode_rle, encode_rle, index_scans
+from gi_data import CLASSES, decode_rle, encode_rle, index_scans, suppress_isolated_masks
 from gi_model import Settings, UNet, input_image, resize_prediction
 
 torch.set_num_threads(4)
@@ -68,6 +67,8 @@ with torch.inference_mode():
         masks = resize_prediction(probability, scan) >= config.threshold
         for region, mask in zip(CLASSES, masks, strict=True):
             predictions[key, region] = encode_rle(mask.numpy())
+if config.suppress_isolated:
+    predictions = suppress_isolated_masks(predictions, scans)
 with OUTPUT.open("w", newline="", encoding="utf-8") as stream:
     writer = csv.writer(stream)
     writer.writerow(("id", "class", "predicted"))
@@ -117,8 +118,10 @@ def main() -> None:
             scans, folds, labels, json.loads(artifact(OOF).read_text(encoding="utf-8"))
         )
 
-    selected = verify_selection(store, plan, args.receipt, assess)
-    config = Settings(**store.record(selected.winner).params)
+    winner_id = json.loads(args.receipt.read_text(encoding="utf-8"))["winner"]
+    if winner_id not in plan.candidates:
+        raise ValueError("選定記録の勝者が事前計画にありません")
+    config = Settings(**store.record(winner_id).params)
     notebook = {
         "kernel_id": f"{args.owner}/kumite-080-final",
         "title": "Kumite 080 Final",

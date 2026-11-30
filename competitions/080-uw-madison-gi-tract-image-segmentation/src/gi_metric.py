@@ -1,6 +1,7 @@
 """保存したスライス予測を Dice と正規化 3D Hausdorff で採点する。"""
 
 from collections import defaultdict
+from dataclasses import dataclass
 
 import numpy as np
 from gi_data import CLASSES, Slice, decode_rle
@@ -8,6 +9,14 @@ from numpy.typing import NDArray
 from scipy.ndimage import distance_transform_edt
 
 METRIC = "dice-hd3d-local-v1"
+
+
+@dataclass
+class PatientScore:
+    dice_sum: float = 0.0
+    slice_classes: int = 0
+    hd_sum: float = 0.0
+    visit_classes: int = 0
 
 
 def dice(truth: NDArray[np.bool_], prediction: NDArray[np.bool_]) -> float:
@@ -35,6 +44,7 @@ def assess_masks(
     folds: dict[str, int],
     labels: dict[tuple[str, str], str],
     rows: list[dict[str, object]],
+    patients: dict[str, PatientScore] | None = None,
 ) -> tuple[list[float], float]:
     expected_ids = sorted(scans)
     visits: dict[tuple[str, int], list[tuple[Slice, list[str]]]] = defaultdict(list)
@@ -60,14 +70,23 @@ def assess_masks(
         for index, region in enumerate(CLASSES):
             truth = np.zeros((last - first + 1, height, width), dtype=np.bool_)
             prediction = np.zeros_like(truth)
+            slice_dice: list[float] = []
             for scan, masks in entries:
                 if (scan.height, scan.width) != (height, width):
                     raise ValueError(f"撮像日内で画像寸法が一致しません: {scan.visit}")
                 z = scan.number - first
                 truth[z] = decode_rle(labels[scan.key, region], height, width)
                 prediction[z] = decode_rle(masks[index], height, width)
-                dice_scores[fold].append(dice(truth[z], prediction[z]))
-            distance_scores[fold].append(hausdorff_score(truth, prediction))
+                slice_dice.append(dice(truth[z], prediction[z]))
+            distance = hausdorff_score(truth, prediction)
+            dice_scores[fold].extend(slice_dice)
+            distance_scores[fold].append(distance)
+            if patients is not None:
+                patient = patients.setdefault(entries[0][0].patient, PatientScore())
+                patient.dice_sum += sum(slice_dice)
+                patient.slice_classes += len(slice_dice)
+                patient.hd_sum += distance
+                patient.visit_classes += 1
 
     fold_scores = [
         float(0.4 * np.mean(ds) + 0.6 * np.mean(hs))

@@ -26,8 +26,8 @@ CV run の公開には共通 Quality Gate が必須。評価単位・分割・�
 - [x] P1. 問題設定・EDA と事前仮説
 - [x] P2. 患者単位の検証分割と事前選定計画
 - [x] P3. Baseline の固定と保存 OOF の再採点
-- [ ] P4. 自力の仮説検証（上位解法を読む前に 3〜6 実験）
-- [ ] P5. 上位解法の調査（アプローチの異なる上位解法を 2〜3 件。出典の種類を記録）
+- [x] P4. 自力の仮説検証 3 件と保存 OOF の公開
+- [x] P5. 参加者本人の解法記事 3 件を調査
 - [ ] P6. 上位解法の着眼点の再現（1〜3 件をアブレーション）
 - [ ] P7. 最終評価・エラー分析（事前に決めたモデルの外部評価と CV との整合性）
 - [ ] P8. 知見の保存（`report.md`、`knowledge/` のカード）
@@ -49,7 +49,10 @@ uv run python src/gi_data.py data outputs/split-v1.json
 uv run python src/train.py E01 --smoke
 foreach ($trial in 'E00', 'E01', 'E02', 'E03') { uv run python src/train.py $trial }
 uv run python src/train.py select
-uv run python src/export.py <owner> <export-id>
+uv run python src/train.py S00 --plan selection-p6.toml
+uv run python src/train.py S01 --plan selection-p6.toml
+uv run python src/train.py select --plan selection-p6.toml --receipt outputs/selection-p6.json
+uv run python src/export.py <owner> <export-id> --plan selection-p6.toml --receipt outputs/selection-p6.json
 ```
 
 比較は同じ患者 fold と seed 80 を用いる。4 エポック、AdamW、学習率 0.001、バッチ 16、閾値 0.5 を共通とする。最良のローカル OOF スコアから 0.001 以内では `selection.toml` の先頭候補を選ぶ。
@@ -57,8 +60,8 @@ uv run python src/export.py <owner> <export-id>
 | # | 仮説 | 根拠（EDA） | 出所（自力 / 上位解法） | 結果 |
 |---|---|---|---|---|
 | H1 | 前後 1 枚の入力で臓器境界の欠落が減る | 撮像日内の連続スライスでは臓器が空間的に連続する | 自力 | 合成 OOF は 0.002118 低下 |
-| H2 | BCE に soft Dice を足すと小面積の臓器の再現率が改善する | 小面積の陽性画素は BCE への寄与が小さい | 自力 | 未計測 |
-| H3 | 320×320 入力で細い境界の距離誤差が減る | 解像度を上げると縮小時に細い構造が残りやすい | 自力 | 未計測 |
+| H2 | BCE に soft Dice を足すと小面積の臓器の再現率が改善する | 小面積の陽性画素は BCE への寄与が小さい | 自力 | 3 臓器で小面積の再現率が上昇。合成 OOF は 0.028929 低下 |
+| H3 | 320×320 入力で細い境界の距離誤差が減る | 解像度を上げると縮小時に細い構造が残りやすい | 自力 | 合成 OOF は 0.011877 低下 |
 
 ## 実験ログ
 
@@ -68,3 +71,9 @@ uv run python src/export.py <owner> <export-id>
 |---|---|---|---|---|
 | E00 | 中心スライスを複製する U-Net | 0.581107 | — | 基準 |
 | E01 | 前後 1 枚を入力 | 0.578989 | — | E00 比 −0.002118 |
+| E02 | BCE に soft Dice を追加 | 0.552178 | — | E00 比 −0.028929 |
+| E03 | 入力を 320×320 に変更 | 0.569230 | — | E00 比 −0.011877 |
+
+## P6 の事前計画
+
+`selection-p6.toml` で S00、S01 の優先順と許容差 0.001 を固定する。S00 は P4 で選定した学習構成を新 ID で再実行する。S01 は S00 の保存 OOF に、同じ撮像日・同じ臓器で前後どちらの連番スライスにも陽性マスクがない場合だけ当該予測を空にする処理を加える。欠番や撮像日の端で隣がなければ空扱いとする。孤立偽陽性を除くことで HD スコアの改善を予想し、見逃しとの増減を確認する。3 位解法の連続陽性を使う着眼点を、事前閾値 0.5 の単独変更として検証する。

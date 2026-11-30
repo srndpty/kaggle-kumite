@@ -56,6 +56,19 @@ def neighbors(scan: Slice, scans: dict[str, Slice]) -> tuple[Slice, Slice, Slice
     return previous, scan, following
 
 
+def suppress_isolated_masks(
+    masks: dict[tuple[str, str], str], scans: dict[str, Slice]
+) -> dict[tuple[str, str], str]:
+    result = {}
+    for (key, region), mask in masks.items():
+        scan = scans[key]
+        neighbor_keys = (f"{scan.visit}_slice_{scan.number + offset:04d}" for offset in (-1, 1))
+        result[key, region] = (
+            mask if any(masks.get((other, region)) for other in neighbor_keys) else ""
+        )
+    return result
+
+
 def decode_rle(encoded: str, height: int, width: int) -> NDArray[np.bool_]:
     tokens = [int(token) for token in encoded.split()]
     if len(tokens) % 2:

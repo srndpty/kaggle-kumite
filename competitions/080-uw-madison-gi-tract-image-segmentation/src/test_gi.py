@@ -8,8 +8,16 @@ import numpy as np
 import pytest
 import torch
 from export import CHECKPOINTS, SLUG, notebook_source
-from gi_data import CLASSES, Slice, decode_rle, encode_rle, neighbors, split_patients
-from gi_metric import assess_masks, dice, hausdorff_score
+from gi_data import (
+    CLASSES,
+    Slice,
+    decode_rle,
+    encode_rle,
+    neighbors,
+    split_patients,
+    suppress_isolated_masks,
+)
+from gi_metric import PatientScore, assess_masks, dice, hausdorff_score
 from gi_model import Settings, UNet
 from PIL import Image
 
@@ -30,6 +38,10 @@ def test_patient_split_and_neighbors() -> None:
         assert len({folds[item.key] for item in images if item.patient == image.patient}) == 1
     assert neighbors(images[0], scans) == (images[0], images[0], images[1])
     assert neighbors(images[2], scans) == (images[2], images[2], images[2])
+    masks = {(item.key, "stomach"): "1 1" for item in images}
+    gated = suppress_isolated_masks(masks, scans)
+    assert gated[images[0].key, "stomach"] == "1 1"
+    assert gated[images[2].key, "stomach"] == ""
 
 
 def test_rle_and_distances() -> None:
@@ -53,7 +65,9 @@ def test_oof_requires_every_key_exactly_once() -> None:
     rows: list[dict[str, object]] = [
         {"id": image.key, "fold": fold, "masks": ["1 1"] * 3} for fold, image in enumerate(images)
     ]
-    assert assess_masks(scans, folds, labels, rows) == ([1, 1, 1, 1], 1)
+    patients: dict[str, PatientScore] = {}
+    assert assess_masks(scans, folds, labels, rows, patients) == ([1, 1, 1, 1], 1)
+    assert patients == {image.patient: PatientScore(3, 3, 3, 3) for image in images}
     with pytest.raises(ValueError):
         assess_masks(scans, folds, labels, rows[:-1])
     with pytest.raises(ValueError):

@@ -75,9 +75,11 @@ def test_oof_requires_every_key_exactly_once() -> None:
 
 
 def test_final_notebook_on_small_input(tmp_path: Path) -> None:
-    for name in CHECKPOINTS:
-        torch.save(UNet().state_dict(), tmp_path / name)
     input_root = tmp_path / "input"
+    model_dir = input_root / "test-weights"
+    model_dir.mkdir(parents=True)
+    for name in CHECKPOINTS:
+        torch.save(UNet().state_dict(), model_dir / name)
     data = input_root / SLUG
     scans = data / "test/case1/case1_day1/scans"
     scans.mkdir(parents=True)
@@ -88,7 +90,7 @@ def test_final_notebook_on_small_input(tmp_path: Path) -> None:
     )
     output = tmp_path / "submission.csv"
     source = (
-        notebook_source(tmp_path, Settings(size=16))
+        notebook_source(model_dir, Settings(size=16), model_dir.name)
         .replace("'/kaggle/input'", repr(str(input_root)))
         .replace("'/kaggle/working/submission.csv'", repr(str(output)))
     )

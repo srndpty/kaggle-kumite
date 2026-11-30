@@ -28,7 +28,7 @@ CV run の公開には共通 Quality Gate が必須。評価単位・分割・�
 - [x] P3. Baseline の固定と保存 OOF の再採点
 - [x] P4. 自力の仮説検証 3 件と保存 OOF の公開
 - [x] P5. 参加者本人の解法記事 3 件を調査
-- [ ] P6. 上位解法の着眼点の再現（1〜3 件をアブレーション）
+- [x] P6. 連続スライスによる孤立マスク抑制を検証
 - [ ] P7. 最終評価・エラー分析（事前に決めたモデルの外部評価と CV との整合性）
 - [ ] P8. 知見の保存（`report.md`、`knowledge/` のカード）
 
@@ -55,13 +55,31 @@ uv run python src/train.py select --plan selection-p6.toml --receipt outputs/sel
 uv run python src/export.py <owner> <export-id> --plan selection-p6.toml --receipt outputs/selection-p6.json
 ```
 
-比較は同じ患者 fold と seed 80 を用いる。4 エポック、AdamW、学習率 0.001、バッチ 16、閾値 0.5 を共通とする。最良のローカル OOF スコアから 0.001 以内では `selection.toml` の先頭候補を選ぶ。
+比較は同じ患者 fold と seed 80 を用いる。4 エポック、AdamW、学習率 0.001、バッチ 16、閾値 0.5 を共通とする。最良のローカル OOF スコアから 0.001 以内に入った候補を、選定計画の優先順で選ぶ。
+
+`outputs/split-v1.json` の SHA-256 は `290ece2bdcf6cdf7536121c8a2c413f888ce48123099cef245a53e9328ec6342`。P4 は全候補の OOF 再採点で E00 を選定した。`outputs/selection.json` の SHA-256 は `2d7ee399b161139c7f7a94075638802fcbaf302c08f158224f721f973d691f06`。
+
+既存データで再実行する場合は新しい run ID を対応する選定計画と `--run-id` に指定し、計画を実行前にコミットする。S01 の親は `--parent` で再実行した S00 の ID を指定する。選定記録と export にも新しい保存先を使う。
+
+提出には `outputs/exports/outputs/runs/<export-id>/` の確定済み Notebook を使う。チェックポイントと Dataset メタデータを非公開 Kaggle Dataset に登録する。Notebook が各チェックポイントの SHA-256 を照合する。以下の `<version>` には Notebook 登録結果のバージョン番号を使う。
+
+```powershell
+$export = (Resolve-Path 'outputs/exports/outputs/runs/<export-id>').Path
+$weights = New-Item -ItemType Directory 'outputs/kaggle-weights'
+Copy-Item (Join-Path $export 'fold-*.pt') $weights.FullName
+Copy-Item (Join-Path $export 'dataset-metadata.json') $weights.FullName
+kaggle datasets create -p $weights.FullName
+kaggle kernels push -p $export
+kaggle kernels status <owner>/kumite-080-final
+kaggle competitions submit uw-madison-gi-tract-image-segmentation -k <owner>/kumite-080-final -v <version> -f submission.csv -m 'Kumite 080 final'
+kaggle competitions submissions -c uw-madison-gi-tract-image-segmentation
+```
 
 | # | 仮説 | 根拠（EDA） | 出所（自力 / 上位解法） | 結果 |
 |---|---|---|---|---|
 | H1 | 前後 1 枚の入力で臓器境界の欠落が減る | 撮像日内の連続スライスでは臓器が空間的に連続する | 自力 | 合成 OOF は 0.002118 低下 |
 | H2 | BCE に soft Dice を足すと小面積の臓器の再現率が改善する | 小面積の陽性画素は BCE への寄与が小さい | 自力 | 3 臓器で小面積の再現率が上昇。合成 OOF は 0.028929 低下 |
-| H3 | 320×320 入力で細い境界の距離誤差が減る | 解像度を上げると縮小時に細い構造が残りやすい | 自力 | 合成 OOF は 0.011877 低下 |
+| H3 | 320×320 入力で細い境界の距離誤差が減る | 解像度を上げると縮小時に細い構造が残りやすい | 自力 | HD スコアと合成 OOF が低下 |
 
 ## 実験ログ
 
@@ -73,6 +91,8 @@ uv run python src/export.py <owner> <export-id> --plan selection-p6.toml --recei
 | E01 | 前後 1 枚を入力 | 0.578989 | — | E00 比 −0.002118 |
 | E02 | BCE に soft Dice を追加 | 0.552178 | — | E00 比 −0.028929 |
 | E03 | 入力を 320×320 に変更 | 0.569230 | — | E00 比 −0.011877 |
+| S00 | P4 勝者 E00 を再学習 | 0.581107 | — | E00 と OOF が一致 |
+| S01 | S00 に孤立マスク抑制を追加 | 0.583143 | — | S00 比 +0.002036 |
 
 ## P6 の事前計画
 

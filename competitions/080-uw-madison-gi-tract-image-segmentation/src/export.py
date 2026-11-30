@@ -1,8 +1,7 @@
-"""選定済み fold モデルを自己完結した提出 Notebook にまとめる。"""
+"""チェックポイントとハッシュを照合する Kaggle Notebook を出力する。"""
 
 import argparse
 import json
-from base64 import b64encode
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -13,15 +12,15 @@ from gi_model import Settings
 from train import CHECKPOINTS, OOF, PLAN, REPO, ROOT, dataset, load_plan, source
 
 from kumite.experiments import ExperimentRecord
-from kumite.kaggle_notebook import validate_cpu_notebook, write_cpu_notebook
+from kumite.kaggle_notebook import write_cpu_notebook
+from kumite.provenance import file_sha256
 from kumite.quality_gates import publish_export
 from kumite.runs import RunStore
 
 SLUG = "uw-madison-gi-tract-image-segmentation"
 NOTEBOOK = """\
-import base64
 import csv
-import io
+import hashlib
 import sys
 import types
 from pathlib import Path
@@ -54,9 +53,12 @@ if len(keys) != len(set(keys)):
     raise ValueError("Duplicate submission keys")
 config = Settings(**CONFIG)
 nets = []
-for checkpoint in WEIGHTS:
+for name, digest in WEIGHTS.items():
+    paths = [path for path in INPUT.rglob(name) if MODEL_SLUG in path.parts]
+    if len(paths) != 1 or hashlib.sha256(paths[0].read_bytes()).hexdigest() != digest:
+        raise ValueError(f"Missing, ambiguous or corrupted checkpoint: {name}")
     net = UNet()
-    net.load_state_dict(torch.load(io.BytesIO(base64.b64decode(checkpoint)), weights_only=True))
+    net.load_state_dict(torch.load(paths[0], map_location="cpu", weights_only=True))
     nets.append(net.eval())
 predictions = {}
 with torch.inference_mode():
@@ -84,17 +86,17 @@ with OUTPUT.open(newline="", encoding="utf-8") as stream:
 """
 
 
-def notebook_source(directory: Path, config: Settings) -> str:
+def notebook_source(directory: Path, config: Settings, model_slug: str) -> str:
     modules = {
         name: (ROOT / "src" / f"{name}.py").read_text(encoding="utf-8")
         for name in ("gi_data", "gi_model")
     }
-    weights = [b64encode((directory / name).read_bytes()).decode("ascii") for name in CHECKPOINTS]
+    weights = {name: file_sha256(directory / name) for name in CHECKPOINTS}
     return (
         "from pathlib import Path\n"
         "INPUT = Path('/kaggle/input')\nOUTPUT = Path('/kaggle/working/submission.csv')\n"
         f"SLUG = {SLUG!r}\nMODULES = {modules!r}\nCONFIG = {asdict(config)!r}\n"
-        f"WEIGHTS = {weights!r}\n" + NOTEBOOK
+        f"MODEL_SLUG = {model_slug!r}\nWEIGHTS = {weights!r}\n" + NOTEBOOK
     )
 
 
@@ -122,6 +124,13 @@ def main() -> None:
     if winner_id not in plan.candidates:
         raise ValueError("選定記録の勝者が事前計画にありません")
     config = Settings(**store.record(winner_id).params)
+    model_slug = f"kumite-080-{args.export_id.lower()}-weights"
+    dataset_id = f"{args.owner}/{model_slug}"
+    dataset_metadata = {
+        "id": dataset_id,
+        "title": "Kumite 080 CV checkpoints",
+        "licenses": [{"name": "other"}],
+    }
     notebook = {
         "kernel_id": f"{args.owner}/kumite-080-final",
         "title": "Kumite 080 Final",
@@ -131,10 +140,38 @@ def main() -> None:
     def write(directory: Path, winner: ExperimentRecord) -> None:
         for name in CHECKPOINTS:
             copyfile(store.artifact_path(winner.run_id, name), directory / name)
-        write_cpu_notebook(directory, notebook_source(directory, config), **notebook)
+        code = notebook_source(directory, config, model_slug)
+        write_cpu_notebook(directory, code, **notebook)
+        metadata_path = directory / "kernel-metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["dataset_sources"] = [dataset_id]
+        metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        (directory / "dataset-metadata.json").write_text(
+            json.dumps(dataset_metadata, indent=2), encoding="utf-8"
+        )
 
     def validate(directory: Path) -> None:
-        validate_cpu_notebook(directory, notebook_source(directory, config), **notebook)
+        code = notebook_source(directory, config, model_slug)
+        ipynb = json.loads((directory / "submit.ipynb").read_text(encoding="utf-8"))
+        metadata = json.loads((directory / "kernel-metadata.json").read_text(encoding="utf-8"))
+        uploaded_data = json.loads(
+            (directory / "dataset-metadata.json").read_text(encoding="utf-8")
+        )
+        if (
+            len(ipynb["cells"]) != 1
+            or ipynb["cells"][0]["cell_type"] != "code"
+            or "".join(ipynb["cells"][0]["source"]) != code
+            or (directory / "submit.ipynb").stat().st_size >= 1_000_000
+            or metadata["id"] != notebook["kernel_id"]
+            or metadata["code_file"] != "submit.ipynb"
+            or metadata["competition_sources"] != [SLUG]
+            or metadata["dataset_sources"] != [dataset_id]
+            or metadata["is_private"] is not True
+            or metadata["enable_internet"] is not False
+            or uploaded_data != dataset_metadata
+        ):
+            raise ValueError("提出 Notebook または Dataset 設定が不正です")
+        compile(code, "submit.ipynb", "exec")
 
     print(
         publish_export(
@@ -145,7 +182,12 @@ def main() -> None:
             assess=assess,
             source=source(config),
             write=write,
-            required_outputs=(*CHECKPOINTS, "submit.ipynb", "kernel-metadata.json"),
+            required_outputs=(
+                *CHECKPOINTS,
+                "submit.ipynb",
+                "kernel-metadata.json",
+                "dataset-metadata.json",
+            ),
             validate_outputs=validate,
             export_files=(Path(__file__).relative_to(REPO).as_posix(),),
         )

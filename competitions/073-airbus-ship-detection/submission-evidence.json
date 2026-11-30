@@ -1,0 +1,30 @@
+[
+  {
+    "run_id": "E00-external",
+    "export_id": "airbus-baseline-v1",
+    "submitted_at": "2026-11-30T09:30:48.017+09:00",
+    "description": "#073 airbus-baseline-v1",
+    "public": 0.60048,
+    "private": 0.79062,
+    "artifacts": {
+      "input-fingerprints.json": "8b1692d187d90340be68dc697b37b30ec5398e7c8a65e7729ec43e9863beca7b",
+      "selection.json": "b3a55f05b66d66f05c6ec3d4867a36b9d78120ebbbfe438b9c152aa75c7b7e5a",
+      "submission.csv": "450e5dbbecdfb8e769ec8a8cb561fa0ef928da9bfb32131bf7a1fe00d64d95ae",
+      "export_evidence.json": "e2b08ac09190aef34fbf598ce4ef497231f06578d48192521cea1c502a9718be"
+    }
+  },
+  {
+    "run_id": "E02-final",
+    "export_id": "airbus-final-v1",
+    "submitted_at": "2026-11-30T09:34:49.753+09:00",
+    "description": "#073 airbus-final-v1",
+    "public": 0.60066,
+    "private": 0.79084,
+    "artifacts": {
+      "input-fingerprints.json": "8b1692d187d90340be68dc697b37b30ec5398e7c8a65e7729ec43e9863beca7b",
+      "selection.json": "01315f039be75f2c8b3e93db624484dd0576590cd77e47000182570f12191073",
+      "submission.csv": "912457f72af5b3db9cc87b0be5b3ec5dd9b94b787c90719866a0dd3ba13bb246",
+      "export_evidence.json": "d04a73e3a15a321d03032e3229d5255143be5c7bc27e3c3e281685eec8089a52"
+    }
+  }
+]

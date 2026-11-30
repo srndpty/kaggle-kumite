@@ -24,7 +24,7 @@ U-Net は BCE、AdamW、学習率0.001、batch 16、８ epoch。分類器は幅1
 
 ## 再現手順
 
-公式 v2 ファイルは `data/raw/` に展開する。以下は P4 の比較。実験ログにない run ID と出力先を毎回選ぶ。
+公式 v2 ファイルは `data/raw/` に展開する。以下は学習から最終比較・提出ファイル生成までの手順。実験ログにない run ID と出力先を毎回選ぶ。
 
 ```powershell
 $d = 'competitions/073-airbus-ship-detection'
@@ -36,9 +36,21 @@ function Invoke-Airbus {
 New-Item -ItemType Directory -Force "$d/outputs" | Out-Null
 $plan = "$d/outputs/selection-repro-01.json"
 $receipt = "$d/outputs/receipt-repro-01.json"
-'{"candidates":["E00-repro-01","E02-repro-01","E03-repro-01","E01-repro-01"],"tolerance":0.001}' | Set-Content $plan
+$basePlan = "$d/outputs/selection-baseline-repro-01.json"
+$baseReceipt = "$d/outputs/receipt-baseline-repro-01.json"
+'{"candidates":["E00-repro-01","E02-repro-01","E03-repro-01","E01-repro-01","E04-repro-01"],"tolerance":0.001}' | Set-Content $plan
+'{"candidates":["E00-external-repro-01"],"tolerance":0.001}' | Set-Content $basePlan
 Invoke-Airbus "$d/src/prepare.py"
-Invoke-Airbus "$d/src/run.py" cv --plan $plan
+Invoke-Airbus "$d/src/run.py" cv --plan $plan --baseline-plan $basePlan
 Invoke-Airbus "$d/src/run.py" select --plan $plan --receipt $receipt
 Invoke-Airbus "$d/src/run.py" export --plan $plan --receipt $receipt --export-id airbus-repro-01
+Invoke-Airbus "$d/src/analyze.py" E00-repro-01 E01-repro-01
+
+# 採用構成が E00 以外になった場合のベースライン
+Invoke-Airbus "$d/src/run.py" select --plan $basePlan --receipt $baseReceipt
+Invoke-Airbus "$d/src/run.py" export --plan $basePlan --receipt $baseReceipt --export-id airbus-baseline-repro-01
 ```
+
+## 結果
+
+E02 を採用した。OOF 平均 F2 は E00 の0.793570から0.794848に上がった。船有無分類器の E01 は空画像の誤検出を240件から75件に減らし、小型船の検出も56隻から43隻に減った。採用した E02 の Kaggle スコアは Public 0.60066、Private 0.79084。詳細は [実験レポート](report.md) と [提出証跡](submission-evidence.json) を参照。

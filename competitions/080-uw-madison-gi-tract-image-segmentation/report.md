@@ -36,6 +36,14 @@ P4 は全候補の OOF を再採点し、E00 を選んだ。再学習した S00 
 
 ## 最終 export
 
-S01 の fold 4 本の確率を平均し、元の画像寸法に戻してから閾値 0.5 で二値化し、孤立マスクを抑制する。重みを埋め込んだ `final-080` は Kaggle のソース上限 1 MB を超えたため、重みを非公開 Dataset に分けた `final-080-v2` を公開した。Notebook は各チェックポイントを SHA-256 で検証する。実データから作った 6 行の小規模提出で Notebook を実行し、行 ID・順序と RLE を検証した。
+S01 の fold 4 本の確率を平均し、元の画像寸法に戻してから閾値 0.5 で二値化し、孤立マスクを抑制する。重みを埋め込んだ `final-080` は Kaggle のソース上限 1 MB を超えたため、重みを非公開 Dataset に分けた `final-080-v2` を公開した。Notebook は各チェックポイントを SHA-256 で検証する。実 MRI 128 スライスを使って Notebook を実行し、384 行の行 ID・順序と RLE を検証した。
 
 `final-080-v2/export_evidence.json` の SHA-256 は `8acffaceda91c227ace2655865bbd1d50878498511c23d854fc31b71ccc2c617`。
+
+## 外部評価
+
+Kaggle は `shion5/kumite-080-final` v1 を Late Submission 59172470 として受理した。採点結果は保留中。[Kaggle 提出履歴](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/submissions)
+
+患者単位 CV は未見患者への一般化を評価する。公式テストには未見患者のほか、学習に含まれる患者の後日の撮像も含まれる。予測方法も CV の単一 fold モデルと提出の fold 平均で異なる。スコア比較ではこれらと HD の定義差を考慮する。[Kaggle データ仕様](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/data)
+
+知見は K042、K063、K068 に記録した。

@@ -101,3 +101,4 @@
 | [K064](K064-target-derived-missingness.md) | 仮説 | #020 では販促不明が将来の販売実績行の欠損を示し、値だけの改変テストでは検出できなかった |
 | [K065](K065-expert-vote-distributions.md) | 仮説 | #089 で専門家の投票分布を学習すると患者単位 OOF KL が0.966666 → 0.902361 |
 | [K066](K066-empty-image-gating.md) | 仮説 | #073 で船有無ゲートは空画像の誤検出を減らしたが、小型船の一致も減った |
+| [K067](K067-bio-decoding-and-span-recall.md) | 仮説 | #051 で BIO 制約は誤分割を減らした一方、区間 macro F1 は0.030258から0.008357に低下 |

@@ -1,0 +1,107 @@
+[
+  {
+    "label": "全作文の先頭語 Claim",
+    "run_id": null,
+    "export_id": null,
+    "description": "#051 P0 first-word Claim v2",
+    "submitted_at": "2026-11-30T19:59:18.827000+09:00",
+    "public": "0.000",
+    "private": "0.000",
+    "kernel_version": 2,
+    "kernel": "shion5/kumite-feedback-writing-p0"
+  },
+  {
+    "label": "E00",
+    "run_id": "E00-external",
+    "export_id": "essay-baseline-v1",
+    "description": "#051 essay-baseline-v1",
+    "submitted_at": "2026-11-30T20:30:12+09:00",
+    "public": "0.027",
+    "private": "0.028",
+    "kernel_version": 1,
+    "kernel": "shion5/kumite-feedback-writing-essay-baseline-v1",
+    "dataset": "shion5/kumite-essay-weights-baseline-v1",
+    "export_artifacts": {
+      "dataset-metadata.json": "caa5edbd4eaa88c2d20c7b0f5b11384fbbefd11cf1d5c1cd7d3fbd0d2c205ad1",
+      "feedback-writing-model.npz": "2144eef721050815fdb1220f82aec2f7499112026f3a35ff589a3964b2ae5c34",
+      "inputs.json": "e14578ecc12f0672bb08d2f82fc282ba2c583705cef1d616840610f139a52be8",
+      "kernel-metadata.json": "c970e2507b506f9e947a1f04defaf1dd1129f0ec16561d63cd917d7fd1d372ce",
+      "public-test.csv": "1e0528e05562de1a8b7940cee9cebfc2efd3e14da1eee2103b76c7c4c9f011d6",
+      "selection.json": "f17f2e2908ff0c56dd868596f6df855da17f80f88e0a1c03cd10998c6496e245",
+      "submission.ipynb": "33826f887b351ff9053ac19d9b88ed958e63ba429020600ceaf66e0100488a59",
+      "export_evidence.json": "df9e745d92652a69f1ea95deeefd0f7abfe8a20c8df0d255a8ff655be98516be"
+    },
+    "dataset_version": 1,
+    "review_preview": {
+      "kernel": "shion5/kumite-feedback-writing-review-baseline",
+      "kernel_version": 1,
+      "dataset_version": 1,
+      "submission_sha256": "1e0528e05562de1a8b7940cee9cebfc2efd3e14da1eee2103b76c7c4c9f011d6",
+      "kaggle_runtime": {
+        "python": "3.13.18",
+        "numpy": "2.1.3",
+        "scipy": "1.16.3",
+        "sklearn": "1.6.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 54
+      },
+      "local_runtime": {
+        "python": "3.12.9",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 54
+      }
+    }
+  },
+  {
+    "label": "E03",
+    "run_id": "E03-final",
+    "export_id": "essay-final-v1",
+    "description": "#051 essay-final-v1",
+    "submitted_at": "2026-11-30T20:30:38+09:00",
+    "public": "0.098",
+    "private": "0.099",
+    "kernel_version": 1,
+    "kernel": "shion5/kumite-feedback-writing-essay-final-v1",
+    "dataset": "shion5/kumite-essay-weights-final-v1",
+    "export_artifacts": {
+      "dataset-metadata.json": "acdabcba8f23f919866b760188138faa26b7ca46fa1b850284b491b4f216adcf",
+      "feedback-writing-model.npz": "479a466aed4a737298c724a40db737002947105822f215708fcc5651f3643c88",
+      "inputs.json": "22833b62fee9dac4bc52a99d7cfbd043d17438961a9c436146c6f847232f0dfc",
+      "kernel-metadata.json": "e9e7a2e1b94fff9822491e1f15c6faeb6804139ff5e6f96cb2482a3b91f71538",
+      "public-test.csv": "821c02e4e21f725bf3e8575c30cd7581e3dae409a5f5e0d0e30ca6ec6c2cde62",
+      "selection.json": "899f6c674c3f4a2e4547d9f9639c31276cb71bbccec3e6605cffb6ce3ce2f28f",
+      "submission.ipynb": "a5375aaba26295fb7870d91bc38bd9e8579c50af7c6b97c8383d0d2a188a6f29",
+      "export_evidence.json": "a287251833b96d0f4c3c0cc228f64846cc2510763fde72d097212c010ad64b61"
+    },
+    "dataset_version": 1,
+    "review_preview": {
+      "kernel": "shion5/kumite-feedback-writing-review-final",
+      "kernel_version": 1,
+      "dataset_version": 1,
+      "submission_sha256": "821c02e4e21f725bf3e8575c30cd7581e3dae409a5f5e0d0e30ca6ec6c2cde62",
+      "kaggle_runtime": {
+        "python": "3.13.18",
+        "numpy": "2.1.3",
+        "scipy": "1.16.3",
+        "sklearn": "1.6.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 210
+      },
+      "local_runtime": {
+        "python": "3.12.9",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 210
+      }
+    }
+  }
+]

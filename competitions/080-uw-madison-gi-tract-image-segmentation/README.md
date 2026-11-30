@@ -25,7 +25,7 @@ CV run の公開には共通 Quality Gate が必須。評価単位・分割・�
 - [x] P0. 公式データ取得と Late Submission の採点を確認
 - [x] P1. 問題設定・EDA と事前仮説
 - [x] P2. 患者単位の検証分割と事前選定計画
-- [ ] P3. Baseline の固定（seed・fold・指標・前処理。可能なら初回の Late Submission）
+- [x] P3. Baseline の固定と保存 OOF の再採点
 - [ ] P4. 自力の仮説検証（上位解法を読む前に 3〜6 実験）
 - [ ] P5. 上位解法の調査（アプローチの異なる上位解法を 2〜3 件。出典の種類を記録）
 - [ ] P6. 上位解法の着眼点の再現（1〜3 件をアブレーション）
@@ -66,4 +66,4 @@ uv run python src/export.py <owner> <export-id>
 
 | run | 変更点（1つだけ） | OOF | Late | 判定 |
 |---|---|---|---|---|
-| E00 | Baseline | | | 基準 |
+| E00 | 中心スライスを複製する U-Net | 0.581107 | — | 基準 |

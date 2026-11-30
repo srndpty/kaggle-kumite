@@ -49,9 +49,13 @@ Invoke-Essays "$d/src/analyze.py" E00-repro-01 E01-repro-01 (Get-Content $receip
 Invoke-Essays "$d/src/run.py" cv --plan $basePlan --reuse-baseline E00-repro-01
 Invoke-Essays "$d/src/run.py" select --plan $basePlan --receipt $baseReceipt
 $owner = '<Kaggle ユーザー名>'
-Invoke-Essays "$d/src/deploy.py" --plan $plan --receipt $receipt --export-id essay-repro-01 --kernel "$owner/kumite-essay-repro-01" --dataset "$owner/kumite-essay-weights-repro-01"
+Invoke-Essays "$d/src/deploy.py" --plan $plan --receipt $receipt --export-id essay-repro-01 --kernel "$owner/kumite-feedback-writing-essay-repro-01" --dataset "$owner/kumite-essay-weights-repro-01"
 # 採用構成が E00 以外の場合の比較提出
-Invoke-Essays "$d/src/deploy.py" --plan $basePlan --receipt $baseReceipt --export-id essay-base-repro-01 --kernel "$owner/kumite-essay-base-repro-01" --dataset "$owner/kumite-essay-base-weights-repro-01"
+Invoke-Essays "$d/src/deploy.py" --plan $basePlan --receipt $baseReceipt --export-id essay-base-repro-01 --kernel "$owner/kumite-feedback-writing-essay-base-repro-01" --dataset "$owner/kumite-essay-base-weights-repro-01"
 ```
 
-export は選定記録を再検証してから全量学習する。確定出力は `outputs/exports/outputs/runs/<export ID>/` にある。配布直前に `verify_export` で証跡を照合する。モデルと `dataset-metadata.json` を私有 Dataset に登録し、`submission.ipynb` と `kernel-metadata.json` を Notebook として登録する。Notebook はモデルの SHA-256 を確認し、公式テスト本文に対して予測区間を生成する。実行完了後に `kaggle competitions submit feedback-prize-2021 -k <owner>/<notebook> -v <version> -f submission.csv -m <message>` で採点する。
+export は選定記録を再検証してから全量学習する。確定出力は `outputs/exports/outputs/runs/<export ID>/` にある。配布直前に `verify_export` で証跡を照合する。モデルと `dataset-metadata.json` を私有 Dataset に登録し（Windows の CLI には `Resolve-Path` で取得した絶対パスを渡す）、`submission.ipynb` と `kernel-metadata.json` を Notebook として登録する。Notebook はモデルの SHA-256 を確認し、公式テスト本文に対して予測区間を生成する。実行完了後に、登録時の出力に表示された Notebook ID とバージョンを使って `kaggle competitions submit feedback-prize-2021 -k <owner>/<notebook> -v <version> -f submission.csv -m <message>` で採点する。
+
+## 結果
+
+E03 を採用した。OOF macro F1 は E00 の 0.030258 から 0.096877 に上がった。Late Submission は E03 が Public 0.098、Private 0.099、E00 が Public 0.027、Private 0.028 だった。詳細は [実験レポート](report.md)、[最終選定](selection-final.json)、[提出証跡](submission-evidence.json) を参照。

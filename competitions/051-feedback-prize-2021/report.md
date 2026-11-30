@@ -68,3 +68,15 @@ E04 は２位の談話種別ルールのうち、Lead・Position・Concluding St
 | 50+語 | 41,097 | 23.43% | 2.80% | 60.04% |
 
 同じクラスで１語以上重なる区間を数えた。複数の予測が重なった正解区間は E00 15,863件、E01 150件、E03 42,200件。複数の正解が重なった予測区間は E00 12,892件、E01 13,115件、E03 7,702件。E01 は細かい断片を減らした一方、50語以上の正解区間の一致が9,628件から1,151件に減った。E03 は３つの区間長帯すべてで再現率を改善した。詳細は [OOF 診断](oof-diagnostics.json) を参照。
+
+## P8 Kaggle Late Submission
+
+| 構成 | Run | Export ID | Public | Private |
+|---|---|---|---:|---:|
+| 全作文の先頭語 Claim | — | — | 0.000 | 0.000 |
+| E00 | E00-external | essay-baseline-v1 | 0.027 | 0.028 |
+| E03 | E03-final | essay-final-v1 | 0.098 | 0.099 |
+
+E03−E00 は OOF +0.066620、Kaggle Public +0.071、Private +0.071。改善方向は３つの評価で一致した。
+
+両 Notebook v1 の公開テスト出力はローカル export のプレビューと SHA-256 が一致した。Notebook はオフライン CPU で公式本文と私有 Dataset の学習済み係数を読み込む。実際の Notebook ID、Dataset ID、指紋、採点値は [提出証跡](submission-evidence.json) に記録した。全体の `dev check` は通過した。

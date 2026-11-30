@@ -55,3 +55,9 @@ if ($LASTEXITCODE) { throw '選定に失敗' }
 uv run python "$d/src/run.py" export --plan $plan --receipt $receipt --export-id final-repro
 if ($LASTEXITCODE) { throw '提出 CSV の生成に失敗' }
 ```
+
+### 共通 U-Net・RLE への移行確認
+
+旧実装と共通実装を比較し、102個の合成マスクで RLE 文字列と復号後の画素が一致した。旧 U-Net の重みを共通 U-Net に strict モードで読み込み、同じ入力の出力が完全一致することを確認した。保存 OOF の再採点も E00-final 0.9889708134、E03-final 0.9929517380、E02-final 0.9841983581 で実験ログと一致した。
+
+新規 CV のキャッシュ来歴には共有 RLE の指紋を含める。重み再利用の指紋は実際にインポートされた共有 U-Net とそのブロックの定義を追跡する。旧 OOF の診断には上記の `--historical` を使う。

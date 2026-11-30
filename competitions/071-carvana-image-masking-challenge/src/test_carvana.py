@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
+import data
 import numpy as np
 import pytest
 import run
@@ -27,7 +28,8 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(run, "SIZES", ((2, 3), (4, 6)))
     monkeypatch.setattr(run, "labels", lambda: dict.fromkeys(ids, "1 1"))
     monkeypatch.setattr(run, "train_hash", lambda: "raw")
-    monkeypatch.setattr(run, "preprocessing", lambda: {"version": 1})
+    monkeypatch.setattr(data, "SIZES", run.SIZES)
+    config = data.preprocessing()
     for i, shape in enumerate(run.SIZES):
         np.save(run.cache_path(root, i, "rgb"), np.zeros((4, *shape, 3), dtype=np.uint8))
         np.save(run.cache_path(root, i, "mask"), np.zeros((4, *shape), dtype=np.uint8))
@@ -37,7 +39,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             {
                 "generation": generation,
                 "image_hashes": hashes,
-                "preprocessing": {"version": 1},
+                "preprocessing": config,
                 "ids": ids,
                 "folds": folds.tolist(),
                 "groups": groups.tolist(),
@@ -50,12 +52,10 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-@pytest.mark.parametrize("damage", ["bytes", "preprocessing", "folds", "dtype"])
+@pytest.mark.parametrize("damage", ["bytes", "preprocessing", "folds", "dtype", "shared-rle"])
 def test_cache_rejects_inconsistent_generation(
     cache: Path, monkeypatch: pytest.MonkeyPatch, damage: str
 ) -> None:
-    import data
-
     monkeypatch.setattr(data, "SIZES", run.SIZES)
     training = run.load_training()
     array = run.cache_path(cache, 0, "mask")
@@ -69,6 +69,12 @@ def test_cache_rejects_inconsistent_generation(
         np.save(array, np.zeros((4, 2, 3), dtype=np.float32))
     if damage == "preprocessing":
         monkeypatch.setattr(run, "preprocessing", lambda: {"version": 2})
+    if damage == "shared-rle":
+        monkeypatch.setattr(
+            data,
+            "file_sha256",
+            lambda path: "changed" if path.name == "rle.py" else file_sha256(path),
+        )
     if damage == "folds":
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         payload["folds"][1] = (payload["folds"][0] + 1) % 3
@@ -108,6 +114,24 @@ def test_checkpoint_dependency_rejects_mismatch(
         (folder / run.CHECKPOINTS[0]).write_bytes(b"changed")
     with pytest.raises(ValueError, match="ハッシュ" if damage == "checkpoint" else "基準重み"):
         run.model_dependencies(store, training, "parent", "E01")
+
+
+def test_shared_unet_changes_training_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    training = run.Training(
+        {}, np.array([]), np.array([]), "data", "split", tmp_path, "raw", "cache"
+    )
+    old = run.training_fingerprint(training, "E00")
+    assert run.UNet.__module__ == "kumite.unet"
+    assert old == run.training_fingerprint(training, "E01")
+
+    class ChangedUNet(run.UNet):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return super().forward(x) + 1
+
+    monkeypatch.setattr(run, "UNet", ChangedUNet)
+    assert run.training_fingerprint(training, "E00")["source"] != old["source"]
 
 
 def test_bad_oof_and_test_zip_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

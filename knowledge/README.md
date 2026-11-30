@@ -100,3 +100,4 @@
 | [K063](K063-segmentation-resolution-and-boundary.md) | 仮説 | #071 で高解像度化すると境界誤分類率は18.17% → 15.45%、全体 Dice は0.988971 → 0.984198 |
 | [K064](K064-target-derived-missingness.md) | 仮説 | #020 では販促不明が将来の販売実績行の欠損を示し、値だけの改変テストでは検出できなかった |
 | [K065](K065-expert-vote-distributions.md) | 仮説 | #089 で専門家の投票分布を学習すると患者単位 OOF KL が0.966666 → 0.902361 |
+| [K066](K066-empty-image-gating.md) | 仮説 | #073 で船有無ゲートは空画像の誤検出を減らしたが、小型船の一致も減った |

@@ -52,7 +52,7 @@ def worst_sheet(
 def compare(
     run_ids: list[str], *, historical: bool = False, sheet: Path | None = None
 ) -> dict[str, object]:
-    training = load_training()
+    training = load_training(historical=historical)
     if historical:
         if (
             training.cache_hash

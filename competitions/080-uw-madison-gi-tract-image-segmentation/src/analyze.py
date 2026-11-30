@@ -42,7 +42,7 @@ def main() -> None:
                     (float(baseline.any()), float(final.any()))
                 )
             else:
-                bucket = "1–999" if area < 1000 else "1000+"
+                bucket = "1-999" if area < 1000 else "1000+"
                 slices[region, f"陽性面積 {bucket} の Dice"].append(
                     (dice(truth, baseline), dice(truth, final))
                 )

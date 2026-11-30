@@ -22,3 +22,36 @@
 | E03 | 文書内位置の10分位と段落境界を追加 | 冒頭・結論の区間を検出しやすくなる |
 
 採用順は E00、E01、E03、E02、P6 候補。許容差 0.002。
+
+## 再現手順
+
+公式 ZIP の `train/`、`test/`、`train.csv`、`sample_submission.csv` を `data/raw/` に配置する。以下の例は既存ログで未使用の ID を学習・選定・export で使う。繰り返す場合は新しい接尾辞と出力先を指定する。
+
+```powershell
+$d = 'competitions/051-feedback-prize-2021'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+function Invoke-Essays {
+    uv run python @args
+    if ($LASTEXITCODE) { throw "Feedback Prize command failed ($LASTEXITCODE)" }
+}
+New-Item -ItemType Directory -Force "$d/outputs" | Out-Null
+$plan = "$d/outputs/plan-repro-01.json"
+$receipt = "$d/outputs/selection-repro-01.json"
+$basePlan = "$d/outputs/plan-base-repro-01.json"
+$baseReceipt = "$d/outputs/selection-base-repro-01.json"
+'{"candidates":["E00-repro-01","E01-repro-01","E03-repro-01","E02-repro-01","E04-repro-01"],"tolerance":0.002}' | Set-Content $plan
+'{"candidates":["E00-external-repro-01"],"tolerance":0.002}' | Set-Content $basePlan
+Invoke-Essays "$d/src/run.py" prepare
+Invoke-Essays "$d/src/run.py" cv --plan $plan
+Invoke-Essays "$d/src/run.py" select --plan $plan --receipt $receipt
+Invoke-Essays "$d/src/analyze.py" E00-repro-01 E01-repro-01 (Get-Content $receipt -Raw | ConvertFrom-Json).winner
+Invoke-Essays "$d/src/run.py" cv --plan $basePlan --reuse-baseline E00-repro-01
+Invoke-Essays "$d/src/run.py" select --plan $basePlan --receipt $baseReceipt
+$owner = '<Kaggle ユーザー名>'
+Invoke-Essays "$d/src/deploy.py" --plan $plan --receipt $receipt --export-id essay-repro-01 --kernel "$owner/kumite-essay-repro-01" --dataset "$owner/kumite-essay-weights-repro-01"
+# 採用構成が E00 以外の場合の比較提出
+Invoke-Essays "$d/src/deploy.py" --plan $basePlan --receipt $baseReceipt --export-id essay-base-repro-01 --kernel "$owner/kumite-essay-base-repro-01" --dataset "$owner/kumite-essay-base-weights-repro-01"
+```
+
+export は選定記録を再検証してから全量学習する。確定出力は `outputs/exports/outputs/runs/<export ID>/` にある。配布直前に `verify_export` で証跡を照合する。モデルと `dataset-metadata.json` を私有 Dataset に登録し、`submission.ipynb` と `kernel-metadata.json` を Notebook として登録する。Notebook はモデルの SHA-256 を確認し、公式テスト本文に対して予測区間を生成する。実行完了後に `kaggle competitions submit feedback-prize-2021 -k <owner>/<notebook> -v <version> -f submission.csv -m <message>` で採点する。

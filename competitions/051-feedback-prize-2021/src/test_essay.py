@@ -6,7 +6,7 @@ import pytest
 from corpus import Essay, counts, essay_group, macro_f1, pairs, splits
 from deploy import notebook_source, validate_csv
 from run import saved_predictions
-from sequence import DIM, N_TAGS, TOKEN, decode, tags_for, word_features
+from sequence import DIM, N_TAGS, TOKEN, decode, infer_spans, tags_for, word_features
 
 
 def test_words_and_bio_boundaries() -> None:
@@ -91,3 +91,13 @@ def test_notebook_runs_offline_and_checks_model_hash(tmp_path: Path) -> None:
     model.write_bytes(b"changed")
     with pytest.raises(ValueError, match="指紋"):
         generate(data, model, output)
+
+
+def test_singleton_filter_keeps_best_or_earlier() -> None:
+    from sequence import CLASSES
+
+    lead = CLASSES.index("Lead")
+    scores = np.zeros((5, N_TAGS))
+    scores[[0, 2, 4], 2 * lead + 1] = [1, 2, 2]
+    assert infer_spans(scores, "E00") == [(lead, 0, 1), (lead, 2, 3), (lead, 4, 5)]
+    assert infer_spans(scores, "E04") == [(lead, 2, 3)]

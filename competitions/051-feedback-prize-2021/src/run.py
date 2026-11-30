@@ -129,6 +129,30 @@ def predict(matrix, model: Path, starts: np.ndarray, indices: np.ndarray, trial:
     }
 
 
+def training_contract(identity: str, folds: np.ndarray) -> dict[str, object]:
+    return {
+        "data": identity,
+        "split": array_sha256(folds),
+        "sklearn": sklearn.__version__,
+        "numpy": np.__version__,
+        "source": {
+            name: file_sha256(Path(__file__).with_name(name))
+            for name in ("sequence.py", "run.py", "corpus.py")
+        },
+        "lock": file_sha256(REPO_ROOT / "uv.lock"),
+        "seed": SEED,
+        "dim": DIM,
+        "epoch": EPOCHS,
+        "batch": BATCH,
+        "alpha": ALPHA,
+    }
+
+
+def require_training_contract(record: ExperimentRecord, expected: dict[str, object]) -> None:
+    if record.params.get("training_contract") != expected:
+        raise ValueError("記録済みの学習契約と実行環境が一致しません")
+
+
 def cv(
     store: RunStore,
     essays: list[Essay],
@@ -142,19 +166,7 @@ def cv(
     labels = np.concatenate([essay.labels for essay in essays])
     assess = assessor(essays, identity, folds)
     base_matrix = None
-    contract = {
-        "data": identity,
-        "split": array_sha256(folds),
-        "sklearn": sklearn.__version__,
-        "numpy": np.__version__,
-        "source": file_sha256(Path(__file__).with_name("sequence.py")),
-        "lock": file_sha256(REPO_ROOT / "uv.lock"),
-        "seed": SEED,
-        "dim": DIM,
-        "epoch": EPOCHS,
-        "batch": BATCH,
-        "alpha": ALPHA,
-    }
+    contract = training_contract(identity, folds)
     for run_id in run_ids:
         if run_id not in plan.candidates:
             raise ValueError(f"候補計画にありません: {run_id}")
@@ -166,11 +178,9 @@ def cv(
         inputs = {}
         if parent:
             record = verify_cv_run(store, parent, assess)
-            if (
-                record.params.get("training_contract") != contract
-                or record.params.get("trial") != "E00"
-            ):
-                raise ValueError("再利用する E00 の学習条件が異なります")
+            require_training_contract(record, contract)
+            if record.params.get("trial") != "E00":
+                raise ValueError("親 run は E00 が必要です")
             inputs = store.input_hashes(parent, *MODELS)
         with reserve_cv(store, run_id, spec, inputs, plan) as (reservation, evidence):
             start = perf_counter()

@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
-from sequence import CLASSES, SEED, TOKEN, Span, tags_for
+from sequence import CLASSES, SEED, TOKEN, OverlappingAnnotationError, Span, tags_for
 from sklearn.model_selection import StratifiedGroupKFold
 
 SPLIT = "essay-group-v1"
@@ -64,21 +64,27 @@ def read_corpus(raw: Path = RAW) -> tuple[list[Essay], str, dict[str, object]]:
         text = content.decode("utf-8")
         words = list(TOKEN.finditer(text))
         spans = []
-        try:
-            for row in records[key]:
+        for row in records[key]:
+            try:
                 idx = [int(word) for word in row["predictionstring"].split()]
-                if not idx or idx != list(range(idx[0], idx[-1] + 1)):
+                if not idx or any(word != idx[0] + i for i, word in enumerate(idx)):
                     raise ValueError("空または非連続の区間")
                 start, stop = idx[0], idx[-1] + 1
-                if 0 <= start < stop <= len(words):
-                    disagreements += int(
-                        words[start].start() != int(float(row["discourse_start"]))
-                        or words[stop - 1].end() != int(float(row["discourse_end"]))
-                    )
-                spans.append((CLASSES.index(row["discourse_type"]), start, stop))
-            spans.sort(key=lambda span: span[1])
+                if not 0 <= start < stop <= len(words):
+                    raise ValueError("単語番号が範囲外です")
+                kind = CLASSES.index(row["discourse_type"])
+                char_start = int(float(row["discourse_start"]))
+                char_stop = int(float(row["discourse_end"]))
+                disagreements += int(
+                    (words[start].start(), words[stop - 1].end()) != (char_start, char_stop)
+                )
+            except (KeyError, AttributeError, OverflowError, ValueError) as error:
+                raise ValueError(f"{key}: 不正な注釈: {error}") from error
+            spans.append((kind, start, stop))
+        spans.sort(key=lambda span: span[1])
+        try:
             labels = tags_for(len(words), spans)
-        except ValueError as error:
+        except OverlappingAnnotationError as error:
             rejected[key] = str(error)
             continue
         essays.append(Essay(key, text, essay_group(text), spans, labels))
@@ -86,6 +92,7 @@ def read_corpus(raw: Path = RAW) -> tuple[list[Essay], str, dict[str, object]]:
     summary: dict[str, object] = {
         "essays": len(essays),
         "rejected": rejected,
+        "rejected_by_reason": dict(Counter(rejected.values())),
         "duplicates": len(essays) - len({item.group for item in essays}),
         "character_boundary_disagreements": disagreements,
         "word_count_quantiles": np.quantile(

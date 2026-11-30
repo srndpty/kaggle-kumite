@@ -9,8 +9,8 @@ from pathlib import Path
 
 import numpy as np
 from corpus import COMP, RAW, read_corpus, splits
-from run import assessor, source
-from sequence import SPAN_FIELDS, featurize, fit
+from run import assessor, require_training_contract, source, training_contract
+from sequence import SPAN_FIELDS, featurize, fit, test_paths
 
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
@@ -26,9 +26,12 @@ def notebook_source(variant: str, model_hash: str) -> str:
     return (
         core
         + f"""
-import csv
+import json
+import sys
 from hashlib import sha256
-from pathlib import Path
+
+import scipy
+import sklearn
 
 MODEL_HASH = {model_hash!r}
 MODEL_FILE = {MODEL_FILE!r}
@@ -36,26 +39,35 @@ VARIANT = {variant!r}
 
 
 def generate(test_dir: Path, model: Path, output: Path) -> None:
-    paths = sorted(test_dir.glob("*.txt"))
-    if not paths:
-        raise ValueError("テスト本文がありません")
-    if sha256(model.read_bytes()).hexdigest() != MODEL_HASH:
+    paths = test_paths((test_dir.parent / "sample_submission.csv").read_bytes(), test_dir)
+    payload = model.read_bytes()
+    if sha256(payload).hexdigest() != MODEL_HASH:
         raise ValueError("モデルの指紋が一致しません")
-    with np.load(model, allow_pickle=False) as data:
+    with np.load(io.BytesIO(payload), allow_pickle=False) as data:
         coef, intercept = data["coef"], data["intercept"]
-    if coef.shape != (N_TAGS, DIM) or intercept.shape != (N_TAGS,):
-        raise ValueError("モデルの形状が不正です")
+    if (coef.shape != (N_TAGS, DIM) or intercept.shape != (N_TAGS,)
+            or not np.isfinite(coef).all() or not np.isfinite(intercept).all()):
+        raise ValueError("モデルの形状または有限性が不正です")
+    empty, predictions = 0, 0
     with output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(SPAN_FIELDS)
         for path in paths:
             text = path.read_text(encoding="utf-8")
             if not text.split():
+                empty += 1
                 continue
             matrix = featurize([text], VARIANT)
             spans = infer_spans(matrix @ coef.T + intercept, VARIANT)
+            predictions += len(spans)
             for kind, start, stop in spans:
                 writer.writerow((path.stem, CLASSES[kind], " ".join(map(str, range(start, stop)))))
+
+    output.with_name("runtime.json").write_text(json.dumps({{
+        "python": sys.version.split()[0], "numpy": np.__version__,
+        "scipy": scipy.__version__, "sklearn": sklearn.__version__,
+        "essays": len(paths), "empty_essays": empty, "predicted_spans": predictions,
+    }}), encoding="utf-8")
 
 
 if __name__ == "__main__":
@@ -99,12 +111,7 @@ def validate_csv(payload: str, test_dir: Path) -> None:
 
 def public_inputs(root: Path) -> tuple[str, str]:
     sample = (root / "sample_submission.csv").read_bytes()
-    reader = csv.DictReader(io.StringIO(sample.decode("utf-8-sig")))
-    if tuple(reader.fieldnames or ()) != SPAN_FIELDS:
-        raise ValueError("公式サンプルの列が不正です")
-    paths = sorted((root / "test").glob("*.txt"))
-    if {path.stem for path in paths} != {row["id"] for row in reader} or not paths:
-        raise ValueError("公開テスト本文と公式サンプルの ID が一致しません")
+    paths = test_paths(sample, root / "test")
     digest = sha256()
     for path in paths:
         digest.update(path.name.encode() + b"\0" + sha256(path.read_bytes()).digest())
@@ -135,9 +142,12 @@ def main() -> None:
     store = RunStore(COMP)
     selection = verify_selection(store, plan, args.receipt, assess)
     variant = selection.winner.split("-")[0]
+    contract = training_contract(identity, folds)
+    require_training_contract(store.record(selection.winner), contract)
     sample_hash, test_hash = public_inputs(RAW)
 
     def write(out: Path, winner: ExperimentRecord) -> None:
+        require_training_contract(winner, training_contract(identity, folds))
         starts = np.r_[0, np.cumsum([len(essay.labels) for essay in essays])]
         labels = np.concatenate([essay.labels for essay in essays])
         matrix = featurize([essay.text for essay in essays], variant)
@@ -216,6 +226,9 @@ def main() -> None:
         generate(RAW / "test", out / MODEL_FILE, out / "public-test.csv")
 
     def validate(out: Path) -> None:
+        require_training_contract(
+            store.record(selection.winner), training_contract(identity, folds)
+        )
         script = unpack_notebook(out / "submission.ipynb")
         compile(script, "submission.ipynb", "exec")
         validate_csv((out / "public-test.csv").read_text(encoding="utf-8"), RAW / "test")
@@ -240,6 +253,7 @@ def main() -> None:
                 "kernel-metadata.json",
                 "inputs.json",
                 "public-test.csv",
+                "runtime.json",
                 "dataset-metadata.json",
                 MODEL_FILE,
             ),

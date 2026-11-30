@@ -1,0 +1,410 @@
+{
+  "essays": 14579,
+  "rejected_by_reason": {
+    "注釈が重複しています": 1015
+  },
+  "data_hash": "9d0ed86355f96dbc3a3cbf344e51b2726e86a168216ce32d5e379ca4e7cbbe56",
+  "character_boundary_disagreements": 82172,
+  "reference_tp_fp_fn": {
+    "E00": {
+      "Claim": [
+        6,
+        7071,
+        46472
+      ],
+      "Concluding Statement": [
+        3,
+        38932,
+        12598
+      ],
+      "Counterclaim": [
+        0,
+        1063,
+        5338
+      ],
+      "Evidence": [
+        11372,
+        57326,
+        31007
+      ],
+      "Lead": [
+        2,
+        13704,
+        8690
+      ],
+      "Position": [
+        123,
+        23176,
+        14276
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    },
+    "E01": {
+      "Claim": [
+        0,
+        5,
+        46478
+      ],
+      "Concluding Statement": [
+        9,
+        2174,
+        12592
+      ],
+      "Counterclaim": [
+        0,
+        6,
+        5338
+      ],
+      "Evidence": [
+        1159,
+        15970,
+        41220
+      ],
+      "Lead": [
+        3,
+        3433,
+        8689
+      ],
+      "Position": [
+        142,
+        1382,
+        14257
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    },
+    "E03": {
+      "Claim": [
+        2830,
+        94972,
+        43648
+      ],
+      "Concluding Statement": [
+        9002,
+        75393,
+        3599
+      ],
+      "Counterclaim": [
+        1,
+        1407,
+        5337
+      ],
+      "Evidence": [
+        21591,
+        152871,
+        20788
+      ],
+      "Lead": [
+        6021,
+        41513,
+        2671
+      ],
+      "Position": [
+        948,
+        32427,
+        13451
+      ],
+      "Rebuttal": [
+        0,
+        16,
+        3986
+      ]
+    },
+    "E02": {
+      "Claim": [
+        22,
+        11334,
+        46456
+      ],
+      "Concluding Statement": [
+        3,
+        45048,
+        12598
+      ],
+      "Counterclaim": [
+        5,
+        1431,
+        5333
+      ],
+      "Evidence": [
+        14639,
+        72586,
+        27740
+      ],
+      "Lead": [
+        2,
+        17081,
+        8690
+      ],
+      "Position": [
+        181,
+        27828,
+        14218
+      ],
+      "Rebuttal": [
+        0,
+        14,
+        3986
+      ]
+    },
+    "E00-final": {
+      "Claim": [
+        6,
+        7071,
+        46472
+      ],
+      "Concluding Statement": [
+        3,
+        38932,
+        12598
+      ],
+      "Counterclaim": [
+        0,
+        1063,
+        5338
+      ],
+      "Evidence": [
+        11372,
+        57326,
+        31007
+      ],
+      "Lead": [
+        2,
+        13704,
+        8690
+      ],
+      "Position": [
+        123,
+        23176,
+        14276
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    },
+    "E03-final": {
+      "Claim": [
+        2830,
+        94972,
+        43648
+      ],
+      "Concluding Statement": [
+        9002,
+        75393,
+        3599
+      ],
+      "Counterclaim": [
+        1,
+        1407,
+        5337
+      ],
+      "Evidence": [
+        21591,
+        152871,
+        20788
+      ],
+      "Lead": [
+        6021,
+        41513,
+        2671
+      ],
+      "Position": [
+        948,
+        32427,
+        13451
+      ],
+      "Rebuttal": [
+        0,
+        16,
+        3986
+      ]
+    },
+    "E02-final": {
+      "Claim": [
+        22,
+        11334,
+        46456
+      ],
+      "Concluding Statement": [
+        3,
+        45048,
+        12598
+      ],
+      "Counterclaim": [
+        5,
+        1431,
+        5333
+      ],
+      "Evidence": [
+        14639,
+        72586,
+        27740
+      ],
+      "Lead": [
+        2,
+        17081,
+        8690
+      ],
+      "Position": [
+        181,
+        27828,
+        14218
+      ],
+      "Rebuttal": [
+        0,
+        14,
+        3986
+      ]
+    },
+    "E00-external": {
+      "Claim": [
+        6,
+        7071,
+        46472
+      ],
+      "Concluding Statement": [
+        3,
+        38932,
+        12598
+      ],
+      "Counterclaim": [
+        0,
+        1063,
+        5338
+      ],
+      "Evidence": [
+        11372,
+        57326,
+        31007
+      ],
+      "Lead": [
+        2,
+        13704,
+        8690
+      ],
+      "Position": [
+        123,
+        23176,
+        14276
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    },
+    "E01-final": {
+      "Claim": [
+        0,
+        5,
+        46478
+      ],
+      "Concluding Statement": [
+        9,
+        2174,
+        12592
+      ],
+      "Counterclaim": [
+        0,
+        6,
+        5338
+      ],
+      "Evidence": [
+        1159,
+        15970,
+        41220
+      ],
+      "Lead": [
+        3,
+        3433,
+        8689
+      ],
+      "Position": [
+        142,
+        1382,
+        14257
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    },
+    "E04-final": {
+      "Claim": [
+        6,
+        7071,
+        46472
+      ],
+      "Concluding Statement": [
+        2,
+        14494,
+        12599
+      ],
+      "Counterclaim": [
+        0,
+        1063,
+        5338
+      ],
+      "Evidence": [
+        11372,
+        57326,
+        31007
+      ],
+      "Lead": [
+        2,
+        10457,
+        8690
+      ],
+      "Position": [
+        105,
+        9481,
+        14294
+      ],
+      "Rebuttal": [
+        0,
+        0,
+        3986
+      ]
+    }
+  },
+  "corrected_e04": {
+    "macro_f1": 0.03043012502998957,
+    "changed_essays": 9630
+  },
+  "tokens": {
+    "E00": {
+      "macro_f1_including_O": 0.14045070012159427,
+      "B_recall": 0.0816594832415797,
+      "I_recall": 0.5746553864101855,
+      "illegal_tags": 135396,
+      "tokens": 6121685,
+      "illegal_rate": 0.02211743988787401
+    },
+    "E01": {
+      "macro_f1_including_O": 0.10004166574760144,
+      "B_recall": 0.037662560785221816,
+      "I_recall": 0.5711651733045625,
+      "illegal_tags": 0,
+      "tokens": 6121685,
+      "illegal_rate": 0.0
+    },
+    "E03": {
+      "macro_f1_including_O": 0.31950056612343664,
+      "B_recall": 0.23174202415722364,
+      "I_recall": 0.705931432531172,
+      "illegal_tags": 379278,
+      "tokens": 6121685,
+      "illegal_rate": 0.061956471134989796
+    }
+  }
+}

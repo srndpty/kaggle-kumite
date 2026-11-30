@@ -1,8 +1,11 @@
 """作文を単語 BIO タグとして学習・復号する。"""
 
+import csv
+import io
 import itertools
 import re
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 import numpy as np
 from sklearn.feature_extraction import FeatureHasher
@@ -77,25 +80,38 @@ def fit(matrix, starts: np.ndarray, labels: np.ndarray, essays: np.ndarray) -> S
     return model
 
 
+class OverlappingAnnotationError(ValueError):
+    """単一の BIO 系列で表現できない重複。"""
+
+
+def test_paths(sample: bytes, directory: Path) -> list[Path]:
+    reader = csv.DictReader(io.StringIO(sample.decode("utf-8-sig")))
+    if tuple(reader.fieldnames or ()) != SPAN_FIELDS:
+        raise ValueError("公式サンプルの列が不正です")
+    expected = {row["id"] for row in reader}
+    paths = sorted(directory.glob("*.txt"))
+    if not paths or {path.stem for path in paths} != expected:
+        raise ValueError("公式サンプルとテスト本文の ID が一致しません")
+    return paths
+
+
 def tags_for(size: int, intervals: Sequence[Span]) -> np.ndarray:
     labels = np.zeros(size, dtype=np.int8)
     for kind, start, stop in intervals:
         if not (0 <= kind < len(CLASSES) and 0 <= start < stop <= size):
             raise ValueError("区間のクラスまたは単語範囲が不正です")
         if labels[start:stop].any():
-            raise ValueError("注釈が重複しています")
+            raise OverlappingAnnotationError("注釈が重複しています")
         labels[start] = 2 * kind + 1
         labels[start + 1 : stop] = 2 * kind + 2
     return labels
 
 
-def decode(scores: np.ndarray, *, constrained: bool) -> list[Span]:
+def decode_tags(scores: np.ndarray, *, constrained: bool) -> np.ndarray:
     if scores.ndim != 2 or scores.shape[1] != N_TAGS or not np.isfinite(scores).all():
         raise ValueError("単語スコアの形状または有限性が不正です")
-    if not len(scores):
-        return []
     path = scores.argmax(axis=1)
-    if constrained:
+    if constrained and len(scores):
         allowed = np.broadcast_to(TAGS, (N_TAGS, N_TAGS)).copy()
         # 行が遷移先、列が遷移元。
         invalid = (TAGS[:, None] % 2 == 0) & (TAGS[:, None] > 0)
@@ -111,6 +127,11 @@ def decode(scores: np.ndarray, *, constrained: bool) -> list[Span]:
         path[-1] = previous.argmax()
         for i in range(len(scores) - 1, 0, -1):
             path[i - 1] = back[i, path[i]]
+    return path
+
+
+def decode(scores: np.ndarray, *, constrained: bool) -> list[Span]:
+    path = decode_tags(scores, constrained=constrained)
     spans: list[Span] = []
     for i, tag in enumerate(path):
         if tag == 0:
@@ -131,9 +152,7 @@ def infer_spans(scores: np.ndarray, trial: str) -> list[Span]:
     best: dict[int, tuple[float, int]] = {}
     for i, (kind, start, stop) in enumerate(spans):
         if kind in singleton:
-            token_scores = scores[start:stop, 2 * kind + 2].copy()
-            token_scores[0] = scores[start, 2 * kind + 1]
-            value = float(token_scores.mean())
+            value = float(scores[start:stop].max(axis=1).mean())
             if kind not in best or value > best[kind][0]:
                 best[kind] = value, i
     return [

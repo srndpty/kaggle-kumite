@@ -30,6 +30,31 @@
       "selection.json": "f17f2e2908ff0c56dd868596f6df855da17f80f88e0a1c03cd10998c6496e245",
       "submission.ipynb": "33826f887b351ff9053ac19d9b88ed958e63ba429020600ceaf66e0100488a59",
       "export_evidence.json": "df9e745d92652a69f1ea95deeefd0f7abfe8a20c8df0d255a8ff655be98516be"
+    },
+    "dataset_version": 1,
+    "review_preview": {
+      "kernel": "shion5/kumite-feedback-writing-review-baseline",
+      "kernel_version": 1,
+      "dataset_version": 1,
+      "submission_sha256": "1e0528e05562de1a8b7940cee9cebfc2efd3e14da1eee2103b76c7c4c9f011d6",
+      "kaggle_runtime": {
+        "python": "3.13.18",
+        "numpy": "2.1.3",
+        "scipy": "1.16.3",
+        "sklearn": "1.6.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 54
+      },
+      "local_runtime": {
+        "python": "3.12.9",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 54
+      }
     }
   },
   {
@@ -52,6 +77,31 @@
       "selection.json": "899f6c674c3f4a2e4547d9f9639c31276cb71bbccec3e6605cffb6ce3ce2f28f",
       "submission.ipynb": "a5375aaba26295fb7870d91bc38bd9e8579c50af7c6b97c8383d0d2a188a6f29",
       "export_evidence.json": "a287251833b96d0f4c3c0cc228f64846cc2510763fde72d097212c010ad64b61"
+    },
+    "dataset_version": 1,
+    "review_preview": {
+      "kernel": "shion5/kumite-feedback-writing-review-final",
+      "kernel_version": 1,
+      "dataset_version": 1,
+      "submission_sha256": "821c02e4e21f725bf3e8575c30cd7581e3dae409a5f5e0d0e30ca6ec6c2cde62",
+      "kaggle_runtime": {
+        "python": "3.13.18",
+        "numpy": "2.1.3",
+        "scipy": "1.16.3",
+        "sklearn": "1.6.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 210
+      },
+      "local_runtime": {
+        "python": "3.12.9",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1",
+        "essays": 5,
+        "empty_essays": 0,
+        "predicted_spans": 210
+      }
     }
   }
 ]

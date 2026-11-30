@@ -42,8 +42,8 @@ S01 の fold 4 本の確率を平均し、元の画像寸法に戻してから�
 
 ## 外部評価
 
-Kaggle は `shion5/kumite-080-final` v1 を Late Submission 59172470 として受理した。採点結果は保留中。[Kaggle 提出履歴](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/submissions)
+Kaggle は `final-080-v2` の `shion5/kumite-080-final` v1 を Late Submission 59172470 として採点した。Public は 0.74373、Private は 0.73545。`experiments.jsonl` の S01 の `late_score` に Private を記録した。[Kaggle 提出履歴](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/submissions)
 
-患者単位 CV は未見患者への一般化を評価する。公式テストには未見患者のほか、学習に含まれる患者の後日の撮像も含まれる。予測方法も CV の単一 fold モデルと提出の fold 平均で異なる。スコア比較ではこれらと HD の定義差を考慮する。[Kaggle データ仕様](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/data)
+患者単位 CV は未見患者への一般化を評価する。公式テストには未見患者のほか、学習に含まれる患者の後日の撮像も含まれる。Private はローカル OOF より約 0.152 高い。評価集合、HD の実装、単一 fold 予測と fold 平均の差が重なるため、それぞれの寄与は未特定。外部採点は選定済みの S01 に対して行ったため、孤立マスク抑制の改善幅は OOF で確認した。[Kaggle データ仕様](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/data)
 
 知見は K042、K063、K068 に記録した。

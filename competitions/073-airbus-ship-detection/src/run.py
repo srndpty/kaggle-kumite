@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -13,7 +14,7 @@ from time import perf_counter
 import numpy as np
 import torch
 from masks import f2, instances, ious
-from model import EPOCHS, GATE_BATCH, LR, SEG_BATCH, fit, load, predict, save
+from model import EPOCHS, GATE_BATCH, LR, SEG_BATCH, fit, load, predict, save, training_contract
 from PIL import Image
 from prepare import COMP, FIELDS, RAW, SAMPLE, SEED, SIZE, SPLIT, current, read_csv, rgb, sample_ids
 
@@ -21,6 +22,7 @@ from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
 from kumite.provenance import array_sha256, code_version, file_sha256
 from kumite.quality_gates import (
+    AssessOOF,
     SelectionPlan,
     SourceSpec,
     publish_export,
@@ -186,6 +188,29 @@ def infer_batch(
     return predict(models, gates, images, device, flip=flip, minimum=minimum, split=trial == "E04")
 
 
+def parent_inputs(
+    store: RunStore,
+    dependency: str,
+    assess: AssessOOF,
+    files: tuple[str, ...],
+    expected: dict[str, object],
+) -> dict[str, str]:
+    record = verify_cv_run(store, dependency, assess)
+    kind = "gate" if files == GATE else "segmentation"
+    if record.params["trial"] != ("E01" if files == GATE else "E00"):
+        raise ValueError("親モデル構成が異なります")
+    if record.params.get("training_contracts", {}).get(kind) != expected:
+        raise ValueError("親モデルの学習契約が異なります")
+    return store.input_hashes(dependency, *files)
+
+
+def copy_checkpoint(store: RunStore, parent: str, path: Path, inputs: dict[str, str]) -> None:
+    payload = store.artifact_path(parent, path.name).read_bytes()
+    if sha256(payload).hexdigest() != inputs[f"{parent}/{path.name}"]:
+        raise ValueError(f"チェックポイントが変更されました: {parent}/{path.name}")
+    path.write_bytes(payload)
+
+
 def cv(
     store: RunStore,
     cache: Path,
@@ -196,11 +221,13 @@ def cv(
     ids: list[str],
     baseline_path: Path | None,
     reuse: str | None,
+    reuse_gate: str | None,
 ) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     images = np.load(cache / "images.npy", mmap_mode="r", allow_pickle=False)
     masks = np.load(cache / "masks.npy", mmap_mode="r", allow_pickle=False)
     folds = folds_for(rows)
+    split_hash = array_sha256(folds)
     presence = np.asarray([bool(row["truth"]) for row in rows])
     keys = [row["id"] for row in rows]
     assess = assessor(rows, identity)
@@ -209,18 +236,15 @@ def cv(
             raise ValueError(f"候補計画にありません: {run_id}")
         trial = trial_of(run_id)
         parent = parent_for(run_id, trial, reuse)
-        gate_parent = "E01" if reuse and trial == "E01" else None
+        gate_parent = reuse_gate if trial == "E01" else None
         inputs = {}
         spec = source(path, trial)
-        for dependency, files in ((parent, SEG), (gate_parent, GATE)):
+        contracts = {"segmentation": training_contract(identity, split_hash, device, gate=False)}
+        if OPTIONS[trial][0]:
+            contracts["gate"] = training_contract(identity, split_hash, device, gate=True)
+        for dependency, files, kind in ((parent, SEG, "segmentation"), (gate_parent, GATE, "gate")):
             if dependency is not None:
-                record = verify_cv_run(store, dependency, assess)
-                if record.params["trial"] != ("E00" if files == SEG else "E01"):
-                    raise ValueError("親モデル構成が異なります")
-                training_keys = ("size", "seed", "batch", "gate_batch", "epochs", "lr")
-                if any(record.params[k] != spec.settings[k] for k in training_keys):
-                    raise ValueError("親モデルの学習設定が異なります")
-                inputs.update(store.input_hashes(dependency, *files))
+                inputs.update(parent_inputs(store, dependency, assess, files, contracts[kind]))
         with ExitStack() as stack:
             reservation, evidence = stack.enter_context(
                 reserve_cv(store, run_id, spec, inputs, plan)
@@ -244,7 +268,7 @@ def cv(
                 valid = np.flatnonzero(folds == fold)
                 seg_path = temporary / SEG[fold]
                 if parent:
-                    seg_path.write_bytes(store.artifact_path(parent, SEG[fold]).read_bytes())
+                    copy_checkpoint(store, parent, seg_path, inputs)
                     net = load(seg_path, device)
                 else:
                     net = fit(images, masks, presence, train, device)
@@ -253,9 +277,7 @@ def cv(
                 if OPTIONS[trial][0]:
                     gate_path = temporary / GATE[fold]
                     if gate_parent:
-                        gate_path.write_bytes(
-                            store.artifact_path(gate_parent, GATE[fold]).read_bytes()
-                        )
+                        copy_checkpoint(store, gate_parent, gate_path, inputs)
                         gates = [load(gate_path, device, gate=True)]
                     else:
                         gate = fit(images, masks, presence, train, device, gate=True)
@@ -285,12 +307,12 @@ def cv(
                 data_version="airbus-v2",
                 data_hash=identity,
                 split_version=SPLIT,
-                split_hash=array_sha256(folds),
+                split_hash=split_hash,
                 seed=SEED,
                 hypothesis=HYPOTHESES[trial],
                 changed_one_thing=trial,
                 model="small U-Net",
-                params=dict(spec.settings),
+                params={**spec.settings, "training_contracts": contracts},
                 fold_scores=[float(values[folds == i].mean()) for i in range(3)],
                 oof_score=float(values.mean()),
                 runtime_sec=perf_counter() - start,
@@ -320,6 +342,13 @@ def cv(
             print(run_id, record.oof_score, flush=True)
 
 
+def read_test_frame(path: Path, digest: str) -> np.ndarray:
+    payload = path.read_bytes()
+    if sha256(payload).hexdigest() != digest:
+        raise ValueError(f"提出入力が変更されました: {path.name}")
+    return np.asarray(rgb(payload).resize((SIZE, SIZE), Image.Resampling.BILINEAR))
+
+
 def export(
     store: RunStore,
     path: Path,
@@ -346,16 +375,10 @@ def export(
         )
         predictions = []
         for offset in range(0, len(keys), BATCH):
-            frames = []
-            for key in keys[offset : offset + BATCH]:
-                from hashlib import sha256
-
-                payload = (RAW / "test_v2" / key).read_bytes()
-                if sha256(payload).hexdigest() != expected[key]:
-                    raise ValueError(f"提出入力が変更されました: {key}")
-                frames.append(
-                    np.asarray(rgb(payload).resize((SIZE, SIZE), Image.Resampling.BILINEAR))
-                )
+            frames = [
+                read_test_frame(RAW / "test_v2" / key, expected[key])
+                for key in keys[offset : offset + BATCH]
+            ]
             predictions.extend(infer_batch(models, gates, np.stack(frames), trial, device))
         write_predictions(output / "submission.csv", keys, predictions)
         (output / "input-fingerprints.json").write_text(
@@ -364,7 +387,11 @@ def export(
 
     def validate(output: Path) -> None:
         read_predictions(output / "submission.csv", keys)
-        if file_sha256(RAW / SAMPLE) != sample_hash or current()[1] != identity:
+        if (
+            file_sha256(RAW / SAMPLE) != sample_hash
+            or current()[1] != identity
+            or any(file_sha256(RAW / "test_v2" / key) != digest for key, digest in expected.items())
+        ):
             raise ValueError("export 中に入力が変更されました")
 
     print(
@@ -390,6 +417,7 @@ def main() -> None:
     parser.add_argument("--export-id")
     parser.add_argument("--baseline-plan", type=Path)
     parser.add_argument("--reuse-baseline")
+    parser.add_argument("--reuse-gate")
     parser.add_argument("--run-ids", nargs="+")
     args = parser.parse_args()
     path = args.plan.resolve()
@@ -407,6 +435,7 @@ def main() -> None:
             args.run_ids or list(plan.candidates),
             args.baseline_plan.resolve() if args.baseline_plan else None,
             args.reuse_baseline,
+            args.reuse_gate,
         )
     elif not args.receipt:
         parser.error("--receipt が必要です")

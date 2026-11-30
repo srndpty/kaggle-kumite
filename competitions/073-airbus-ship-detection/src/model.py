@@ -1,5 +1,8 @@
 """船マスクと船有無の固定設定学習。"""
 
+import sys
+from hashlib import sha256
+from inspect import getsource
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +13,9 @@ from separate import split_touching
 from torch import nn
 from torch.nn import functional as F
 
-from kumite.unet import UNet
+from kumite.paths import REPO_ROOT
+from kumite.provenance import file_sha256
+from kumite.unet import UNet, block
 
 EPOCHS = 8
 LR = 0.001
@@ -73,14 +78,50 @@ def fit(
     return model.eval()
 
 
+def training_contract(
+    identity: str, split_hash: str, device: torch.device, *, gate: bool
+) -> dict[str, object]:
+    functions = (fit, classifier) if gate else (fit, UNet, block)
+    return {
+        "data": identity,
+        "split": split_hash,
+        "source": sha256("\n".join(map(getsource, functions)).encode()).hexdigest(),
+        "lock": file_sha256(REPO_ROOT / "uv.lock"),
+        "kind": "gate" if gate else "segmentation",
+        "seed": SEED,
+        "batch": GATE_BATCH if gate else SEG_BATCH,
+        "epochs": EPOCHS,
+        "lr": LR,
+        "environment": {
+            "device": str(device),
+            "python": sys.version.split()[0],
+            "numpy": np.__version__,
+            "torch": str(torch.__version__),
+            "cuda": torch.version.cuda,
+            "cudnn": torch.backends.cudnn.version(),
+            "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+            "deterministic": torch.are_deterministic_algorithms_enabled(),
+            "allow_tf32_matmul": torch.backends.cuda.matmul.allow_tf32,
+            "allow_tf32_cudnn": torch.backends.cudnn.allow_tf32,
+        },
+    }
+
+
+def probability_from_logits(logits: torch.Tensor) -> torch.Tensor:
+    logits = logits.float()
+    if not torch.isfinite(logits).all():
+        raise ValueError("非有限の logit")
+    return logits.sigmoid()
+
+
 def restore(p: torch.Tensor, shape: tuple[int, int] = NATIVE) -> torch.Tensor:
     return F.interpolate(p, size=shape, mode="bilinear", align_corners=False)
 
 
 def model_probability(model: nn.Module, x: torch.Tensor, flip: bool) -> torch.Tensor:
-    probability = restore(model(x).float().sigmoid())
+    probability = restore(probability_from_logits(model(x)))
     if flip:
-        flipped = model(x.flip(-1)).float().sigmoid().flip(-1)
+        flipped = probability_from_logits(model(x.flip(-1))).flip(-1)
         probability = (probability + restore(flipped)) / 2
     return probability
 
@@ -101,7 +142,9 @@ def predict(
     with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
         p = torch.stack([model_probability(model, x, flip) for model in models]).mean(0)
         confidence = (
-            torch.stack([model(x).float().sigmoid() for model in gates]).mean(0) if gates else None
+            torch.stack([probability_from_logits(model(x)) for model in gates]).mean(0)
+            if gates
+            else None
         )
     if not torch.isfinite(p).all() or (
         confidence is not None and not torch.isfinite(confidence).all()

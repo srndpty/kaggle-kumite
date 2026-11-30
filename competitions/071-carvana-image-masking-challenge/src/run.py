@@ -113,7 +113,7 @@ class Training:
             return self.aggregate(self.mask_scores(rows(stream)))
 
 
-def load_training() -> Training:
+def load_training(*, historical: bool = False) -> Training:
     manifest = json.loads((CACHE / "manifest.json").read_text(encoding="utf-8"))
     truth = labels()
     ids = sorted(truth)
@@ -134,7 +134,7 @@ def load_training() -> Training:
         or not isinstance(digests, list)
         or len(digests) != len(ids)
         or set(folds) != {0, 1, 2}
-        or manifest.get("preprocessing") != config
+        or (not historical and manifest.get("preprocessing") != config)
     ):
         raise ValueError("キャッシュの画像、分割または前処理が不正です")
     expected_folds, expected_groups = group_folds(ids, digests)

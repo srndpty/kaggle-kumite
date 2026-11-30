@@ -41,6 +41,8 @@ def decode(encoded: str, shape: tuple[int, int], *, order: Literal["C", "F"]) ->
 
 
 def encode(mask: np.ndarray, *, order: Literal["C", "F"]) -> str:
+    if mask.ndim != 2 or mask.dtype != np.dtype(bool):
+        raise ValueError("RLE マスクは２次元の bool 配列が必要です")
     edges = np.flatnonzero(np.diff(mask.ravel(order=order), prepend=False, append=False))
     edges[1::2] -= edges[::2]
     edges[::2] += 1

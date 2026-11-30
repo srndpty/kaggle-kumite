@@ -16,6 +16,7 @@ from PIL import Image
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
+from kumite.paths import REPO_ROOT
 from kumite.provenance import file_sha256, files_sha256
 from kumite.rle import decode as decode_rle
 from kumite.rle import encode as encode_rle
@@ -139,6 +140,7 @@ def preprocessing() -> dict[str, object]:
     return {
         "version": 1,
         "source": file_sha256(Path(__file__)),
+        "rle": file_sha256(REPO_ROOT / "src/kumite/rle.py"),
         "sizes": [list(shape) for shape in SIZES],
         "rgb": "Pillow bilinear",
         "mask": "Pillow nearest, >127",

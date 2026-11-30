@@ -122,7 +122,16 @@ def select_groups(rows: list[tuple[str, str, int]], limit: int) -> tuple[list[st
     return keys, folds
 
 
+def preprocessing_paths() -> dict[str, Path]:
+    return {
+        "kumite/rle.py": REPO_ROOT / "src/kumite/rle.py",
+        **{name: Path(__file__).with_name(name) for name in ("prepare.py", "masks.py")},
+    }
+
+
 def prepare(path: Path) -> None:
+    sources = preprocessing_paths()
+    inputs = {name: file_sha256(file) for name, file in sources.items()}
     labels = (RAW / TRAIN_CSV).read_bytes()
     sample = file_sha256(RAW / SAMPLE)
     truth = truth_table(labels)
@@ -182,38 +191,30 @@ def prepare(path: Path) -> None:
         "fold_rows": np.bincount(folds).tolist(),
     }
     (path / "eda.json").write_text(json.dumps(eda, indent=2), encoding="utf-8")
-    inputs = {
-        TRAIN_CSV: sha256(labels).hexdigest(),
-        SAMPLE: sample,
-        "kumite/rle.py": file_sha256(REPO_ROOT / "src/kumite/rle.py"),
-        **{
-            name: file_sha256(Path(__file__).with_name(name)) for name in ("prepare.py", "masks.py")
-        },
-    }
+    inputs.update({TRAIN_CSV: sha256(labels).hexdigest(), SAMPLE: sample})
     outputs = {name: file_sha256(path / name) for name in ("images.npy", "masks.npy", "rows.json")}
-    if any(file_sha256(RAW / name) != inputs[name] for name in (TRAIN_CSV, SAMPLE)):
-        raise ValueError("前処理中に公式 CSV が変更されました")
+    if any(
+        file_sha256(file) != inputs[name]
+        for name, file in {**sources, TRAIN_CSV: RAW / TRAIN_CSV, SAMPLE: RAW / SAMPLE}.items()
+    ):
+        raise ValueError("前処理中にソースまたは公式 CSV が変更されました")
     (path / "manifest.json").write_text(
         json.dumps({"inputs": inputs, "outputs": outputs}, sort_keys=True), encoding="utf-8"
     )
 
 
-def current() -> tuple[Path, str, list[dict]]:
+def current(*, historical: bool = False) -> tuple[Path, str, list[dict]]:
     token = (CACHE / "current").read_text(encoding="ascii").strip()
     if len(token) != 32 or any(c not in "0123456789abcdef" for c in token):
         raise ValueError("キャッシュ世代が不正です")
     path = CACHE / token
     raw = (path / "manifest.json").read_bytes()
     manifest = json.loads(raw)
-    for name, digest in manifest["inputs"].items():
-        source = (
-            RAW / name
-            if name.endswith(".csv")
-            else REPO_ROOT / "src/kumite/rle.py"
-            if name == "kumite/rle.py"
-            else Path(__file__).with_name(name)
-        )
-        if file_sha256(source) != digest:
+    sources = {TRAIN_CSV: RAW / TRAIN_CSV, SAMPLE: RAW / SAMPLE}
+    if not historical:
+        sources.update(preprocessing_paths())
+    for name, source in sources.items():
+        if file_sha256(source) != manifest["inputs"][name]:
             raise ValueError(f"入力の指紋が一致しません: {name}")
     for name, digest in manifest["outputs"].items():
         if file_sha256(path / name) != digest:

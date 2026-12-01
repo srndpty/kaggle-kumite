@@ -1,0 +1,44 @@
+# #082 Google Research – Identify Contrails to Reduce Global Warming
+
+深さは Standard。前後 10 分の衛星画像で細い飛行機雲の見逃しが減り、全画素の Global Dice にも改善が現れるかを検証する。作業ブランチは `codex/comp-082-google-research-identify-contrails-reduce-global-warming`。分岐元は `origin/main` の `f37ddd5`。
+
+## データと採点
+
+- GOES-16 の 256×256 赤外タイル。10 分間隔の 8 フレームのうち添字 4 に教師がある。入力にはバンド 11・14・15 を使う。[Kaggle データ仕様](https://www.kaggle.com/competitions/google-research-identify-contrails-reduce-global-warming/data)
+- 公式 `train` と `validation` を `official-v1` として使う。検証側の全件を保ち、同一 ID・入力指紋の一致、観測窓内の共通時刻かつ地理的外接矩形の重なりを持つ学習タイルを除く。矩形は各投影から WGS84 に変換した保守的な範囲。正規化は保持した学習タイルの添字 3–5 を使って求める。
+- Global Dice は全タイルの TP、FP、FN を合計してから計算する。提出は `record_id,encoded_pixels`。RLE は 1 始まりの列優先で、空マスクは `-`。正規化と学習には validation の教師を使わない。[公式 RLE 例](https://www.kaggle.com/code/inversion/contrails-rle-submission)
+
+## 事前仮説
+
+| Run | E00 からの変更 | 事前仮説 |
+|---|---|---|
+| E00 | 対象フレームを 3 回複製 | BCE、閾値 0.5 の基準 |
+| E01 | 実フレーム 3・4・5 | 移動する細線の識別が容易になり陽性画素の再現率が上がる。空タイル偽陽性の増減も測る |
+| E02 | 温度とバンド差 | 雲との混同による偽陽性が減る |
+| E03 | BCE に画像単位 soft Dice を等重みで追加 | 陽性面積の小さいタイルの Dice が改善する |
+
+U-Net、seed 82、AdamW、学習率 0.001、入力 256×256、バッチ 16、2 エポックを共通とする。`selection.toml` に事前候補と許容差 0.001 を固定する。実データのスモークでは学習バッチと検証推論を確認する。
+
+## 進捗
+
+- [ ] P0 公式 Late Submission の採点疎通
+- [ ] P1–P2 EDA と固定分割の確定
+- [ ] P3–P4 Baseline と単独変更 3 件
+- [ ] P5–P6 上位解法の調査と再現
+- [ ] P7–P8 最終提出と知見の記録
+
+## 再現手順
+
+コンペディレクトリで実行する。通常は `dev download 82` で取得する。ディスク容量を抑える場合は公式 ZIP を準備し、必要な配列だけを `uv run python src/extract.py <official-zip> data` で取り出す。取得元は同じ公式アーカイブを使う。
+
+```powershell
+function Invoke-082 {
+    uv run python @args
+    if ($LASTEXITCODE -ne 0) { throw "コンペ #082 の処理が失敗しました" }
+}
+Invoke-082 src/audit.py data outputs/official-v1.json
+Invoke-082 src/train.py E01 --smoke
+foreach ($trial in 'E00', 'E01', 'E02', 'E03') { Invoke-082 src/train.py $trial }
+Invoke-082 src/train.py select
+Invoke-082 src/analyze.py E00 E01
+```

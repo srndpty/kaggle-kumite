@@ -21,8 +21,8 @@ U-Net、seed 82、AdamW、学習率 0.001、入力 256×256、バッチ 16、2 �
 
 ## 進捗
 
-- [ ] P0 公式 Late Submission の採点疎通
-- [ ] P1–P2 EDA と固定分割の確定
+- [x] P0 公式 Late Submission の採点疎通
+- [x] P1–P2 EDA と固定分割の確定
 - [ ] P3–P4 Baseline と単独変更 3 件
 - [ ] P5–P6 上位解法の調査と再現
 - [ ] P7–P8 最終提出と知見の記録

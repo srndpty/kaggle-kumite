@@ -10,10 +10,21 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
+from typing import cast
 
 import numpy as np
 import torch
-from contrail_data import HARD, SIZE, VOTES, checked_bytes, features, label, load_bands
+from audit import SPLIT_VERSION, audit_contract
+from contrail_data import (
+    HARD,
+    SIZE,
+    VOTES,
+    checked_bytes,
+    features,
+    label,
+    load_bands,
+    normalization_array,
+)
 from contrail_model import TRIALS, Settings, UNet, loss, probability
 from torch import Tensor
 from torch.nn import functional as F
@@ -36,24 +47,28 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
 DATA = ROOT / "data"
 MANIFEST = ROOT / "outputs/official-v1.json"
+CURRENT_MANIFEST = ROOT / f"outputs/{SPLIT_VERSION}.json"
 PLAN = ROOT / "selection.toml"
 OOF = "oof.npz"
 WEIGHTS = "model.pt"
 
 
-def load_manifest(path: Path = MANIFEST):
+def load_manifest(path: Path = MANIFEST, *, require_current: bool = False):
     payload = path.read_bytes()
     manifest = json.loads(payload)
-    if manifest["split_version"] != "official-v1":
+    if manifest["split_version"] not in ("official-v1", SPLIT_VERSION):
         raise ValueError("Unexpected split version")
     for split in ("train", "validation"):
         checked_bytes(DATA / f"{split}_metadata.json", manifest["metadata"][split])
+    if require_current and (
+        manifest["split_version"] != SPLIT_VERSION or manifest.get("audit") != audit_contract()
+    ):
+        raise ValueError("Manifest audit contract differs. Generate a new manifest.")
+    if len(manifest["normalization"]) != 2:
+        raise ValueError("Expected two feature normalizers")
+    for stats in manifest["normalization"]:
+        normalization_array(stats)
     return manifest, sha256(payload).hexdigest()
-
-
-def read_plan(path: Path) -> SelectionPlan:
-    content = tomllib.loads(path.read_text(encoding="utf-8"))
-    return SelectionPlan(tuple(content["candidates"]), content["tolerance"])
 
 
 def global_dice(counts: np.ndarray) -> float:
@@ -93,7 +108,7 @@ def assessor(manifest, digest: str):
         if (record.data_hash, record.split_hash, record.split_version) != (
             digest,
             digest,
-            "official-v1",
+            manifest.get("split_version", "official-v1"),
         ):
             raise ValueError("OOF data or split differs")
         path = artifact(OOF)
@@ -210,32 +225,81 @@ def fit(manifest, config: Settings, norm: list[list[float]], smoke: bool):
     return model, valid.keys, np.asarray(masks), global_dice(np.asarray(counts))
 
 
-def run(run_id: str, plan_file: Path, manifest, digest: str, smoke: bool) -> None:
+def plan_contract(
+    plan_file: Path,
+    manifest,
+    digest: str,
+    p4_plan: Path,
+    p4_receipt: Path,
+    *,
+    p4_only: bool = False,
+) -> tuple[SelectionPlan, dict[str, dict[str, object]]]:
     payload = plan_file.read_bytes()
     details = tomllib.loads(payload.decode("utf-8"))
     plan = SelectionPlan(tuple(details["candidates"]), details["tolerance"])
     configs = TRIALS
-    if "base_trial" in details:
+    p4_evidence: dict[str, object] = {}
+    if set(details) == {"candidates", "tolerance", "base_trial", "change"}:
+        if p4_only:
+            raise ValueError("Expected a P4 plan")
         if details["change"] not in ("soft_labels", "resolution"):
             raise ValueError("Unknown registered P6 change")
+        p4, expected = plan_contract(p4_plan, manifest, digest, p4_plan, p4_receipt, p4_only=True)
+        store = RunStore(ROOT)
         selected = verify_selection(
-            RunStore(ROOT),
-            read_plan(PLAN),
-            ROOT / "outputs/selection.json",
-            assessor(manifest, digest),
+            store,
+            p4,
+            p4_receipt,
+            contract_assessor(manifest, digest, expected),
         )
-        if RunStore(ROOT).record(selected.winner).params["trial"] != details["base_trial"]:
+        winner = expected[selected.winner]
+        if winner["trial"] != details["base_trial"]:
             raise ValueError("P6 base does not match the verified P4 winner")
-        base = TRIALS[details["base_trial"]]
+        base = Settings(**cast(dict, winner["model"]))
         change = {"soft_labels": True} if details["change"] == "soft_labels" else {"size": 320}
         configs = {"S00": base, "S01": replace(base, **change)}
+        p4_evidence = {"p4_selection": {"winner": selected.winner, "evidence": selected.evidence}}
+    elif set(details) != {"candidates", "tolerance"}:
+        raise ValueError("Invalid experiment plan fields")
     trial_by_id = dict(zip(plan.candidates, configs, strict=True))
-    if run_id not in trial_by_id or any(
-        key != trial and not key.startswith(f"{trial}-") for key, trial in trial_by_id.items()
-    ):
+    if any(key != trial and not key.startswith(f"{trial}-") for key, trial in trial_by_id.items()):
         raise ValueError("Run does not match the registered plan")
-    trial = trial_by_id[run_id]
-    config = configs[trial]
+    return plan, {
+        key: {
+            "model": asdict(configs[trial]),
+            "normalization": manifest["normalization"][int(configs[trial].differences)],
+            "manifest": digest,
+            "trial": trial,
+            "plan_file": plan_file.resolve().relative_to(REPO).as_posix(),
+            "plan_fingerprint": sha256(payload).hexdigest(),
+            **p4_evidence,
+        }
+        for key, trial in trial_by_id.items()
+    }
+
+
+def contract_assessor(manifest, digest: str, expected: dict[str, dict[str, object]]):
+    score = assessor(manifest, digest)
+
+    def assess(artifact: Callable[[str], Path], record: ExperimentRecord):
+        actual = {key: value for key, value in record.params.items() if key != "environment"}
+        if actual != expected[record.run_id]:
+            raise ValueError(f"{record.run_id}: stored trial, model or plan contract differs")
+        return score(artifact, record)
+
+    return assess
+
+
+def run(
+    run_id: str,
+    plan: SelectionPlan,
+    effective: dict[str, object],
+    manifest,
+    digest: str,
+    smoke: bool,
+    manifest_file: Path,
+) -> None:
+    config = Settings(**cast(dict, effective["model"]))
     if config.soft_labels and not manifest["soft_ready"]:
         raise ValueError("Annotation votes were not verified")
     norm = manifest["normalization"][int(config.differences)]
@@ -243,14 +307,6 @@ def run(run_id: str, plan_file: Path, manifest, digest: str, smoke: bool) -> Non
         print("smoke global Dice", fit(manifest, config, norm, True)[3])
         return
     store = RunStore(ROOT)
-    effective: dict[str, object] = {
-        "model": asdict(config),
-        "normalization": norm,
-        "manifest": digest,
-        "trial": trial,
-        "plan_file": plan_file.resolve().relative_to(REPO).as_posix(),
-        "plan_fingerprint": sha256(payload).hexdigest(),
-    }
     spec = source(effective)
     with reserve_cv(store, run_id, spec, {}, plan) as (reservation, start):
         began = perf_counter()
@@ -262,7 +318,7 @@ def run(run_id: str, plan_file: Path, manifest, digest: str, smoke: bool) -> Non
             greater_is_better=True,
             data_version="official-v1",
             data_hash=digest,
-            split_version="official-v1",
+            split_version=manifest["split_version"],
             split_hash=digest,
             seed=config.seed,
             hypothesis=run_id,
@@ -291,7 +347,7 @@ def run(run_id: str, plan_file: Path, manifest, digest: str, smoke: bool) -> Non
                 {name: value.cpu() for name, value in model.state_dict().items()},
                 directory / WEIGHTS,
             )
-            if load_manifest()[1] != digest:
+            if load_manifest(manifest_file, require_current=True)[1] != digest:
                 raise ValueError("Manifest changed before publication")
 
         print(
@@ -313,15 +369,25 @@ def main() -> None:
     parser.add_argument("run_id")
     parser.add_argument("--plan", type=Path, default=PLAN)
     parser.add_argument("--receipt", type=Path, default=ROOT / "outputs/selection.json")
+    add_contract_arguments(parser)
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
-    manifest, digest = load_manifest()
+    manifest, digest = load_manifest(args.manifest, require_current=True)
+    plan, expected = plan_contract(args.plan, manifest, digest, args.p4_plan, args.p4_receipt)
     if args.run_id == "select":
-        chosen = select_runs(RunStore(ROOT), read_plan(args.plan), assessor(manifest, digest))
+        chosen = select_runs(RunStore(ROOT), plan, contract_assessor(manifest, digest, expected))
         write_selection(args.receipt, chosen)
         print(chosen)
     else:
-        run(args.run_id, args.plan, manifest, digest, args.smoke)
+        if args.run_id not in expected:
+            parser.error("Run does not match the registered plan")
+        run(args.run_id, plan, expected[args.run_id], manifest, digest, args.smoke, args.manifest)
+
+
+def add_contract_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--manifest", type=Path, default=CURRENT_MANIFEST)
+    parser.add_argument("--p4-plan", type=Path, default=PLAN)
+    parser.add_argument("--p4-receipt", type=Path, default=ROOT / "outputs/selection.json")
 
 
 if __name__ == "__main__":

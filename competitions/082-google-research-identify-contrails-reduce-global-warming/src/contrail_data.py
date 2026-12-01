@@ -29,10 +29,11 @@ def band_frames(payload: bytes) -> np.ndarray:
     value = array(payload)
     if value.shape != (SIZE, SIZE, 8) or not np.issubdtype(value.dtype, np.floating):
         raise ValueError("Invalid satellite band shape or dtype")
-    frames = value[:, :, FRAMES]
+    with np.errstate(over="ignore"):
+        frames = value[:, :, FRAMES].astype(np.float32)
     if not np.isfinite(frames).all():
         raise ValueError("Non-finite satellite band")
-    return frames.astype(np.float32)
+    return frames
 
 
 def load_bands(directory: Path, fingerprints: dict[str, str] | None = None) -> np.ndarray:
@@ -59,13 +60,22 @@ def spectral(bands: np.ndarray, differences: bool) -> np.ndarray:
 def features(
     bands: np.ndarray, normalization: list[list[float]], *, context: bool, differences: bool
 ) -> np.ndarray:
-    values = spectral(bands, differences)
-    values = (values - np.asarray(normalization[0], dtype=np.float32)) / np.asarray(
-        normalization[1], dtype=np.float32
-    )
+    stats = normalization_array(normalization)
+    with np.errstate(over="ignore", invalid="ignore"):
+        values = (spectral(bands, differences) - stats[0]) / stats[1]
+    if not np.isfinite(values).all():
+        raise ValueError("Non-finite normalized satellite features")
     if not context:
         values = np.repeat(values[:, :, TARGET - FRAMES[0] : TARGET - FRAMES[0] + 1], 3, axis=2)
     return np.ascontiguousarray(values.reshape(SIZE, SIZE, 9).transpose(2, 0, 1))
+
+
+def normalization_array(normalization: list[list[float]]) -> np.ndarray:
+    with np.errstate(over="ignore", under="ignore"):
+        stats = np.asarray(normalization, dtype=np.float32)
+    if stats.shape != (2, 3) or not np.isfinite(stats).all() or (stats[1] <= 0).any():
+        raise ValueError("Invalid normalization statistics")
+    return stats
 
 
 def label(payload: bytes, *, soft: bool = False) -> np.ndarray:

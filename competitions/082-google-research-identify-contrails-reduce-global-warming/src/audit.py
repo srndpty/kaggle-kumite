@@ -10,10 +10,35 @@ from pathlib import Path
 from typing import TypedDict
 
 import numpy as np
+import pyproj
 from contrail_data import BANDS, HARD, SIZE, VOTES, band_frames, label, spectral
 from pyproj import Transformer
 
 Box = tuple[float, float, float, float]
+FRAME_SECONDS = 600
+FRAME_COUNT = 8
+DENSIFY = 21
+SPLIT_VERSION = "official-v2"
+
+
+def audit_contract() -> dict[str, object]:
+    return {
+        "files": {
+            name: sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
+            for name in ("audit.py", "contrail_data.py")
+        },
+        "numpy": np.__version__,
+        "pyproj": pyproj.__version__,
+        "proj": pyproj.proj_version_str,
+        "settings": {
+            "frame_seconds": FRAME_SECONDS,
+            "frame_count": FRAME_COUNT,
+            "densify": DENSIFY,
+            "crs": "EPSG:4326",
+            "tile_size": SIZE,
+            "time_rule": "exact and nearest slot for off-grid train timestamps",
+        },
+    }
 
 
 class Metadata(TypedDict):
@@ -38,8 +63,10 @@ def footprint(row: Metadata) -> Box:
     height = row["row_size"]
     xs = sorted((x - width / 2, x + (SIZE - 0.5) * width))
     ys = sorted((y - height / 2, y + (SIZE - 0.5) * height))
-    west, south, east, north = projection(str(row["projection_wkt"])).transform_bounds(
-        xs[0], ys[0], xs[1], ys[1], densify_pts=21, errcheck=True
+    if not np.isfinite((x, y, width, height)).all() or width == 0 or height == 0:
+        raise ValueError("Invalid pixel grid")
+    west, south, east, north = projection(row["projection_wkt"]).transform_bounds(
+        xs[0], ys[0], xs[1], ys[1], densify_pts=DENSIFY, errcheck=True
     )
     if not np.isfinite((west, south, east, north)).all() or east < west:
         raise ValueError("Invalid geographic bounds")
@@ -52,13 +79,18 @@ def overlap(a: Box, b: Box) -> bool:
 
 def nearby(timestamp: int, index: dict[int, list[tuple[str, Box]]]):
     # 両方の8フレーム窓に共通の観測時刻が存在する候補。
-    for delta in range(-4200, 4201, 600):
-        yield from index.get(timestamp + delta, [])
+    for step in range(1 - FRAME_COUNT, FRAME_COUNT):
+        yield from index.get(timestamp + step * FRAME_SECONDS, [])
 
 
 def metadata(data: Path, split: str):
     payload = (data / f"{split}_metadata.json").read_bytes()
     rows: list[Metadata] = json.loads(payload)
+    if any(
+        not np.isfinite(row["timestamp"]) or int(row["timestamp"]) != row["timestamp"]
+        for row in rows
+    ):
+        raise ValueError(f"Expected integral Unix seconds: {split}")
     scenes = {row["record_id"]: (int(row["timestamp"]), footprint(row)) for row in rows}
     ids = {path.name for path in (data / split).iterdir() if path.is_dir()}
     if ids != scenes.keys() or len(rows) != len(scenes):
@@ -93,9 +125,11 @@ def inspect_record(directory: Path, train: bool):
     return fingerprints, int(hard.sum()), votes_match, moments
 
 
-def build(data: Path) -> dict[str, object]:
-    train, train_meta = metadata(data, "train")
-    valid, valid_meta = metadata(data, "validation")
+def spatial_split(
+    train: dict[str, tuple[int, Box]], valid: dict[str, tuple[int, Box]]
+) -> tuple[set[str], dict[str, str]]:
+    if any(time % FRAME_SECONDS for time, _ in valid.values()):
+        raise ValueError("Expected validation on the 10-minute UTC grid")
     index: dict[int, list[tuple[str, Box]]] = defaultdict(list)
     groups: dict[str, str] = {}
 
@@ -113,8 +147,20 @@ def build(data: Path) -> dict[str, object]:
     excluded_overlap = {
         key
         for key, (time, box) in train.items()
-        if any(overlap(box, bounds) for _, bounds in nearby(time, index))
+        if any(
+            overlap(box, bounds)
+            for candidate_time in {time, round(time / FRAME_SECONDS) * FRAME_SECONDS}
+            for _, bounds in nearby(candidate_time, index)
+        )
     }
+    return excluded_overlap, {key: root(key) for key in valid}
+
+
+def build(data: Path) -> dict[str, object]:
+    provenance = audit_contract()
+    train, train_meta = metadata(data, "train")
+    valid, valid_meta = metadata(data, "validation")
+    excluded_overlap, groups = spatial_split(train, valid)
     train_hashes = {}
     valid_hashes = {}
     areas = {"train": [], "excluded": [], "validation": []}
@@ -169,12 +215,19 @@ def build(data: Path) -> dict[str, object]:
         }
         for split, values in areas.items()
     }
+    if audit_contract() != provenance:
+        raise ValueError("Audit sources changed during manifest generation")
     return {
-        "split_version": "official-v1",
+        "split_version": SPLIT_VERSION,
+        "audit": provenance,
         "metadata": {"train": train_meta, "validation": valid_meta},
         "train": train_hashes,
         "validation": valid_hashes,
-        "validation_groups": {key: root(key) for key in valid},
+        "validation_groups": groups,
+        "off_grid_count": {
+            split: sum(time % FRAME_SECONDS != 0 for time, _ in scenes.values())
+            for split, scenes in (("train", train), ("validation", valid))
+        },
         "normalization": np.stack((means, deviations), axis=1).tolist(),
         "soft_ready": soft_ready,
         "summary": summary,

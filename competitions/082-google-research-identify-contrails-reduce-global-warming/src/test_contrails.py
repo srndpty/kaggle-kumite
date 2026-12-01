@@ -1,20 +1,27 @@
 """撮影範囲、Global Dice、提出 Notebook の契約を検証する。"""
 
+import json
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from typing import cast
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
 import torch
-from audit import nearby, overlap
-from contrail_data import BANDS, HARD, SIZE, band_frames, checked_bytes, features, label
+from audit import Metadata, build, footprint, nearby, overlap
+from contrail_data import BANDS, HARD, SIZE, VOTES, band_frames, checked_bytes, features, label
 from contrail_model import Settings, UNet, finite
 from export import SLUG, notebook_source, template_keys, write_submission
-from train import WEIGHTS, global_dice, saved_counts
+from extract import extract
+from reference_audit import check, dense_bounds
+from train import WEIGHTS, Tiles, contract_assessor, global_dice, load_manifest, saved_counts
+
+from kumite.experiments import ExperimentRecord
 
 
 def npy(value: np.ndarray) -> bytes:
@@ -46,6 +53,186 @@ def test_context_preserves_order_and_baseline_repeats_target() -> None:
     votes = np.zeros((SIZE, SIZE, 1, 4), dtype=np.uint8)
     votes[0, 0, 0, :3] = 1
     assert label(npy(votes), soft=True)[0, 0] == 0.75
+
+
+def test_cross_projection_and_transitive_scene_audit(tmp_path: Path) -> None:
+    def row(key: str, time: int, left: float) -> Metadata:
+        return {
+            "record_id": key,
+            "timestamp": time,
+            "projection_wkt": "EPSG:4326",
+            "col_min": left + 0.5 / SIZE,
+            "row_min": 1 - 0.5 / SIZE,
+            "col_size": 1 / SIZE,
+            "row_size": -1 / SIZE,
+        }
+
+    a = row("a", 6000, 0)
+    projected: Metadata = {
+        **row("shared", 10200, 0),
+        "projection_wkt": "EPSG:3857",
+        "col_min": 500,
+        "row_min": 100500,
+        "col_size": 400,
+        "row_size": -400,
+    }
+    assert footprint(a) == (0, 0, 1, 1)
+    np.testing.assert_allclose(footprint(projected), dense_bounds(projected))
+    assert overlap(footprint(a), footprint(projected))
+    rows = {
+        "validation": [a, row("b", 6000, 0.75), row("c", 6000, 1.5)],
+        "train": [projected, row("rounded", 10201, 0), row("late", 10800, 0)],
+    }
+    for split, entries in rows.items():
+        (tmp_path / f"{split}_metadata.json").write_text(json.dumps(entries), encoding="utf-8")
+        for index, entry in enumerate(entries):
+            path = tmp_path / split / entry["record_id"]
+            path.mkdir(parents=True)
+            raw = np.broadcast_to(np.arange(8, dtype=np.float32), (SIZE, SIZE, 8))
+            for i, file in enumerate(BANDS):
+                (path / file).write_bytes(
+                    npy(raw * (i + 1) + (10 if split == "train" else 0) + index)
+                )
+            (path / HARD).write_bytes(npy(np.zeros((SIZE, SIZE, 1), dtype=np.uint8)))
+    manifest = build(tmp_path)
+    assert manifest["overlap_ids"] == ["rounded", "shared"]
+    assert set(cast(dict, manifest["train"])) == {"late"}
+    assert len(set(cast(dict, manifest["validation_groups"]).values())) == 1
+    reference = check(tmp_path, manifest)
+    assert reference["reference_with_nearest_slot_diff"] == []
+    assert reference["groups_match"]
+
+
+def test_training_votes_validation_hard_and_band_fingerprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("train.DATA", tmp_path)
+    votes = np.zeros((SIZE, SIZE, 1, 4), dtype=np.uint8)
+    votes[0, 0, 0, :3] = 1
+    votes[0, 1, 0, :2] = 1
+    hard = (votes.mean(axis=3) > 0.5).astype(np.uint8)
+    payload = {
+        **{
+            name: npy(np.full((SIZE, SIZE, 8), band, dtype=np.float32))
+            for name, band in zip(BANDS, (11, 14, 15), strict=True)
+        },
+        HARD: npy(hard),
+        VOTES: npy(votes),
+    }
+    config = Settings(differences=True, soft_labels=True)
+    fingerprints = {"a": {name: sha256(value).hexdigest() for name, value in payload.items()}}
+    for split, expected in (("train", [0.75, 0.5]), ("validation", [1.0, 0.0])):
+        path = tmp_path / split / "a"
+        path.mkdir(parents=True)
+        for name, value in payload.items():
+            if split == "train" or name != VOTES:
+                (path / name).write_bytes(value)
+        tiles = Tiles(split, fingerprints, config, [[0.0] * 3, [1.0] * 3])
+        x, y = tiles[0]
+        assert x[:, 0, 0].tolist() == [15, 1, 3] * 3
+        assert y[0, 0, :2].tolist() == expected
+    (tmp_path / "train" / "a" / BANDS[0]).write_bytes(b"wrong")
+    with pytest.raises(ValueError, match="SHA-256"):
+        Tiles("train", fingerprints, config, [[0.0] * 3, [1.0] * 3])[0]
+
+
+@pytest.mark.parametrize(
+    "stats", [[[0.0] * 3, [1.0, 0.0, 1.0]], [[float("inf")] * 3, [1.0] * 3], [[0.0], [1.0]]]
+)
+def test_invalid_normalizers(stats: list[list[float]]) -> None:
+    with pytest.raises(ValueError, match="normalization"):
+        features(np.zeros((SIZE, SIZE, 3, 3)), stats, context=False, differences=False)
+
+
+def test_feature_overflow() -> None:
+    with pytest.raises(ValueError, match="Non-finite"):
+        band_frames(npy(np.full((SIZE, SIZE, 8), 1e40)))
+    raw = np.full((SIZE, SIZE, 3, 3), np.finfo(np.float32).max, dtype=np.float32)
+    with pytest.raises(ValueError, match="normalized"):
+        features(raw, [[0.0] * 3, [0.1] * 3], context=False, differences=False)
+
+
+def test_zip_requires_full_coverage_and_fresh_destination(tmp_path: Path) -> None:
+    source = tmp_path / "official.zip"
+    destination = tmp_path / "data"
+    with ZipFile(source, "w") as archive:
+        archive.writestr("train_metadata.json", '[{"record_id": "1"}]')
+        archive.writestr("validation_metadata.json", '[{"record_id": "2"}]')
+        archive.writestr("sample_submission.csv", "record_id,encoded_pixels\n3,-\n")
+        for split, key, files in (
+            ("train", "1", (*BANDS, HARD, VOTES)),
+            ("validation", "2", (*BANDS, HARD)),
+            ("test", "3", BANDS[:-1]),
+        ):
+            for file in files:
+                archive.writestr(f"{split}/{key}/{file}", b"payload")
+    with pytest.raises(ValueError, match="coverage differs"):
+        extract(source, destination)
+    assert not destination.exists()
+    with ZipFile(source, "a") as archive:
+        archive.writestr(f"test/3/{BANDS[-1]}", b"payload")
+    extract(source, destination)
+    assert len(json.loads((destination / "extraction.json").read_bytes())["inventory"]) == 15
+    with pytest.raises(FileExistsError):
+        extract(source, destination)
+
+
+def test_new_runs_reject_unverified_audit_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("train.DATA", tmp_path)
+    monkeypatch.setattr("train.audit_contract", lambda: {"proj": "new"})
+    for split in ("train", "validation"):
+        (tmp_path / f"{split}_metadata.json").write_bytes(b"[]")
+    stats = [[0.0] * 3, [1.0] * 3]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "split_version": "official-v2",
+                "metadata": {split: sha256(b"[]").hexdigest() for split in ("train", "validation")},
+                "audit": {"proj": "old"},
+                "normalization": [stats, stats],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="audit contract"):
+        load_manifest(manifest, require_current=True)
+
+
+@pytest.mark.parametrize("field", ["trial", "model", "plan_fingerprint", "p4_selection"])
+def test_qualification_rejects_changed_candidate_contract(field: str) -> None:
+    params: dict[str, object] = {
+        "trial": "S00",
+        "model": asdict(Settings()),
+        "plan_fingerprint": "hash",
+        "p4_selection": {"winner": "E02"},
+    }
+    record = ExperimentRecord(
+        competition_id="082",
+        run_id="S00",
+        metric="global-dice",
+        greater_is_better=True,
+        data_version="official-v2",
+        data_hash="data",
+        split_version="official-v2",
+        split_hash="data",
+        seed=82,
+        hypothesis="S00",
+        changed_one_thing="S00",
+        model="UNet",
+        params=params,
+        fold_scores=[0.1],
+        oof_score=0.1,
+        code_version="synthetic",
+    )
+    score = contract_assessor({"split_version": "official-v2"}, "data", {"S00": params})
+    with pytest.raises(ValueError, match="contract differs"):
+        score(
+            lambda _: pytest.fail("Read OOF before checking the plan"),
+            replace(record, params={**params, field: "wrong"}),
+        )
 
 
 def test_global_dice_and_oof_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

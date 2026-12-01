@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 import numpy as np
-from train import OOF, ROOT, assessor, global_dice, load_manifest, saved_counts
+from contrail_data import checked_bytes
+from train import MANIFEST, OOF, ROOT, assessor, global_dice, load_manifest, saved_counts
 
 from kumite.quality_gates import verify_cv_run
 from kumite.runs import RunStore
@@ -47,16 +48,15 @@ def main() -> None:
     parser.add_argument("baseline")
     parser.add_argument("candidate")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
     args = parser.parse_args()
-    manifest, digest = load_manifest()
+    manifest, digest = load_manifest(args.manifest)
     validation = manifest["validation"]
     groups = [manifest["validation_groups"][key] for key in sorted(validation)]
     store = RunStore(ROOT)
     counts = []
     for run_id in (args.baseline, args.candidate):
         record = verify_cv_run(store, run_id, assessor(manifest, digest))
-        from contrail_data import checked_bytes
-
         payload = checked_bytes(store.artifact_path(run_id, OOF), record.artifacts[OOF])
         counts.append(saved_counts(payload, validation))
     result = {

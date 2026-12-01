@@ -9,7 +9,17 @@ from pathlib import Path
 import numpy as np
 from contrail_data import SIZE, checked_bytes
 from dummy import SLUG
-from train import DATA, REPO, ROOT, WEIGHTS, assessor, load_manifest, read_plan, source
+from train import (
+    DATA,
+    REPO,
+    ROOT,
+    WEIGHTS,
+    add_contract_arguments,
+    contract_assessor,
+    load_manifest,
+    plan_contract,
+    source,
+)
 
 from kumite.experiments import ExperimentRecord
 from kumite.kaggle_notebook import write_cpu_notebook
@@ -134,10 +144,11 @@ def main() -> None:
     parser.add_argument("export_id")
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, required=True)
+    add_contract_arguments(parser)
     args = parser.parse_args()
     store = RunStore(ROOT)
-    plan = read_plan(args.plan)
-    manifest, digest = load_manifest()
+    manifest, digest = load_manifest(args.manifest, require_current=True)
+    plan, expected = plan_contract(args.plan, manifest, digest, args.p4_plan, args.p4_receipt)
     winner = json.loads(args.receipt.read_text(encoding="utf-8"))["winner"]
     if winner not in plan.candidates:
         raise ValueError("Winner is not in the registered plan")
@@ -193,7 +204,7 @@ def main() -> None:
             args.export_id,
             plan=plan,
             receipt=args.receipt,
-            assess=assessor(manifest, digest),
+            assess=contract_assessor(manifest, digest, expected),
             source=source(params),
             write=write,
             validate_outputs=validate,

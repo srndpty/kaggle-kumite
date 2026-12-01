@@ -60,7 +60,13 @@ Invoke-082 src/analyze.py S00-r2 S01-r2 --manifest $manifest
 Invoke-082 src/export.py shion5 final-082-r2 @p6
 ```
 
-既存 run のレビュー診断は `Invoke-082 src/reference_audit.py data outputs/official-v1.json` と `Invoke-082 src/thresholds.py outputs/review-thresholds-r2.jsonl` で再現できる。
+既存 run のレビュー診断は以下で再現できる。出力には新規パスを使う。対照監査が不合格の場合は終了コード 1 を返す。
+
+```powershell
+Invoke-082 src/reference_audit.py data outputs/official-v1.json --output outputs/reference-audit-v1-r2.json
+Invoke-082 src/reference_audit.py data outputs/official-v2.json --output outputs/reference-audit-v2-r2.json
+Invoke-082 src/thresholds.py outputs/review-thresholds-r2.jsonl
+```
 
 採用 run は S01、固定検証 Global Dice は 0.423575。選定結果は `outputs/selection-p6.json`、export は `outputs/exports/outputs/runs/final-082`。重みと `dataset-metadata.json` を専用ディレクトリにコピーして非公開 Dataset に登録する。Dataset が ready になったら export ディレクトリから Notebook を push し、完了したバージョンを `kaggle competitions submit <slug> -k <owner/notebook> -v <version> -f submission.csv -m <message>` で提出する。各 run の記録は [実験ログ](experiments.jsonl)、検証の比較は [レポート](report.md) を参照。
 

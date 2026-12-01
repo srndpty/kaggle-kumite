@@ -19,6 +19,7 @@ from contrail_model import Settings, UNet, finite
 from export import SLUG, notebook_source, template_keys, write_submission
 from extract import extract
 from reference_audit import check, dense_bounds
+from thresholds import check_masks, histogram_scores
 from train import WEIGHTS, Tiles, contract_assessor, global_dice, load_manifest, saved_counts
 
 from kumite.experiments import ExperimentRecord
@@ -101,6 +102,39 @@ def test_cross_projection_and_transitive_scene_audit(tmp_path: Path) -> None:
     reference = check(tmp_path, manifest)
     assert reference["reference_with_nearest_slot_diff"] == []
     assert reference["groups_match"]
+    path = tmp_path / "manifest.json"
+    command = [
+        sys.executable,
+        str(Path(__file__).with_name("reference_audit.py")),
+        str(tmp_path),
+        str(path),
+    ]
+    for changes, expected in (
+        ({}, 0),
+        ({"overlap_ids": ["shared"]}, 1),
+        ({"train": {}}, 1),
+        ({"validation_groups": {"a": "a", "b": "b", "c": "c"}}, 1),
+    ):
+        path.write_text(json.dumps({**manifest, **changes}), encoding="utf-8")
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        assert completed.returncode == expected, completed.stderr
+        assert json.loads(completed.stdout)["passed"] is (expected == 0)
+
+
+def test_threshold_histogram_matches_ranked_pixels() -> None:
+    values = np.array([0.9, 0.8, 0.6, 0.1])
+    positive = np.array([True, False, True, False])
+    edges = np.array([0.0, 0.2, 0.5, 0.7, 0.85, 1.0])
+    hist = np.stack([np.histogram(values[mask], bins=edges)[0] for mask in (~positive, positive)])
+    result = histogram_scores(hist, edges, (0.5,))
+    assert result["pr_auc_average_precision_binned"] == pytest.approx((1 + 2 / 3) / 2)
+    assert cast(dict, result["thresholds"])["0.5"] == pytest.approx(
+        {"precision": 2 / 3, "recall": 1, "dice": 4 / 5, "predicted_rate": 3 / 4}
+    )
+    packed = np.packbits([[1, 0, 0, 0]], axis=1)
+    check_masks(["a"], np.array([[0.9, 0.1, 0.1, 0.1]]), 0.5, packed)
+    with pytest.raises(ValueError, match="saved OOF mask: a"):
+        check_masks(["a"], np.array([[0.1, 0.9, 0.1, 0.1]]), 0.5, packed)
 
 
 def test_training_votes_validation_hard_and_band_fingerprint(

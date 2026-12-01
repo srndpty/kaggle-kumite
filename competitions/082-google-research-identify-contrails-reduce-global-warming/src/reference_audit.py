@@ -41,6 +41,16 @@ def check(data: Path, manifest: dict) -> dict[str, object]:
         checked_bytes(data / "validation_metadata.json", manifest["metadata"]["validation"])
     )
     keys = [row["record_id"] for row in valid]
+    train_ids = {row["record_id"] for row in train}
+    retained = set(manifest["train"])
+    excluded = set(manifest["overlap_ids"]) | set(manifest["duplicate_ids"])
+    coverage_match = (
+        len(train_ids) == len(train)
+        and len(set(keys)) == len(keys)
+        and train_ids == retained | excluded
+        and not retained & excluded
+        and set(keys) == set(manifest["validation"]) == set(manifest["validation_groups"])
+    )
     boxes = np.stack([dense_bounds(row) for row in valid])
     times = np.asarray([row["timestamp"] for row in valid])
     offsets = np.arange(8) * 600
@@ -53,7 +63,7 @@ def check(data: Path, manifest: dict) -> dict[str, object]:
     adjacency = np.stack([matches(time, box) for time, box in zip(times, boxes, strict=True)])
     components, labels = connected_components(csr_matrix(adjacency), directed=False)
     reference_pairs = {
-        (int(label), manifest["validation_groups"][key])
+        (int(label), manifest["validation_groups"].get(key))
         for key, label in zip(keys, labels, strict=True)
     }
     exact, approximate, off_grid = set(), set(), []
@@ -67,6 +77,7 @@ def check(data: Path, manifest: dict) -> dict[str, object]:
             if matches(round(time / 600) * 600, box).any():
                 approximate.add(key)
     return {
+        "coverage_match": coverage_match,
         "reference_exact_overlap": len(exact),
         "reference_overlap_diff": sorted(exact ^ set(manifest["overlap_ids"])),
         "reference_with_nearest_slot_diff": sorted(
@@ -86,12 +97,39 @@ def check(data: Path, manifest: dict) -> dict[str, object]:
     }
 
 
+def passed(version: str, result: dict[str, object]) -> bool:
+    common = (
+        result["coverage_match"] and not result["retained_exact_overlap"] and result["groups_match"]
+    )
+    if version == "official-v1":
+        return bool(common and not result["reference_overlap_diff"])
+    if version == "official-v2":
+        return bool(
+            common
+            and not result["reference_with_nearest_slot_diff"]
+            and not result["retained_nearest_slot_overlap"]
+            and result["validation_off_grid"] == 0
+        )
+    raise ValueError(f"Unknown split version: {version}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    print(json.dumps(check(args.data, json.loads(args.manifest.read_bytes())), indent=2))
+    manifest = json.loads(args.manifest.read_bytes())
+    result = check(args.data, manifest)
+    version = manifest["split_version"]
+    success = passed(version, result)
+    rendered = json.dumps({"split_version": version, "passed": success, **result}, indent=2)
+    print(rendered)
+    if args.output:
+        with args.output.open("x", encoding="utf-8", newline="\n") as out:
+            out.write(rendered + "\n")
+    if not success:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

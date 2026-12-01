@@ -7,6 +7,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,13 @@ def index_scans(root: Path) -> dict[str, Slice]:
     if not scans:
         raise ValueError(f"画像がありません: {root}")
     return scans
+
+
+def checked_bytes(path: Path, digest: str) -> bytes:
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != digest:
+        raise ValueError(f"SHA-256 mismatch: {path}")
+    return payload
 
 
 def neighbors(scan: Slice, scans: dict[str, Slice]) -> tuple[Slice, Slice, Slice]:
@@ -92,9 +100,9 @@ def encode_rle(mask: NDArray[np.bool_]) -> str:
     )
 
 
-def load_labels(path: Path, scans: dict[str, Slice]) -> dict[tuple[str, str], str]:
+def load_labels(payload: bytes, scans: dict[str, Slice]) -> dict[tuple[str, str], str]:
     labels: dict[tuple[str, str], str] = {}
-    with path.open(newline="", encoding="utf-8") as stream:
+    with StringIO(payload.decode("utf-8"), newline="") as stream:
         for row in csv.DictReader(stream):
             key = (row["id"], row["class"])
             if key in labels or key[0] not in scans or key[1] not in CLASSES:
@@ -105,7 +113,7 @@ def load_labels(path: Path, scans: dict[str, Slice]) -> dict[tuple[str, str], st
     return labels
 
 
-def split_patients(scans: dict[str, Slice], image_hashes: dict[str, str]) -> dict[str, int]:
+def patient_groups(scans: dict[str, Slice], image_hashes: dict[str, str]) -> dict[str, str]:
     parents = {scan.patient: scan.patient for scan in scans.values()}
 
     def representative(patient: str) -> str:
@@ -117,8 +125,13 @@ def split_patients(scans: dict[str, Slice], image_hashes: dict[str, str]) -> dic
     for key, scan in scans.items():
         owner = owners.setdefault(image_hashes[key], scan.patient)
         parents[representative(scan.patient)] = representative(owner)
+    return {patient: representative(patient) for patient in parents}
+
+
+def split_patients(scans: dict[str, Slice], image_hashes: dict[str, str]) -> dict[str, int]:
+    representatives = patient_groups(scans, image_hashes)
     keys = sorted(scans)
-    groups = [representative(scans[key].patient) for key in keys]
+    groups = [representatives[scans[key].patient] for key in keys]
     return {
         keys[index]: fold
         for fold, (_, validation) in enumerate(GroupKFold(n_splits=4).split(keys, groups=groups))
@@ -132,7 +145,8 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     scans = index_scans(args.data / "train")
-    labels = load_labels(args.data / "train.csv", scans)
+    csv_bytes = (args.data / "train.csv").read_bytes()
+    labels = load_labels(csv_bytes, scans)
     image_hashes = {
         key: hashlib.sha256(scan.path.read_bytes()).hexdigest() for key, scan in scans.items()
     }
@@ -156,7 +170,7 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     manifest = {
         "split_version": "v1",
-        "labels_sha256": hashlib.sha256((args.data / "train.csv").read_bytes()).hexdigest(),
+        "labels_sha256": hashlib.sha256(csv_bytes).hexdigest(),
         "image_sha256": image_hashes,
         "folds": folds,
     }

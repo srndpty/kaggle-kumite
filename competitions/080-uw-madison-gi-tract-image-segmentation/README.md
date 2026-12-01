@@ -45,21 +45,31 @@ P0 の `shion5/kumite-080-dummy` v1 は Public / Private ともに 0.00000。疎
 コンペディレクトリで実行する。分割マニフェストは全画像と正解 CSV の SHA-256 を含む。
 
 ```powershell
-uv run python src/gi_data.py data outputs/split-v1.json
-uv run python src/train.py E01 --smoke
-foreach ($trial in 'E00', 'E01', 'E02', 'E03') { uv run python src/train.py $trial }
-uv run python src/train.py select
-uv run python src/train.py S00 --plan selection-p6.toml
-uv run python src/train.py S01 --plan selection-p6.toml
-uv run python src/train.py select --plan selection-p6.toml --receipt outputs/selection-p6.json
-uv run python src/export.py <owner> <export-id> --plan selection-p6.toml --receipt outputs/selection-p6.json
+function Invoke-080 {
+    uv run python @args
+    if ($LASTEXITCODE -ne 0) { throw "コンペ #080 のコマンドが失敗しました" }
+}
+Invoke-080 src/gi_data.py data outputs/split-v1.json
+Invoke-080 src/train.py E01 --smoke
+foreach ($trial in 'E00', 'E01', 'E02', 'E03') { Invoke-080 src/train.py $trial }
+Invoke-080 src/train.py select
+Invoke-080 src/train.py S00 --plan selection-p6.toml
+Invoke-080 src/train.py S01 --plan selection-p6.toml
+Invoke-080 src/train.py select --plan selection-p6.toml --receipt outputs/selection-p6.json
+Invoke-080 src/analyze.py S01 --baseline S00
+Invoke-080 src/sensitivity.py
+Invoke-080 src/export.py <owner> <export-id> --plan selection-p6.toml --receipt outputs/selection-p6.json
 ```
 
 比較は同じ患者 fold と seed 80 を用いる。4 エポック、AdamW、学習率 0.001、バッチ 16、閾値 0.5 を共通とする。最良のローカル OOF スコアから 0.001 以内に入った候補を、選定計画の優先順で選ぶ。
 
 `outputs/split-v1.json` の SHA-256 は `290ece2bdcf6cdf7536121c8a2c413f888ce48123099cef245a53e9328ec6342`。P4 は全候補の OOF 再採点で E00 を選定した。`outputs/selection.json` の SHA-256 は `2d7ee399b161139c7f7a94075638802fcbaf302c08f158224f721f973d691f06`。
 
-既存データで再実行する場合は新しい run ID を対応する選定計画と `--run-id` に指定し、計画を実行前にコミットする。S01 の親は `--parent` で再実行した S00 の ID を指定する。選定記録と export にも新しい保存先を使う。
+既存データで再実行する場合は trial 名にハイフンで接尾辞を付けた新しい run ID を、同じ優先順の選定計画と `--run-id` に指定し、計画を実行前にコミットする。S01 の親は `--parent` で再実行した S00 の ID を指定する。選定記録と export にも新しい保存先を使う。
+
+レビュー前の run と提出は、当時のコミット `fb4d426` の証跡を保持する。現行の分析は保存 OOF を Quality Gate で検証して再利用する。強化したソースで学習・export を再現する場合は新しい run ID と選定記録を使う。
+
+RLE は 1 始まりの行優先。非対称な長方形で走査順を検査する。Kaggle の公開プレビューは、公式 CSV が見出しのみで `test` が存在せず `train.csv` がある場合に限る。本番 CSV が空の状態で `test` が存在する場合は停止する。[Kaggle 評価仕様](https://www.kaggle.com/competitions/uw-madison-gi-tract-image-segmentation/overview/evaluation)
 
 提出には `outputs/exports/outputs/runs/<export-id>/` の確定済み Notebook を使う。チェックポイントと Dataset メタデータを非公開 Kaggle Dataset に登録する。Notebook が各チェックポイントの SHA-256 を照合する。以下の `<version>` には Notebook 登録結果のバージョン番号を使う。
 

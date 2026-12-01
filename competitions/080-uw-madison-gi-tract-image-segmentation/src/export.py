@@ -5,11 +5,21 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
-from shutil import copyfile
 
 from gi_metric import assess_masks
 from gi_model import Settings
-from train import CHECKPOINTS, OOF, PLAN, REPO, ROOT, dataset, load_plan, source
+from train import (
+    CHECKPOINTS,
+    OOF,
+    PLAN,
+    REPO,
+    ROOT,
+    artifact_bytes,
+    dataset,
+    load_plan,
+    read_oof,
+    source,
+)
 
 from kumite.experiments import ExperimentRecord
 from kumite.kaggle_notebook import write_cpu_notebook
@@ -20,7 +30,7 @@ from kumite.runs import RunStore
 SLUG = "uw-madison-gi-tract-image-segmentation"
 NOTEBOOK = """\
 import csv
-import hashlib
+import io
 import sys
 import types
 from pathlib import Path
@@ -32,8 +42,8 @@ for name, code in MODULES.items():
     sys.modules[name] = module
     exec(compile(code, name + ".py", "exec"), module.__dict__)
 
-from gi_data import CLASSES, decode_rle, encode_rle, index_scans, suppress_isolated_masks
-from gi_model import Settings, UNet, input_image, resize_prediction
+from gi_data import CLASSES, checked_bytes, decode_rle, encode_rle, index_scans, suppress_isolated_masks
+from gi_model import Settings, UNet, input_image, probabilities, resize_prediction
 
 torch.set_num_threads(4)
 samples = [p for p in INPUT.rglob("sample_submission.csv") if SLUG in p.parts]
@@ -41,9 +51,16 @@ if len(samples) != 1:
     raise ValueError("Expected one official sample_submission.csv")
 root = samples[0].parent
 with samples[0].open(newline="", encoding="utf-8") as stream:
-    keys = [(row["id"], row["class"]) for row in csv.DictReader(stream)]
-if keys:
-    scans = index_scans(root / "test")
+    reader = csv.DictReader(stream)
+    if reader.fieldnames != ["id", "class", "predicted"]:
+        raise ValueError("Invalid sample submission columns")
+    keys = [(row["id"], row["class"]) for row in reader]
+test_root = root / "test"
+preview = not keys and not test_root.exists() and (root / "train.csv").is_file()
+if not preview:
+    if not keys:
+        raise ValueError("Empty submission template with test input")
+    scans = index_scans(test_root)
     if set(keys) != {(key, region) for key in scans for region in CLASSES}:
         raise ValueError("Test scans and submission keys differ")
 else:
@@ -55,17 +72,17 @@ config = Settings(**CONFIG)
 nets = []
 for name, digest in WEIGHTS.items():
     paths = [path for path in INPUT.rglob(name) if MODEL_SLUG in path.parts]
-    if len(paths) != 1 or hashlib.sha256(paths[0].read_bytes()).hexdigest() != digest:
+    if len(paths) != 1:
         raise ValueError(f"Missing, ambiguous or corrupted checkpoint: {name}")
     net = UNet()
-    net.load_state_dict(torch.load(paths[0], map_location="cpu", weights_only=True))
+    net.load_state_dict(torch.load(io.BytesIO(checked_bytes(paths[0], digest)), map_location="cpu", weights_only=True))
     nets.append(net.eval())
 predictions = {}
 with torch.inference_mode():
     for key in dict.fromkeys(key for key, _ in keys):
         scan = scans[key]
         images = input_image(scan, scans, config)[None]
-        probability = torch.stack([net(images)[0].sigmoid() for net in nets]).mean(0)
+        probability = torch.stack([probabilities(net(images))[0] for net in nets]).mean(0)
         masks = resize_prediction(probability, scan) >= config.threshold
         for region, mask in zip(CLASSES, masks, strict=True):
             predictions[key, region] = encode_rle(mask.numpy())
@@ -109,21 +126,19 @@ def main() -> None:
     args = parser.parse_args()
     store = RunStore(ROOT)
     plan = load_plan(args.plan)
-    scans, labels, folds, manifest_hash = dataset()
+    scans, labels, folds, manifest_hash, _ = dataset()
 
     def assess(
         artifact: Callable[[str], Path], record: ExperimentRecord
     ) -> tuple[list[float], float]:
-        if (record.data_hash, record.split_hash) != (manifest_hash, manifest_hash):
-            raise ValueError("OOF に対応するデータと分割が一致しません")
-        return assess_masks(
-            scans, folds, labels, json.loads(artifact(OOF).read_text(encoding="utf-8"))
-        )
+        return assess_masks(scans, folds, labels, read_oof(artifact(OOF), record, manifest_hash))
 
     winner_id = json.loads(args.receipt.read_text(encoding="utf-8"))["winner"]
     if winner_id not in plan.candidates:
         raise ValueError("選定記録の勝者が事前計画にありません")
-    config = Settings(**store.record(winner_id).params)
+    params = dict(store.record(winner_id).params)
+    params.pop("training_contract", None)
+    config = Settings(**params)
     model_slug = f"kumite-080-{args.export_id.lower()}-weights"
     dataset_id = f"{args.owner}/{model_slug}"
     dataset_metadata = {
@@ -139,7 +154,7 @@ def main() -> None:
 
     def write(directory: Path, winner: ExperimentRecord) -> None:
         for name in CHECKPOINTS:
-            copyfile(store.artifact_path(winner.run_id, name), directory / name)
+            (directory / name).write_bytes(artifact_bytes(store, winner, name))
         code = notebook_source(directory, config, model_slug)
         write_cpu_notebook(directory, code, **notebook)
         metadata_path = directory / "kernel-metadata.json"

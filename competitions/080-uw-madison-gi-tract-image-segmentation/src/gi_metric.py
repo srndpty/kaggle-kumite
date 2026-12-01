@@ -45,6 +45,7 @@ def assess_masks(
     labels: dict[tuple[str, str], str],
     rows: list[dict[str, object]],
     patients: dict[str, PatientScore] | None = None,
+    visits_out: list[tuple[str, bool, bool, float, float]] | None = None,
 ) -> tuple[list[float], float]:
     expected_ids = sorted(scans)
     visits: dict[tuple[str, int], list[tuple[Slice, list[str]]]] = defaultdict(list)
@@ -79,6 +80,16 @@ def assess_masks(
                 prediction[z] = decode_rle(masks[index], height, width)
                 slice_dice.append(dice(truth[z], prediction[z]))
             distance = hausdorff_score(truth, prediction)
+            if visits_out is not None:
+                visits_out.append(
+                    (
+                        entries[0][0].visit,
+                        bool(truth.any()),
+                        bool(prediction.any()),
+                        dice(truth, prediction),
+                        distance,
+                    )
+                )
             dice_scores[fold].extend(slice_dice)
             distance_scores[fold].append(distance)
             if patients is not None:

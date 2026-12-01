@@ -1,19 +1,22 @@
 """選定済み OOF の臓器別誤差と患者単位の比較を出力する。"""
 
 import argparse
-import json
 from collections import defaultdict
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
-from gi_data import CLASSES, decode_rle
+from gi_data import CLASSES, decode_rle, patient_groups
 from gi_metric import PatientScore, assess_masks, dice
 from numpy.typing import NDArray
-from train import OOF, ROOT, dataset
+from train import OOF, ROOT, dataset, read_oof
 
+from kumite.experiments import ExperimentRecord
+from kumite.quality_gates import verify_cv_run
 from kumite.runs import RunStore
 
 
-def paired_bootstrap(patients: list[dict[str, PatientScore]]) -> None:
+def paired_bootstrap(patients: list[dict[str, PatientScore]], groups: dict[str, str]) -> None:
     keys = sorted(patients[0])
     terms = np.array(
         [
@@ -34,8 +37,17 @@ def paired_bootstrap(patients: list[dict[str, PatientScore]]) -> None:
     print(f"全スライス・臓器の Dice {average_dice[0]:.5f} -> {average_dice[1]:.5f}")
     print(f"撮像日・臓器の HD スコア {average_hd[0]:.5f} -> {average_hd[1]:.5f}")
     rng = np.random.default_rng(80)
-    draws = rng.integers(len(keys), size=(2000, len(keys)))
-    sampled = composite(terms[:, draws, :].sum(axis=2))
+    representatives = sorted(set(groups.values()))
+    grouped = np.stack(
+        [
+            terms[:, [groups[key] == group for key in keys], :].sum(axis=1)
+            for group in representatives
+        ],
+        axis=1,
+    )
+    draws = rng.integers(len(representatives), size=(2000, len(representatives)))
+    sampled = composite(grouped[:, draws, :].sum(axis=2))
+    print(f"再標本化単位 {len(representatives)} 連結成分 / {len(keys)} 患者")
     lower, upper = np.quantile(sampled[1] - sampled[0], [0.025, 0.975])
     before, after = composite(totals)
     print(f"合成スコア差 {after - before:.5f} 95% CI [{lower:.5f}, {upper:.5f}]")
@@ -46,19 +58,25 @@ def main() -> None:
     parser.add_argument("winner")
     parser.add_argument("--baseline", default="E00")
     args = parser.parse_args()
-    scans, labels, folds, manifest_hash = dataset()
+    scans, labels, folds, manifest_hash, image_hashes = dataset()
+    groups = patient_groups(scans, image_hashes)
     store = RunStore(ROOT)
     stored = []
     patient_scores: list[dict[str, PatientScore]] = []
     for run_id in (args.baseline, args.winner):
-        record = store.record(run_id)
-        if (record.data_hash, record.split_hash) != (manifest_hash, manifest_hash):
-            raise ValueError(f"データ・分割が一致しません: {run_id}")
-        rows = json.loads(store.artifact_path(run_id, OOF).read_text(encoding="utf-8"))
         patients: dict[str, PatientScore] = {}
-        assess_masks(scans, folds, labels, rows, patients)
+
+        def assess(
+            artifact: Callable[[str], Path],
+            record: ExperimentRecord,
+            patients: dict[str, PatientScore] = patients,
+        ) -> tuple[list[float], float]:
+            rows = read_oof(artifact(OOF), record, manifest_hash)
+            stored.append(rows)
+            return assess_masks(scans, folds, labels, rows, patients)
+
+        verify_cv_run(store, run_id, assess)
         patient_scores.append(patients)
-        stored.append(rows)
 
     slices: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     patient_deltas: dict[str, list[float]] = defaultdict(list)
@@ -83,18 +101,18 @@ def main() -> None:
                         np.count_nonzero(truth & final) / area,
                     )
                 )
-            patient_deltas[scan.patient].append(after_dice - before_dice)
+            patient_deltas[groups[scan.patient]].append(after_dice - before_dice)
 
     for (region, group), values in sorted(slices.items()):
         means = np.mean(values, axis=0)
         print(f"{region} {group} n={len(values)} {means[0]:.5f} -> {means[1]:.5f}")
-    paired_bootstrap(patient_scores)
+    paired_bootstrap(patient_scores, groups)
     # 患者が同じ回数で抽出されるよう、患者内 Dice 差の平均を再標本化する。
     means = np.array([np.mean(values) for values in patient_deltas.values()])
     rng = np.random.default_rng(80)
     sampled = rng.choice(means, size=(2000, len(means)), replace=True).mean(axis=1)
     lower, upper = np.quantile(sampled, [0.025, 0.975])
-    print(f"患者等重みの Dice 差 {means.mean():.5f} 95% CI [{lower:.5f}, {upper:.5f}]")
+    print(f"連結成分等重みの Dice 差 {means.mean():.5f} 95% CI [{lower:.5f}, {upper:.5f}]")
 
 
 if __name__ == "__main__":

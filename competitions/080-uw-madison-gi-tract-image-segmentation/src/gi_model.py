@@ -1,10 +1,11 @@
 """中心スライスまたは前後の文脈を入力する軽量 U-Net。"""
 
 from dataclasses import dataclass
+from io import BytesIO
 
 import numpy as np
 import torch
-from gi_data import CLASSES, Slice, decode_rle, neighbors
+from gi_data import CLASSES, Slice, checked_bytes, decode_rle, neighbors
 from PIL import Image
 from torch import Tensor, nn
 from torch.nn import functional as F
@@ -60,11 +61,21 @@ class UNet(nn.Module):
         return self.output(self.up1(torch.cat((F.interpolate(up, scale_factor=2), first), dim=1)))
 
 
-def input_image(scan: Slice, scans: dict[str, Slice], config: Settings) -> Tensor:
+def input_image(
+    scan: Slice,
+    scans: dict[str, Slice],
+    config: Settings,
+    image_hashes: dict[str, str] | None = None,
+) -> Tensor:
     inputs = neighbors(scan, scans) if config.context else (scan,)
     channels: list[Tensor] = []
     for item in inputs:
-        with Image.open(item.path) as image:
+        payload = (
+            item.path.read_bytes()
+            if image_hashes is None
+            else checked_bytes(item.path, image_hashes[item.key])
+        )
+        with Image.open(BytesIO(payload)) as image:
             if image.size != (item.width, item.height):
                 raise ValueError(f"画像寸法とファイル名が一致しません: {item.path}")
             pixels = np.array(image, dtype=np.float32)
@@ -95,13 +106,23 @@ def target_image(scan: Slice, labels: dict[tuple[str, str], str], size: int) -> 
 
 
 def loss(logits: Tensor, target: Tensor, config: Settings) -> Tensor:
-    bce = F.binary_cross_entropy_with_logits(logits, target)
+    bce = F.binary_cross_entropy_with_logits(require_finite(logits, "training logits"), target)
     if not config.soft_dice:
         return bce
     probability = logits.sigmoid()
     overlap = (probability * target).sum(dim=(0, 2, 3))
     area = (probability + target).sum(dim=(0, 2, 3))
     return bce + 1 - ((2 * overlap + 1) / (area + 1)).mean()
+
+
+def require_finite(value: Tensor, name: str) -> Tensor:
+    if not torch.isfinite(value).all():
+        raise ValueError(f"Non-finite {name}")
+    return value
+
+
+def probabilities(logits: Tensor) -> Tensor:
+    return require_finite(logits, "logits").sigmoid()
 
 
 def resize_prediction(probability: Tensor, scan: Slice) -> Tensor:

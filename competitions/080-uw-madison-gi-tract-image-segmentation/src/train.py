@@ -1,18 +1,20 @@
 """患者単位 CV を実行し、保存した OOF を採点してモデルを選定する。"""
 
 import argparse
+import hashlib
 import json
+import platform
 import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
-from shutil import copyfile
 from time import perf_counter
 
 import torch
 from gi_data import (
     CLASSES,
     Slice,
+    checked_bytes,
     encode_rle,
     index_scans,
     load_labels,
@@ -20,18 +22,30 @@ from gi_data import (
     suppress_isolated_masks,
 )
 from gi_metric import METRIC, assess_masks
-from gi_model import TRIALS, Settings, UNet, input_image, loss, resize_prediction, target_image
+from gi_model import (
+    TRIALS,
+    Settings,
+    UNet,
+    input_image,
+    loss,
+    probabilities,
+    require_finite,
+    resize_prediction,
+    target_image,
+)
 from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 
 from kumite.experiments import ExperimentRecord
 from kumite.provenance import code_version, file_sha256
 from kumite.quality_gates import (
+    CV_EVIDENCE,
     SelectionPlan,
     SourceSpec,
     publish_gated_cv,
     reserve_cv,
     select_runs,
+    selection_plan_hash,
     verify_cv_run,
     write_selection,
 )
@@ -55,11 +69,13 @@ class TrainingSlices(Dataset[tuple[Tensor, Tensor]]):
         scans: dict[str, Slice],
         labels: dict[tuple[str, str], str],
         config: Settings,
+        image_hashes: dict[str, str],
     ) -> None:
         self.keys = keys
         self.scans = scans
         self.labels = labels
         self.config = config
+        self.image_hashes = image_hashes
 
     def __len__(self) -> int:
         return len(self.keys)
@@ -67,7 +83,7 @@ class TrainingSlices(Dataset[tuple[Tensor, Tensor]]):
     def __getitem__(self, index: int) -> tuple[Tensor, Tensor]:
         scan = self.scans[self.keys[index]]
         return (
-            input_image(scan, self.scans, self.config),
+            input_image(scan, self.scans, self.config, self.image_hashes),
             target_image(scan, self.labels, self.config.size),
         )
 
@@ -77,21 +93,23 @@ def load_plan(path: Path) -> SelectionPlan:
     return SelectionPlan(tuple(config["candidates"]), config["tolerance"])
 
 
-def dataset():
-    scans = index_scans(DATA / "train")
-    labels = load_labels(DATA / "train.csv", scans)
-    raw = json.loads(MANIFEST.read_text(encoding="utf-8"))
+def dataset(data: Path = DATA, manifest: Path = MANIFEST):
+    scans = index_scans(data / "train")
+    payload = manifest.read_bytes()
+    raw = json.loads(payload)
+    csv_bytes = checked_bytes(data / "train.csv", raw["labels_sha256"])
+    labels = load_labels(csv_bytes, scans)
     image_hashes = {key: file_sha256(scan.path) for key, scan in scans.items()}
     folds = split_patients(scans, image_hashes)
     actual = {
         "split_version": "v1",
-        "labels_sha256": file_sha256(DATA / "train.csv"),
+        "labels_sha256": hashlib.sha256(csv_bytes).hexdigest(),
         "image_sha256": image_hashes,
         "folds": folds,
     }
     if raw != actual:
         raise ValueError("分割記録が現在のデータまたは患者分割と一致しません")
-    return scans, labels, folds, file_sha256(MANIFEST)
+    return scans, labels, folds, hashlib.sha256(payload).hexdigest(), image_hashes
 
 
 def source(config: Settings) -> SourceSpec:
@@ -108,24 +126,78 @@ def source(config: Settings) -> SourceSpec:
     )
 
 
+def validate_trial(trial: str, run_id: str, plan: SelectionPlan, parent_id: str) -> None:
+    trials = ("S00", "S01") if trial.startswith("S") else tuple(TRIALS)
+    bindings = dict(zip(trials, plan.candidates, strict=True))
+    if any(
+        candidate != key and not candidate.startswith(f"{key}-")
+        for key, candidate in bindings.items()
+    ):
+        raise ValueError("選定計画の trial と run ID が一致しません")
+    if bindings[trial] != run_id:
+        raise ValueError("trial と run ID が一致しません")
+    if trial == "S01" and parent_id != bindings["S00"]:
+        raise ValueError("S01 の親は同じ選定計画の S00 が必要です")
+
+
+def training_contract(manifest_hash: str) -> dict[str, object]:
+    return {
+        "manifest": manifest_hash,
+        "python": platform.python_version(),
+        "torch": str(torch.__version__),
+        "cuda": torch.version.cuda,
+        "cudnn": torch.backends.cudnn.version(),
+        "gpu": torch.cuda.get_device_name(),
+        "bf16_autocast": True,
+        "bf16_supported": torch.cuda.is_bf16_supported(),
+    }
+
+
+def require_parent(
+    parent: ExperimentRecord,
+    evidence: dict[str, object],
+    plan: SelectionPlan,
+    contract: dict[str, object],
+) -> None:
+    validate_trial("S01", plan.candidates[1], plan, parent.run_id)
+    expected = {**asdict(P6_BASE), "training_contract": contract}
+    if (
+        parent.hypothesis != "S00"
+        or parent.params != expected
+        or evidence.get("source") != source(P6_BASE).snapshot()
+        or evidence.get("plan_hash") != selection_plan_hash(plan)
+    ):
+        raise ValueError("S00 の学習契約、ソースまたは選定計画が一致しません")
+
+
+def artifact_bytes(store: RunStore, record: ExperimentRecord, name: str) -> bytes:
+    return checked_bytes(store.artifact_path(record.run_id, name), record.artifacts[name])
+
+
+def read_oof(path: Path, record: ExperimentRecord, manifest_hash: str) -> list[dict[str, object]]:
+    if (record.data_hash, record.split_hash) != (manifest_hash, manifest_hash):
+        raise ValueError(f"OOF に対応するデータと分割が一致しません: {record.run_id}")
+    payload = checked_bytes(path, record.artifacts[OOF]) if record.artifacts else path.read_bytes()
+    return json.loads(payload)
+
+
 def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -> None:
     config = CONFIGS[trial]
-    scans, labels, folds, manifest_hash = dataset()
+    scans, labels, folds, manifest_hash, image_hashes = dataset()
     keys = sorted(scans)
     store = RunStore(ROOT)
     spec = source(config)
     plan = load_plan(plan_path)
-    if not smoke and run_id not in plan.candidates:
-        raise ValueError("run ID が事前計画にありません")
+    if not smoke:
+        validate_trial(trial, run_id, plan, parent_id)
 
     def assess(
         artifact: Callable[[str], Path], record: ExperimentRecord
     ) -> tuple[list[float], float]:
-        if (record.data_hash, record.split_hash) != (manifest_hash, manifest_hash):
-            raise ValueError("OOF に対応するデータと分割が一致しません")
-        return assess_masks(
-            scans, folds, labels, json.loads(artifact(OOF).read_text(encoding="utf-8"))
-        )
+        result = assess_masks(scans, folds, labels, read_oof(artifact(OOF), record, manifest_hash))
+        if not record.artifacts and dataset()[3] != manifest_hash:
+            raise ValueError("学習中に入力が変化しました")
+        return result
 
     def train_and_predict(fold: int) -> tuple[dict[str, dict[str, object]], dict[str, Tensor]]:
         torch.manual_seed(config.seed + fold)
@@ -138,7 +210,7 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -
             train_keys = train_keys[:2]
             valid_keys = valid_keys[:2]
         loader = DataLoader(
-            TrainingSlices(train_keys, scans, labels, config),
+            TrainingSlices(train_keys, scans, labels, config, image_hashes),
             batch_size=config.batch,
             shuffle=True,
             num_workers=0 if smoke else 4,
@@ -149,16 +221,18 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -
                 optimizer.zero_grad(set_to_none=True)
                 with torch.autocast("cuda", dtype=torch.bfloat16):
                     result = loss(network(images.to(device)), target.to(device), config)
-                result.backward()
+                require_finite(result, "training loss").backward()
                 optimizer.step()
         network.eval()
         predictions: dict[str, dict[str, object]] = {}
         with torch.inference_mode():
             for offset in range(0, len(valid_keys), config.batch):
                 batch = valid_keys[offset : offset + config.batch]
-                images = torch.stack([input_image(scans[key], scans, config) for key in batch])
-                probabilities = network(images.to(device)).sigmoid().cpu()
-                for key, probability in zip(batch, probabilities, strict=True):
+                images = torch.stack(
+                    [input_image(scans[key], scans, config, image_hashes) for key in batch]
+                )
+                batch_probabilities = probabilities(network(images.to(device))).cpu()
+                for key, probability in zip(batch, batch_probabilities, strict=True):
                     masks = resize_prediction(probability, scans[key]) >= config.threshold
                     predictions[key] = {
                         "id": key,
@@ -175,15 +249,17 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -
         return
 
     inputs = store.input_hashes(parent_id, OOF, *CHECKPOINTS) if config.suppress_isolated else {}
+    contract = training_contract(manifest_hash)
     with reserve_cv(store, run_id, spec, inputs, plan) as (reservation, start):
         started = perf_counter()
         checkpoints: list[dict[str, Tensor]] = []
         rows: list[dict[str, object]]
+        parent: ExperimentRecord | None = None
         if config.suppress_isolated:
             parent = verify_cv_run(store, parent_id, assess)
-            if parent.params != asdict(P6_BASE):
-                raise ValueError("S01 の依存 run が P4 選定構成の再実行設定と一致しません")
-            raw_rows = json.loads(store.artifact_path(parent_id, OOF).read_text(encoding="utf-8"))
+            evidence = json.loads(artifact_bytes(store, parent, CV_EVIDENCE))
+            require_parent(parent, evidence, plan, contract)
+            raw_rows = json.loads(artifact_bytes(store, parent, OOF))
             raw_masks = {
                 (key, region): mask
                 for key, row in zip(keys, raw_rows, strict=True)
@@ -215,7 +291,7 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -
             hypothesis=trial,
             changed_one_thing=trial,
             model="UNet",
-            params=asdict(config),
+            params={**asdict(config), "training_contract": contract},
             fold_scores=fold_scores,
             oof_score=overall,
             runtime_sec=perf_counter() - started,
@@ -225,9 +301,9 @@ def run(trial: str, run_id: str, plan_path: Path, smoke: bool, parent_id: str) -
 
         def write(directory: Path) -> None:
             (directory / OOF).write_text(json.dumps(rows), encoding="utf-8")
-            if config.suppress_isolated:
+            if parent is not None:
                 for name in CHECKPOINTS:
-                    copyfile(store.artifact_path(parent_id, name), directory / name)
+                    (directory / name).write_bytes(artifact_bytes(store, parent, name))
             else:
                 for name, checkpoint in zip(CHECKPOINTS, checkpoints, strict=True):
                     torch.save(checkpoint, directory / name)
@@ -251,16 +327,12 @@ def main() -> None:
     if args.trial != "select":
         run(args.trial, args.run_id or args.trial, args.plan, args.smoke, args.parent)
         return
-    scans, labels, folds, manifest_hash = dataset()
+    scans, labels, folds, manifest_hash, _ = dataset()
 
     def assess(
         artifact: Callable[[str], Path], record: ExperimentRecord
     ) -> tuple[list[float], float]:
-        if (record.data_hash, record.split_hash) != (manifest_hash, manifest_hash):
-            raise ValueError("OOF に対応するデータと分割が一致しません")
-        return assess_masks(
-            scans, folds, labels, json.loads(artifact(OOF).read_text(encoding="utf-8"))
-        )
+        return assess_masks(scans, folds, labels, read_oof(artifact(OOF), record, manifest_hash))
 
     selection = select_runs(RunStore(ROOT), load_plan(args.plan), assess)
     write_selection(args.receipt, selection)

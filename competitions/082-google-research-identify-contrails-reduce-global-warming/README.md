@@ -23,7 +23,7 @@ U-Net、seed 82、AdamW、学習率 0.001、入力 256×256、バッチ 16、2 �
 
 - [x] P0 公式 Late Submission の採点疎通
 - [x] P1–P2 EDA と固定分割の確定
-- [ ] P3–P4 Baseline と単独変更 3 件
+- [x] P3–P4 Baseline と単独変更 3 件
 - [ ] P5–P6 上位解法の調査と再現
 - [ ] P7–P8 最終提出と知見の記録
 
@@ -41,4 +41,8 @@ Invoke-082 src/train.py E01 --smoke
 foreach ($trial in 'E00', 'E01', 'E02', 'E03') { Invoke-082 src/train.py $trial }
 Invoke-082 src/train.py select
 Invoke-082 src/analyze.py E00 E01
+foreach ($trial in 'S00', 'S01', 'select') {
+    Invoke-082 src/train.py $trial --plan selection-p6.toml --receipt outputs/selection-p6.json
+}
+Invoke-082 src/analyze.py S00 S01
 ```

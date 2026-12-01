@@ -1,0 +1,4 @@
+candidates = ["S00", "S01"]
+tolerance = 0.001
+base_trial = "E02"
+change = "soft_labels"

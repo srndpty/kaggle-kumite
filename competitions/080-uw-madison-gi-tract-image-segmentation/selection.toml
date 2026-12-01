@@ -1,0 +1,2 @@
+tolerance = 0.001
+candidates = ["E00", "E01", "E02", "E03"]

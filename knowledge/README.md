@@ -76,7 +76,7 @@
 | [K039](K039-sensor-event-window-length.md) | 仮説 | #091 の過去3秒窓は過去1秒窓より Turn AP +0.03172、StartHesitation AP −0.00870 |
 | [K040](K040-l1-for-original-scale-mae.md) | 仮説 | #011 で元尺度 L1 は L2 より全体 MAE が 29.02 改善し、実測上位 1% の MAE は悪化 |
 | [K041](K041-patent-peer-similarity.md) | 仮説 | #054 で同じ anchor・CPC の他候補の類似度を加えると OOF Pearson +0.00118 |
-| [K042](K042-empty-vs-positive-mask-dice.md) | 仮説 | #072 で非空 Dice が +0.09924 でも、空マスクの誤検出が増えて全体 Dice は −0.28264 |
+| [K042](K042-empty-vs-positive-mask-dice.md) | 再現 | #072 と #080 で Dice loss が陽性の分割を改善した一方、空マスクの誤検出が増え、全体指標が低下 |
 | [K043](K043-weather-by-meter.md) | 仮説 | #023 の気象追加は全体 RMSLE −0.068107。冷水・蒸気・温水は改善し、電力は +0.03759 |
 | [K044](K044-recency-weighting-and-weekly-gini.md) | 仮説 | #005 の新しさ重視の学習重みは3窓平均安定性スコア −0.04699。最初の窓で週別 Gini の低下が大きくなった |
 | [K045](K045-measurement-error-weighting.md) | 仮説 | #094 で荒れたラベルの除外は CV MCRMSE −0.01871、逆分散重みは −0.02467。Private でも改善したが優劣は逆転 |
@@ -102,3 +102,4 @@
 | [K065](K065-expert-vote-distributions.md) | 仮説 | #089 で専門家の投票分布を学習すると患者単位 OOF KL が0.966666 → 0.902361 |
 | [K066](K066-empty-image-gating.md) | 仮説 | #073 で船有無ゲートは空画像の誤検出を減らしたが、小型船の一致も減った |
 | [K067](K067-bio-decoding-and-span-recall.md) | 仮説 | #051 で BIO 制約は誤分割を減らした一方、区間 macro F1 は0.030258から0.008357に低下 |
+| [K068](K068-adjacent-mri-slices.md) | 仮説 | #080 で隣接スライスは陽性の Dice を改善し、空スライスの誤検出を増やした |

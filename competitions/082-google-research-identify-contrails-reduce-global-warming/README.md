@@ -24,8 +24,8 @@ U-Net、seed 82、AdamW、学習率 0.001、入力 256×256、バッチ 16、2 �
 - [x] P0 公式 Late Submission の採点疎通
 - [x] P1–P2 EDA と固定分割の確定
 - [x] P3–P4 Baseline と単独変更 3 件
-- [ ] P5–P6 上位解法の調査と再現
-- [ ] P7–P8 最終提出と知見の記録
+- [x] P5–P6 上位解法の調査と再現
+- [x] P7–P8 最終提出と知見の記録
 
 ## 再現手順
 
@@ -45,4 +45,9 @@ foreach ($trial in 'S00', 'S01', 'select') {
     Invoke-082 src/train.py $trial --plan selection-p6.toml --receipt outputs/selection-p6.json
 }
 Invoke-082 src/analyze.py S00 S01
+Invoke-082 src/export.py shion5 final-082 --plan selection-p6.toml --receipt outputs/selection-p6.json
 ```
+
+採用 run は S01、固定検証 Global Dice は 0.423575。選定結果は `outputs/selection-p6.json`、export は `outputs/exports/outputs/runs/final-082`。重みと `dataset-metadata.json` を専用ディレクトリにコピーして非公開 Dataset に登録する。Dataset が ready になったら export ディレクトリから Notebook を push し、完了したバージョンを `kaggle competitions submit <slug> -k <owner/notebook> -v <version> -f submission.csv -m <message>` で提出する。各 run の記録は [実験ログ](experiments.jsonl)、検証の比較は [レポート](report.md) を参照。
+
+最終 Late Submission `59211759` の Global Dice は Public 0.41574、Private 0.40533。[Kaggle 提出履歴](https://www.kaggle.com/competitions/google-research-identify-contrails-reduce-global-warming/submissions)

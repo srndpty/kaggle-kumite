@@ -40,3 +40,38 @@
 - 2 位はアノテーターの投票平均で学習し、時間方向の融合に Transformer を用いた。投票平均は今回の U-Net でも教師だけを変えて検証できる。[2 位の実装](https://github.com/TheoViel/kaggle_contrails)
 
 P6 では E02 の再実行を S00、学習教師を投票平均へ変更した構成を S01 とする。曖昧な境界を連続値で学ぶことで誤検出が減り、Global Dice が向上すると予想する。両者とも検証には公式二値マスクを使い、閾値も 0.5 に固定する。最良値との差が 0.001 以内なら S00 を採用する。
+
+## 最終選定
+
+| Run | 変更 | Global Dice | 空タイル偽陽性率 | 画素再現率 | Dice 1–99 画素 | Dice 100 画素以上 |
+|---|---|---:|---:|---:|---:|---:|
+| E00 | 基準 | 0.301022 | 30.52% | 20.79% | 0.121389 | 0.326861 |
+| E01 | 実フレーム | 0.000000 | 0.00% | 0.00% | 0.000000 | 0.000000 |
+| E02 | 温度とバンド差 | 0.338153 | 15.18% | 22.07% | 0.153187 | 0.351772 |
+| E03 | 画像単位 soft Dice 追加 | 0.000000 | 0.00% | 0.00% | 0.000000 | 0.000000 |
+| S00 | E02 再実行 | 0.338153 | 15.18% | 22.07% | 0.153187 | 0.351772 |
+| S01 | 投票平均を教師に使用 | 0.423575 | 25.84% | 33.22% | 0.228779 | 0.452019 |
+
+S01 の差は +0.085422（撮影シーン単位のペア bootstrap による 95% 区間 [+0.073455, +0.097714]）。陽性の再現率と両面積帯の Dice が向上した一方、空タイル偽陽性率は 10.66 ポイント上がった。比較は同一 seed・同一閾値で行い、境界距離や閾値の感度は測定していない。S01 を最終採用し、`final-082` から生成した Notebook が公式公開プレビュー 2 件を処理できることを確認した。全体の `dev check` も通過した。
+
+## 選定と export の証跡
+
+| 成果物 | SHA-256 |
+|---|---|
+| P4 選定 `selection.json` | `a95031467c731a664b8ea2a1659a5b73cb08b64cf3c507140ca21cb094df9ac6` |
+| P6 選定 `selection-p6.json` | `a7c89183ae7ab21b4970199dbaf5363dc05d724721022b3b4979dd956246e7b6` |
+| `final-082` の `export_evidence.json` | `94ac134b4f600252749647776d2ac96c3d9f26da68d15e1765cb2357703b471d` |
+| `model.pt` | `1be404e5e534665dd7c9209b68f223c5cd452256c1efece0409a88393143e40b` |
+| `submit.ipynb` | `7187c2dc6b7984831a8e428d0964fe3405517043f64dce77f85bef979682972d` |
+
+非公開 Dataset `shion5/kumite-082-final-082-weights` v1 に重みを登録した。Notebook `shion5/kumite-082-final` v1 は読み込んだ重みを上記の指紋と照合する。[Kaggle Notebook](https://www.kaggle.com/code/shion5/kumite-082-final)
+
+## Late Submission
+
+S01 の `final-082` を Notebook v1 から提出した。提出 ID は `59211759`。[Kaggle 提出履歴](https://www.kaggle.com/competitions/google-research-identify-contrails-reduce-global-warming/submissions)
+
+| 固定検証 Global Dice | Public | Private |
+|---:|---:|---:|
+| 0.423575 | 0.41574 | 0.40533 |
+
+Public は固定検証より 0.00784、Private は 0.01825 低かった。外部採点を取得した学習済み候補は S01 の 1 件のため、候補間の差は固定検証で評価した。前後フレームの結果は既存の [K068](../../knowledge/K068-adjacent-mri-slices.md) に追記した。

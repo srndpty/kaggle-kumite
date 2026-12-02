@@ -25,7 +25,7 @@
 
 ## 再実行
 
-コンペディレクトリで実行する。公式 ZIP を展開したディレクトリを `data/` に置き、計画をコミットしてから学習する。
+下記は初回計測時のコマンド。再計測には独立した作業コピーを用意し、既存の実験ログ・選定記録・outputs は元の作業コピーに保存する。公式 ZIP を展開したディレクトリを `data/` に置き、候補計画をコミットしてからコンペディレクトリで実行する。P6 には再計測で生成した P4 選定記録を使う。
 
 ```powershell
 New-Item -ItemType Directory -Force outputs/p0 | Out-Null
@@ -36,12 +36,13 @@ foreach ($run in 'E00', 'E01', 'E02', 'E03') {
 }
 uv run python src/train.py select
 uv run python src/analyze.py E00 E01
+Copy-Item outputs/selection-p4.json selection-p4.json
 uv run python src/finalize.py cv
 uv run python src/finalize.py select
 uv run python src/finalize.py export
 ```
 
-Export は共通 Quality Gate で選定を再検証してから Notebook、重み、種コードを保存する。重みと種コードは同じ非公開 Kaggle Dataset に添付する。提出時の閾値は公開２地点の全窓から決める。
+Export は共通 Quality Gate で選定を再検証してから Notebook、重み、種コードを保存する。重みと種コードを同じ非公開 Kaggle Dataset に登録し、CPU・インターネット無効の Notebook に紐付ける。公開プレビューにはテスト音声がないため、公開サンプルと完全に一致した ID のときだけ `nocall` を返す。隠し採点では実音声から推論する。提出時の閾値は公開２地点の全窓から決める。
 
 ## 進捗
 
@@ -51,5 +52,8 @@ Export は共通 Quality Gate で選定を再検証してから Notebook、重�
 - [x] P2 全音声の重複監査と分割証跡の保存
 - [x] P3–P4 実データで Baseline と３仮説を評価
 - [x] P5 上位解法の調査
-- [ ] P6 地点補正の単独再現
-- [ ] P7–P8 最終評価、報告、知見の保存
+- [x] P6 地点補正の単独再現
+- [x] P7 最終評価とエラー分析
+- [x] P8 報告と知見の保存
+
+最終採用は E00-final。行平均 F1 は公開環境録音の CV 0.637083、Kaggle Late Submission は Public 0.5422、Private 0.4535。比較とエラー分析は [report.md](report.md) に記録した。

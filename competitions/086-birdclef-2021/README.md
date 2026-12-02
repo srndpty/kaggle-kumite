@@ -1,0 +1,49 @@
+# #086 BirdCLEF 2021 — Birdcall Identification
+
+深さは Standard。短い鳥声録音で学習し、環境録音の各５秒に含まれる鳥種を予測する。作業ブランチは `codex/comp-086-birdclef-2021`、分岐元は `origin/main` の `4846dc9`。
+
+## データと評価
+
+- [公式データ](https://www.kaggle.com/competitions/birdclef-2021/data) のメタデータに短い録音62,874件、主ラベル397種がある。環境録音は COR・SSW に各10録音、各1,200窓。COR は `nocall` 839窓、複数種50窓。SSW はそれぞれ690窓、194窓。
+- [公式評価](https://ceur-ws.org/Vol-2936/paper-123.pdf#page=3) は５秒窓ごとに鳥種集合の F1 を計算し、全窓で平均する。無検出を `nocall` として採点する。常時 `nocall` のローカル参照値は 1,529 ÷ 2,400 = 0.637083。
+- 分割 `cor-ssw-v1` は COR と SSW の２ fold。短い録音だけで CNN を学習し、各 fold の閾値はもう一方の地点の教師で決める。短い録音と環境録音の音声ファイル SHA-256 を照合する。XC 番号と Kaggle 録音 ID は異なる名前空間で、同じ数字が１件ある。
+- 公式 ZIP の応答ヘッダーは 42,066,441,820 バイト、ZIP のメンバー合計は 42,180,880,614 バイト。ZIP を D に、展開済み OGG と outputs を C に置く。WAV 全展開は行わず、作業ピークは120 GBを予算とする。
+- 2026-12-03 JST に全窓 `nocall` のダミーを Late Submission し、Public 0.5467、Private 0.4799 を実測した。初回の Notebook は入力マウントのパスが固定で失敗した。修正したバージョン２で採点を確認した。[ダミー Notebook](https://www.kaggle.com/code/shion5/kumite-086-dummy)
+
+## 事前仮説
+
+| Run | E00 からの変更 | 期待する結果 |
+|---|---|---|
+| E00 | 主ラベル、小型 CNN | 32 kHz モノラルの５秒 log-mel、seed 42、BCE、AdamW を比較の基準にする |
+| E01 | 副ラベル追加 | 複数種の窓で再現率が上がる |
+| E02 | 学習時の合成ピンクノイズ | 背景音のある窓の頑健性が上がる |
+| E03 | 同一録音の隣接窓と平均 | 連続する鳴き声の取りこぼしが減る |
+
+閾値は 0.05 刻みで 0.05〜0.95。同点なら高い閾値を選ぶ。候補の優先順と F1 許容差 0.002 は `selection-plan.json` に固定する。学習はバッチ32、３エポック、学習率0.001。Kaggle への提出は CPU Notebook で `row_id,birds` を出力する。
+
+## 再実行
+
+コンペディレクトリで実行する。公式 ZIP を展開したディレクトリを `data/` に置き、計画をコミットしてから学習する。
+
+```powershell
+New-Item -ItemType Directory -Force outputs/p0 | Out-Null
+uv run python src/export.py dummy outputs/p0/submit.ipynb
+foreach ($run in 'E00', 'E01', 'E02', 'E03') {
+    uv run python src/train.py cv --run $run
+    if ($LASTEXITCODE -ne 0) { throw "CV failed: $run" }
+}
+uv run python src/train.py select
+uv run python src/analyze.py E00 E01
+uv run python src/export.py export p4-export outputs/selection-p4.json
+```
+
+Export は共通 Quality Gate で選定を再検証してから Notebook、重み、種コードを保存する。重みと種コードは同じ非公開 Kaggle Dataset に添付する。提出時の閾値は公開２地点の全窓から決める。
+
+## 進捗
+
+- [x] P0 ダミーの Late Submission で採点疎通
+- [ ] P0 公式音声の全量展開
+- [ ] P1–P2 音声を使った EDA と分割監査
+- [ ] P3–P4 実データで Baseline と３仮説を評価
+- [ ] P5–P6 上位解法の調査と単独再現
+- [ ] P7–P8 最終評価、報告、知見の保存

@@ -15,9 +15,13 @@ Porto Seguroで陽性重みを学習foldの陰性数÷陽性数（約26.44）に
 
 #041 Jigsawでも順位と確率の変化が分かれた。単語TF-IDF+LRでbalanced重みにすると、seed42のfold平均macro AUCは0.979929→0.981131へ改善した一方、ラベル平均OOF LogLossは0.054970→0.106705へ悪化した。Porto Seguroと異なり、順位は改善した。重みの効果はモデル・データ・評価指標ごとに検証する必要がある。
 
+#086 BirdCLEF 2021 では、録音地点の種頻度を使ったオッズ補正で、上位５種に正解を含む鳥声あり窓が13件から112件へ増えた。一方、別地点で決めた閾値を使う行平均 F1 は0.637083から0.528333へ低下した。COR で `nocall` 839窓中261窓を鳥声ありと誤判定した。順位と、閾値を適用した運用指標でも改善の向きが分かれた。
+
 ## 適用条件
 
 重み付けの観測はPorto SeguroのLightGBM（固定の層化5分割）とJigsawの単語TF-IDF+LR（文面グループによる多ラベル層化3分割）、いずれもseed42。主指標は同点平均順位の2*AUC-1、補助指標はLogLossとAverage Precision。
+
+BirdCLEF の観測は種構成が重ならない公開２地点、計20録音で、同一 CNN の出力を種ごとに補正した比較。閾値は評価地点を外して決めた。地点補正を外部データで採点した場合の効果は未検証。地域別の投稿録音頻度を使った補正であり、実際の出現率や事前オッズの変化は観測していない。
 
 ## 未検証
 
@@ -35,3 +39,4 @@ Porto Seguroで陽性重みを学習foldの陰性数÷陽性数（約26.44）に
 | 同上 | E06の保存済みOOF診断 | 単調変換でGini不変、LogLoss悪化。outputs/analysis/E01-E04-E06.json |
 | [041 Jigsaw](../competitions/041-jigsaw-toxic-comment-classification-challenge/README.md) | E01/E04 | balanced重みでmacro AUCは改善、LogLossは約2倍へ悪化 |
 | [069 ISIC 2024](../competitions/069-isic-2024-challenge/report.md) | B00/E03 | 陽性重み5倍で pAUC 0.020184 → 0.022024、log loss 0.062310 → 0.180435 |
+| [086 BirdCLEF 2021](../competitions/086-birdclef-2021/report.md) | E00-final/E04-final | 地点補正で上位５種の正解窓13 → 112、場所をまたぐ行平均 F1 0.637083 → 0.528333 |

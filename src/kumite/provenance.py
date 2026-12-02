@@ -19,6 +19,14 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def checked_bytes(path: Path, digest: str) -> bytes:
+    """Return the same bytes that were checked against the input fingerprint."""
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != digest:
+        raise ValueError(f"Input fingerprint mismatch: {path}")
+    return payload
+
+
 def files_sha256(paths: Iterable[Path]) -> str:
     """複数ファイルをまとめた1つのハッシュ。ファイル名も含めるので、中身の入れ替えも検出する。"""
     digest = hashlib.sha256()

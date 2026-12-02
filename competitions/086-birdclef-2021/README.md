@@ -25,24 +25,34 @@
 
 ## 再実行
 
-下記は初回計測時のコマンド。再計測には独立した作業コピーを用意し、既存の実験ログ・選定記録・outputs は元の作業コピーに保存する。公式 ZIP を展開したディレクトリを `data/` に置き、候補計画をコミットしてからコンペディレクトリで実行する。P6 には再計測で生成した P4 選定記録を使う。
+下記は初回計測時のコマンド。再計測には独立した作業コピーを用意し、既存の実験ログ・選定記録・outputs は元の作業コピーに保存する。公式 ZIP を展開したディレクトリを `data/` に置き、候補計画をコミットしてからコンペディレクトリで実行する。P6 には再計測で生成した P4 選定記録を使う。事前仮説に従い、P4 の勝者が E00 の場合に進む。元の確定済み export の再作成には当時のソースを使う。
 
 ```powershell
-New-Item -ItemType Directory -Force outputs/p0 | Out-Null
-uv run python src/export.py dummy outputs/p0/submit.ipynb
-foreach ($run in 'E00', 'E01', 'E02', 'E03') {
-    uv run python src/train.py cv --run $run
-    if ($LASTEXITCODE -ne 0) { throw "CV failed: $run" }
+$ErrorActionPreference = 'Stop'
+function Invoke-086 {
+    uv run python @args
+    if ($LASTEXITCODE -ne 0) { throw "BirdCLEF command failed: $args" }
 }
-uv run python src/train.py select
-uv run python src/analyze.py E00 E01
+foreach ($path in 'experiments.jsonl', 'selection-p4.json', 'selection-final.json', 'outputs') {
+    if (Test-Path -LiteralPath $path) { throw "Use a fresh reproduction directory: $path" }
+}
+New-Item -ItemType Directory -Path outputs/p0 | Out-Null
+Invoke-086 src/export.py dummy outputs/p0/submit.ipynb
+foreach ($run in 'E00', 'E01', 'E02', 'E03') {
+    Invoke-086 src/train.py cv --run $run
+}
+Invoke-086 src/train.py select
+Invoke-086 src/analyze.py E00 E01
 Copy-Item outputs/selection-p4.json selection-p4.json
-uv run python src/finalize.py cv
-uv run python src/finalize.py select
-uv run python src/finalize.py export
+Invoke-086 src/finalize.py cv
+Invoke-086 src/finalize.py select
+Invoke-086 src/finalize.py export
+Invoke-086 src/diagnose.py
 ```
 
 Export は共通 Quality Gate で選定を再検証してから Notebook、重み、種コードを保存する。重みと種コードを同じ非公開 Kaggle Dataset に登録し、CPU・インターネット無効の Notebook に紐付ける。公開プレビューにはテスト音声がないため、公開サンプルと完全に一致した ID のときだけ `nocall` を返す。隠し採点では実音声から推論する。提出時の閾値は公開２地点の全窓から決める。
+
+保存済み run で診断を再実行する場合はコンペディレクトリで `uv run python src/diagnose.py` を実行する。診断結果は `outputs/review-diagnostics.json` に保存する。
 
 ## 進捗
 

@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 from evaluation import NO_CALL, assess_sites, decode, read_window, row_scores
-from geography import apply_prior
+from finalize import require_p4_winner
+from geography import apply_prior, coordinates
 
 
 def test_official_f1_averages_row_scores() -> None:
@@ -38,3 +39,15 @@ def test_geographic_adjustment_multiplies_species_odds() -> None:
     np.testing.assert_allclose(adjusted, [[0.75, 0], [0.25, 1]])
     with pytest.raises(KeyError):
         apply_prior(scores, ["COR", "SSW"], {"COR": [1, 1]})
+
+
+@pytest.mark.parametrize("pair", [[float("nan"), 1.0], [91.0, 0.0], [0.0, -181.0]])
+def test_invalid_coordinates(pair: list[float]) -> None:
+    with pytest.raises(ValueError, match="latitude or longitude"):
+        coordinates(pair)
+
+
+def test_fixed_p6_parent_rejects_different_p4_winner() -> None:
+    require_p4_winner("E00")
+    with pytest.raises(ValueError, match="selecting E00"):
+        require_p4_winner("E01")

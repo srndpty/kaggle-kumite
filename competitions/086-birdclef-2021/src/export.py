@@ -3,7 +3,6 @@
 import argparse
 import inspect
 import json
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from train import COMP, Dataset, load_plan, source
 from kumite import audio
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
-from kumite.provenance import file_sha256
+from kumite.provenance import checked_bytes, file_sha256
 from kumite.quality_gates import SelectionPlan, SourceSpec, publish_export, verify_selection
 from kumite.runs import RunStore
 
@@ -30,11 +29,14 @@ def inference_code() -> str:
         inspect.getsource(evaluation).replace(
             '"""BirdCLEF 2021 の５秒窓評価と場所をまたぐ閾値決定。"""', ""
         ),
-        inspect.getsource(model).replace("from kumite.audio import Features, SmallCNN", ""),
+        inspect.getsource(model)
+        .replace("from kumite.audio import Features, SmallCNN", "")
+        .replace("from kumite.provenance import checked_bytes", ""),
     ]
     return "\n".join(
         [
-            "import csv\nfrom collections.abc import Iterator, Mapping\nfrom dataclasses import dataclass",
+            "import csv\nimport hashlib\nfrom io import StringIO\nfrom pathlib import Path\nfrom collections.abc import Iterator, Mapping\nfrom dataclasses import dataclass",
+            inspect.getsource(checked_bytes),
             *modules,
             inspect.getsource(geography.apply_prior),
             *(
@@ -67,8 +69,9 @@ roots = sorted(path for path in Path("/kaggle/input").glob("**/birdclef-2021")
 if len(roots) != 1:
     raise ValueError(f"Expected one BirdCLEF competition mount, found {roots}")
 data = roots[0]
-with (data / "test.csv").open(newline="", encoding="utf-8") as stream:
-    ids = [row["row_id"] for row in csv.DictReader(stream)]
+from io import StringIO
+test_bytes = (data / "test.csv").read_bytes()
+ids = [row["row_id"] for row in csv.DictReader(StringIO(test_bytes.decode("utf-8-sig"), newline=""))]
 if not ids or len(ids) != len(set(ids)):
     raise ValueError("Invalid test row IDs")
 """
@@ -92,21 +95,19 @@ with Path("submission.csv").open("w", newline="", encoding="utf-8") as stream:
         common
         + f"""
 import json
-from hashlib import sha256
 
 weights = sorted(Path("/kaggle/input").rglob("birdclef086-weights.pt"))
 if len(weights) != 1:
     raise ValueError("Attach the single gated model package")
 species_file = weights[0].with_name("species.json")
-for file, digest in zip((weights[0], species_file), {hashes!r}, strict=True):
-    if sha256(file.read_bytes()).hexdigest() != digest:
-        raise ValueError(f"Model package fingerprint mismatch: {{file.name}}")
-species = json.loads(species_file.read_text(encoding="utf-8"))
+model_digest, species_digest = {hashes!r}
+model_bytes = checked_bytes(weights[0], model_digest)
+species = json.loads(checked_bytes(species_file, species_digest))
 device = torch.device("cpu")
 net = build_model(len(species))
-net.load_state_dict(torch.load(weights[0], map_location=device, weights_only=True))
+net.load_state_dict(torch.load(BytesIO(model_bytes), map_location=device, weights_only=True))
 net.eval()
-windows = load_windows(data / "test.csv", labeled=False)
+windows = load_windows(data / "test.csv", labeled=False, payload=test_bytes)
 recordings = recording_paths(data / "test_soundscapes")
 if not recordings and tuple(ids) == {preview_ids!r}:
     # Kaggle の公開プレビューには音声がなく、隠し採点時には実録音が渡る。
@@ -160,7 +161,7 @@ def export_selection(
     selection = verify_selection(store, selected_plan, receipt, dataset.assess)
     winner = store.record(selection.winner)
     spec = (
-        source(winner.run_id, str(winner.params["device"]))
+        source(winner.run_id, str(winner.params["device"]), settings=winner.params)
         if final_source is None
         else final_source(winner)
     )
@@ -182,8 +183,10 @@ def export_selection(
         )
 
     def write(path: Path, selected: ExperimentRecord) -> None:
-        shutil.copyfile(
-            store.artifact_path(selected.run_id, "weights.pt"), path / "birdclef086-weights.pt"
+        (path / "birdclef086-weights.pt").write_bytes(
+            checked_bytes(
+                store.artifact_path(selected.run_id, "weights.pt"), selected.artifacts["weights.pt"]
+            )
         )
         (path / "species.json").write_text(json.dumps(dataset.species) + "\n", encoding="utf-8")
         write_notebook(path / NOTEBOOK, code(path, selected))

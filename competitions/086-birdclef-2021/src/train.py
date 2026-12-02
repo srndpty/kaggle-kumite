@@ -5,8 +5,11 @@ import ast
 import csv
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from hashlib import sha256
+from importlib.metadata import version
+from io import BytesIO, StringIO
 from logging import INFO, basicConfig
 from pathlib import Path
 from time import perf_counter
@@ -14,12 +17,22 @@ from time import perf_counter
 import numpy as np
 import torch
 from evaluation import SITES, assess_sites, read_window
-from model import RATE, SEED, build_model, fit, predict, read_mono
+from model import (
+    BATCH_SIZE,
+    EPOCHS,
+    LEARNING_RATE,
+    RATE,
+    SEED,
+    build_model,
+    fit,
+    predict,
+    read_mono,
+)
 from numpy.typing import NDArray
 
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
-from kumite.provenance import array_sha256, code_version, file_sha256, files_sha256
+from kumite.provenance import array_sha256, checked_bytes, code_version, file_sha256
 from kumite.quality_gates import (
     Artifact,
     SelectionPlan,
@@ -51,12 +64,12 @@ class Window:
     labels: frozenset[str]
 
 
-def rows(path: Path) -> Iterator[dict[str, str]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        yield from csv.DictReader(stream)
+def rows(path: Path, payload: bytes | None = None) -> Iterator[dict[str, str]]:
+    raw = path.read_bytes() if payload is None else payload
+    yield from csv.DictReader(StringIO(raw.decode("utf-8-sig"), newline=""))
 
 
-def load_windows(path: Path, *, labeled: bool) -> list[Window]:
+def load_windows(path: Path, *, labeled: bool, payload: bytes | None = None) -> list[Window]:
     windows = [
         Window(
             row["row_id"],
@@ -65,7 +78,7 @@ def load_windows(path: Path, *, labeled: bool) -> list[Window]:
             int(row["seconds"]),
             frozenset(row["birds"].split()) if labeled else frozenset(),
         )
-        for row in rows(path)
+        for row in rows(path, payload)
     ]
     if not windows or len({window.row_id for window in windows}) != len(windows):
         raise ValueError("Missing or duplicate window IDs")
@@ -94,6 +107,7 @@ def predict_windows(
     device: torch.device,
     *,
     smooth: bool,
+    fingerprints: Mapping[Path, str] | None = None,
 ) -> NDArray[np.float32]:
     indices: dict[tuple[str, str], list[int]] = {}
     for index, row in enumerate(windows):
@@ -101,7 +115,8 @@ def predict_windows(
     result: NDArray[np.float32] | None = None
     for key, group in indices.items():
         group.sort(key=lambda i: windows[i].seconds)
-        wave = read_mono(recordings[key])
+        path = recordings[key]
+        wave = read_mono(path, digest=None if fingerprints is None else fingerprints[path])
         features = np.stack([read_window(wave, windows[i].seconds, RATE) for i in group])
         probabilities = predict(net, features, device)
         if smooth:
@@ -124,7 +139,9 @@ class Dataset:
     def __init__(self) -> None:
         metadata = DATA / "train_metadata.csv"
         annotations = DATA / "train_soundscape_labels.csv"
-        self.training = list(rows(metadata))
+        payloads = {path: path.read_bytes() for path in (metadata, annotations)}
+        self.csv_fingerprints = {path: sha256(raw).hexdigest() for path, raw in payloads.items()}
+        self.training = list(rows(metadata, payloads[metadata]))
         self.species = sorted({row["primary_label"] for row in self.training})
         self.paths = [
             DATA / "train_short_audio" / row["primary_label"] / row["filename"]
@@ -132,20 +149,46 @@ class Dataset:
         ]
         if len(set(self.paths)) != len(self.paths):
             raise ValueError("Duplicate training filenames")
-        self.windows = load_windows(annotations, labeled=True)
+        self.windows = load_windows(annotations, labeled=True, payload=payloads[annotations])
         self.recordings = recording_paths(DATA / "train_soundscapes")
         keys = {(row.audio_id, row.site) for row in self.windows}
         if keys != self.recordings.keys() or {site for _, site in keys} != set(SITES):
             raise ValueError("Annotations and COR/SSW soundscapes do not match")
         # Xeno-Canto の XC 番号と Kaggle の環境録音 ID は別の名前空間。
-        evaluation_hashes = {file_sha256(path) for path in self.recordings.values()}
-        if any(file_sha256(path) in evaluation_hashes for path in self.paths):
-            raise ValueError("Training and evaluation audio content overlaps")
-        self.data_hash = files_sha256(
-            [metadata, annotations, *self.paths, *self.recordings.values()]
+        self.fingerprints = dict(self.csv_fingerprints)
+        self.fingerprints.update(
+            {path: file_sha256(path) for path in (*self.paths, *self.recordings.values())}
         )
+        evaluation_hashes = {self.fingerprints[path] for path in self.recordings.values()}
+        if any(self.fingerprints[path] in evaluation_hashes for path in self.paths):
+            raise ValueError("Training and evaluation audio content overlaps")
+        self.data_hash = sha256(
+            "".join(
+                f"{path.name}:{digest}\n" for path, digest in self.fingerprints.items()
+            ).encode()
+        ).hexdigest()
         self.sites = [window.site for window in self.windows]
         self.truth = [window.labels for window in self.windows]
+        if any(
+            not labels
+            or (("nocall" in labels) and len(labels) != 1)
+            or labels - set(self.species) - {"nocall"}
+            for labels in self.truth
+        ):
+            raise ValueError("Invalid evaluation species")
+        self.secondary: list[set[str]] = []
+        self.teacher_counts = {"unknown_secondary": 0, "primary_overlap": 0, "added_positive": 0}
+        vocabulary = set(self.species)
+        for row in self.training:
+            values = ast.literal_eval(row["secondary_labels"])
+            if not isinstance(values, list) or not all(isinstance(code, str) for code in values):
+                raise ValueError("Expected secondary_labels as a list of strings")
+            codes = set(values)
+            self.teacher_counts["unknown_secondary"] += len(codes - vocabulary)
+            self.teacher_counts["primary_overlap"] += row["primary_label"] in codes
+            extra = (codes & vocabulary) - {row["primary_label"]}
+            self.teacher_counts["added_positive"] += len(extra)
+            self.secondary.append(extra)
         self.ids = np.array([window.row_id for window in self.windows])
         self.split_hash = array_sha256(np.array(self.sites))
 
@@ -155,12 +198,13 @@ class Dataset:
         for index, row in enumerate(self.training):
             codes = {row["primary_label"]}
             if secondary:
-                codes.update(ast.literal_eval(row["secondary_labels"]))
+                codes.update(self.secondary[index])
             for code in codes & columns.keys():
                 target[index, columns[code]] = 1
         return target
 
     def assess(self, artifact: Artifact, record: ExperimentRecord) -> tuple[list[float], float]:
+        verify_csv_inputs(self.csv_fingerprints)
         if (record.data_hash, record.split_hash) != (self.data_hash, self.split_hash):
             raise ValueError("CV data or split fingerprint differs")
         if not np.array_equal(np.load(artifact("row_ids.npy"), allow_pickle=False), self.ids):
@@ -174,7 +218,12 @@ class Dataset:
         return list(fold), overall
 
 
-def source(run_id: str, device: str) -> SourceSpec:
+def verify_csv_inputs(fingerprints: Mapping[Path, str]) -> None:
+    for path, digest in fingerprints.items():
+        checked_bytes(path, digest)
+
+
+def source(run_id: str, device: str, *, settings: Mapping[str, object] | None = None) -> SourceSpec:
     comp = COMP.relative_to(REPO_ROOT).as_posix()
     files = tuple(f"{comp}/src/{name}.py" for name in ("train", "model", "evaluation"))
     shared = tuple(
@@ -184,13 +233,32 @@ def source(run_id: str, device: str) -> SourceSpec:
     return SourceSpec(
         REPO_ROOT,
         (*files, *shared, "uv.lock", f"{comp}/selection-plan.json"),
-        {"trial": run_id, "device": device, "seed": SEED},
+        settings if settings is not None else {"trial": run_id, "device": device, "seed": SEED},
         ("src", f"{comp}/src"),
     )
 
 
 def run_cv(store: RunStore, data: Dataset, plan: SelectionPlan, run_id: str, device: str) -> Path:
+    from dataclasses import replace
+
     spec = source(run_id, device)
+    spec = replace(
+        spec,
+        settings={
+            **spec.settings,
+            "epochs": EPOCHS,
+            "batch_size": BATCH_SIZE,
+            "learning_rate": LEARNING_RATE,
+            "fft": {"rate": RATE, "n_fft": 512, "hop": 160, "win": 400, "bands": 40},
+            "versions": {
+                "torch": str(torch.__version__),
+                "cuda": torch.version.cuda,
+                "cudnn": torch.backends.cudnn.version(),
+                "soundfile": version("soundfile"),
+                "librosa": version("librosa"),
+            },
+        },
+    )
     torch_device = torch.device(device)
     parent = verify_cv_run(store, "E00", data.assess) if run_id == "E03" else None
     if parent is not None and parent.params["device"] != device:
@@ -198,20 +266,34 @@ def run_cv(store: RunStore, data: Dataset, plan: SelectionPlan, run_id: str, dev
     inputs = {"E00/weights.pt": parent.artifacts["weights.pt"]} if parent else {}
     with reserve_cv(store, run_id, spec, inputs, plan) as (reservation, start):
         started = perf_counter()
+        losses: list[float] = []
         if parent is None:
             net = fit(
                 data.paths,
                 data.targets(secondary=run_id == "E01"),
                 noise=run_id == "E02",
                 device=torch_device,
+                fingerprints=data.fingerprints,
+                loss_history=losses,
             )
         else:
             net = build_model(len(data.species)).to(torch_device)
             weights = store.artifact_path(parent.run_id, "weights.pt")
-            net.load_state_dict(torch.load(weights, map_location=torch_device, weights_only=True))
+            net.load_state_dict(
+                torch.load(
+                    BytesIO(checked_bytes(weights, parent.artifacts["weights.pt"])),
+                    map_location=torch_device,
+                    weights_only=True,
+                )
+            )
             net.eval()
         oof = predict_windows(
-            net, data.windows, data.recordings, torch_device, smooth=run_id == "E03"
+            net,
+            data.windows,
+            data.recordings,
+            torch_device,
+            smooth=run_id == "E03",
+            fingerprints=data.fingerprints,
         )
         fold, overall, thresholds = assess_sites(oof, data.species, data.truth, data.sites)
         record = ExperimentRecord(
@@ -236,6 +318,13 @@ def run_cv(store: RunStore, data: Dataset, plan: SelectionPlan, run_id: str, dev
         )
 
         def write(path: Path) -> None:
+            verify_csv_inputs(data.csv_fingerprints)
+            manifest = {p.relative_to(DATA).as_posix(): h for p, h in data.fingerprints.items()}
+            (path / "inputs.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (path / "training.json").write_text(
+                json.dumps({"epoch_loss": losses, "teacher_counts": data.teacher_counts}),
+                encoding="utf-8",
+            )
             np.save(path / "oof.npy", oof)
             np.save(path / "row_ids.npy", data.ids)
             np.save(path / "sites.npy", np.array(data.sites))

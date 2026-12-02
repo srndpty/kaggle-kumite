@@ -1,7 +1,10 @@
 """短い鳥声録音で学習する５秒窓 CNN。"""
 
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from logging import getLogger
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import soundfile as sf
@@ -54,27 +57,48 @@ def fit(
     loss_fn = nn.BCEWithLogitsLoss()
     info = [sf.info(path) for path in paths]
     lengths = [recording.frames * RATE // recording.samplerate for recording in info]
-    for _ in range(epochs):
-        order = rng.permutation(len(paths))
-        for start in range(0, len(order), batch_size):
-            indices = order[start : start + batch_size]
-            batch = np.zeros((len(indices), SAMPLES), dtype=np.float32)
-            for row, index in enumerate(indices):
-                offset = int(rng.integers(max(0, lengths[index] - SAMPLES) + 1))
-                wave = read_mono(paths[index], offset, SAMPLES)
-                batch[row, : len(wave)] = wave
-                if noise:
-                    white = noise_rng.standard_normal(SAMPLES)
-                    spectrum = np.fft.rfft(white)
-                    spectrum[0] = 0
-                    spectrum[1:] /= np.sqrt(np.arange(1, len(spectrum)))
-                    pink = np.fft.irfft(spectrum, n=SAMPLES)
-                    batch[row] += (0.1 * np.std(wave) / np.std(pink) * pink).astype(np.float32)
-            optimizer.zero_grad(set_to_none=True)
-            logits = model(torch.from_numpy(batch).to(device))
-            loss = loss_fn(logits, torch.from_numpy(targets[indices]).to(device))
-            loss.backward()
-            optimizer.step()
+    frequency_weights = np.sqrt(np.arange(1, SAMPLES // 2 + 1))
+
+    def training_wave(item: tuple[int, int, int]) -> NDArray[np.float32]:
+        index, offset, seed = item
+        wave = read_mono(paths[index], offset, SAMPLES)
+        padded = np.pad(wave, (0, SAMPLES - len(wave)))
+        if noise:
+            white = np.random.default_rng(seed).standard_normal(SAMPLES)
+            spectrum = np.fft.rfft(white)
+            spectrum[0] = 0
+            spectrum[1:] /= frequency_weights
+            pink = np.fft.irfft(spectrum, n=SAMPLES)
+            padded += (0.1 * np.std(wave) / np.std(pink) * pink).astype(np.float32)
+        return padded
+
+    with ThreadPoolExecutor(max_workers=min(8, batch_size)) as workers:
+        for epoch in range(epochs):
+            started = perf_counter()
+            order = rng.permutation(len(paths))
+            for start in range(0, len(order), batch_size):
+                indices = order[start : start + batch_size]
+                jobs = [
+                    (
+                        int(index),
+                        int(rng.integers(max(0, lengths[index] - SAMPLES) + 1)),
+                        int(noise_rng.integers(2**32)),
+                    )
+                    for index in indices
+                ]
+                batch = np.stack(list(workers.map(training_wave, jobs)))
+                optimizer.zero_grad(set_to_none=True)
+                logits = model(torch.from_numpy(batch).to(device))
+                loss = loss_fn(logits, torch.from_numpy(targets[indices]).to(device))
+                loss.backward()
+                optimizer.step()
+            getLogger(__name__).info(
+                "epoch %d/%d: %d recordings in %.1f s",
+                epoch + 1,
+                epochs,
+                len(paths),
+                perf_counter() - started,
+            )
     return model.eval()
 
 

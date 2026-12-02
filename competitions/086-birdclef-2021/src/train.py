@@ -7,7 +7,9 @@ import json
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from logging import INFO, basicConfig
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -195,6 +197,7 @@ def run_cv(store: RunStore, data: Dataset, plan: SelectionPlan, run_id: str, dev
         raise ValueError("E03 must use the same device as E00")
     inputs = {"E00/weights.pt": parent.artifacts["weights.pt"]} if parent else {}
     with reserve_cv(store, run_id, spec, inputs, plan) as (reservation, start):
+        started = perf_counter()
         if parent is None:
             net = fit(
                 data.paths,
@@ -229,6 +232,7 @@ def run_cv(store: RunStore, data: Dataset, plan: SelectionPlan, run_id: str, dev
             oof_score=overall,
             code_version=code_version(REPO_ROOT),
             inputs=inputs,
+            runtime_sec=perf_counter() - started,
         )
 
         def write(path: Path) -> None:
@@ -255,6 +259,7 @@ def load_plan() -> SelectionPlan:
 
 
 def main() -> None:
+    basicConfig(level=INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("cv", "select"))
     parser.add_argument("--run", choices=TRIALS)

@@ -42,15 +42,11 @@ def summarize(
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline")
-    parser.add_argument("candidate")
-    args = parser.parse_args()
-    store = RunStore(COMP)
-    data = Dataset()
-    baseline = run_predictions(store, data, args.baseline)
-    candidate = run_predictions(store, data, args.candidate)
+def compare(
+    store: RunStore, data: Dataset, baseline_id: str, candidate_id: str
+) -> dict[str, object]:
+    baseline = run_predictions(store, data, baseline_id)
+    candidate = run_predictions(store, data, candidate_id)
     groups = np.array([f"{w.site}/{w.audio_id}" for w in data.windows])
     delta = group_bootstrap_diff(
         row_scores(data.truth, baseline),
@@ -68,7 +64,15 @@ def main() -> None:
                 "baseline": summarize(truth, [baseline[i] for i in indices]),
                 "candidate": summarize(truth, [candidate[i] for i in indices]),
             }
-    print(json.dumps(result, indent=2))
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline")
+    parser.add_argument("candidate")
+    args = parser.parse_args()
+    print(json.dumps(compare(RunStore(COMP), Dataset(), args.baseline, args.candidate), indent=2))
 
 
 if __name__ == "__main__":

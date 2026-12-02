@@ -10,13 +10,13 @@
 | 状態 | 件数 |
 |---|---:|
 | 完了 | 49 |
-| 実装・学習完了、外部評価未達 | 1 |
+| 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 48 |
+| 未着手 | 47 |
 | **合計** | **100** |
 
-完了は個別の進捗チェックリストを終えたコンペを指す。#091 は外部評価未達のため、完了件数から除く。
+完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
 
 ## A. 表形式・ビジネス予測（18）
 
@@ -134,7 +134,7 @@
 | 085 | Rainforest Connection Species Audio Detection | 未着手 | — |
 | 086 | [BirdCLEF 2021 - Birdcall Identification](competitions/086-birdclef-2021/README.md) | 完了 | E00-final の CV F1 0.637083、Late Public 0.5422、Private 0.4535。 |
 | 087 | BirdCLEF 2023 | 未着手 | — |
-| 088 | BirdCLEF+ 2026 | 未着手 | — |
+| 088 | [BirdCLEF+ 2026](competitions/088-birdclef-2026/README.md) | 実装・学習完了、外部評価未達 | E03-final の OOF AUC 0.649173。最終モデルの Kaggle 採点待ち。 |
 | 089 | HMS - Harmful Brain Activity Classification | 未着手 | — |
 | 090 | [Child Mind Institute - Detect Sleep States](competitions/090-child-mind-institute-detect-sleep-states/README.md) | 完了 | — |
 | 091 | [Parkinson's Freezing of Gait Prediction](competitions/091-tlvmc-parkinsons-freezing-gait-prediction/README.md) | 実装・学習完了、外部評価未達 | P0・P7 の外部評価が未完了。E04 を選定済み。形式エラーのため再提出を保留。 |

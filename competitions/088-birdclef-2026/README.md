@@ -22,7 +22,7 @@
 
 ## 実行
 
-コンペディレクトリで実行する。公式 ZIP の `train_audio`、注釈 CSV にある `train_soundscapes` と４つの公式 CSV を `data` に展開する。PowerShell の実行例。
+既存の実験ログと成果物を保管したうえで、独立した再計測用ディレクトリで実行する。公式 ZIP の `train_audio`、注釈 CSV にある `train_soundscapes` と４つの公式 CSV を `data` に展開する。PowerShell の実行例。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -35,6 +35,10 @@ foreach ($run in 'E00', 'E01', 'E02', 'E03') {
     Invoke-088 src/train.py cv --run $run
 }
 Invoke-088 src/train.py select
+Invoke-088 src/finalize.py cv
+Invoke-088 src/finalize.py select
+Invoke-088 src/finalize.py export --owner shion5
+Invoke-088 src/benchmark.py
 ```
 
 ## 進捗
@@ -43,5 +47,9 @@ Invoke-088 src/train.py select
 - [x] P1–P2 公式データ EDA とグループ分割検証
 - [x] P3–P4 事前仮説の比較と選定
 - [x] P5 上位解法の調査
-- [ ] P6 周波数マスクの単独再現
-- [ ] P7–P8 CPU 推論、最終評価、知見の保存
+- [x] P6 周波数マスクの単独再現
+- [x] P7 ローカルの CPU 推論とエラー分析
+- [ ] P7 選定済みモデルの最終 Kaggle 採点
+- [x] P8 選定・成果物の証跡と知見の保存
+
+最終選定は E03-final、全739窓の OOF AUC は0.649173。最終提出用 Notebook と重みは Quality Gate で検証済み。実測と診断は [report.md](report.md) を参照。

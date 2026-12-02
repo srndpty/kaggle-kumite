@@ -4,7 +4,7 @@
 
 ## データと評価
 
-- 公式 ZIP の配布ヘッダーは16,073,652,829バイト。D の `D:\KaggleKumiteStorage\088-birdclef-2026` に保管する。展開物と成果物は C。容量予算は ZIP・展開・作業成果物に各25 GB、計75 GB。
+- 公式 ZIP の配布ヘッダーは16,073,652,829バイト、ZIP 目録上の全展開サイズは16,139,445,512バイト。D の `D:\KaggleKumiteStorage\088-birdclef-2026` に保管する。展開物と成果物は C。容量予算は ZIP・展開・作業成果物に各25 GB、計75 GB。
 - 公式メタデータに短い録音35,549件、206クラス。提出は234列で、28クラスに短い録音の主ラベルがない。環境録音66本の注釈1,478行は、同一ラベルの739窓が２行ずつ。完全一致をまとめ、競合を拒否する。
 - 窓の macro ROC-AUC。正例か負例がないクラスは採点対象から外し、採点クラス数を出す。サイト・日付と同一音声で結んだ録音グループの３分割を固定する。
 - 公式 [データ](https://www.kaggle.com/competitions/birdclef-2026/data) と [採点・提出要件](https://www.kaggle.com/competitions/birdclef-2026/overview/evaluation)。
@@ -39,7 +39,7 @@ Invoke-088 src/train.py select
 
 ## 進捗
 
-- [ ] P0 ダミー Notebook を採点
+- [x] P0 ダミー Notebook を採点
 - [ ] P1–P2 公式データ EDA とグループ分割検証
 - [ ] P3–P4 事前仮説の比較と選定
 - [ ] P5–P6 上位解法の調査と単独再現

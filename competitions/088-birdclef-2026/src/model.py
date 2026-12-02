@@ -1,6 +1,6 @@
 """短時間窓の CNN と録音単位の弱教師学習。"""
 
-from collections import OrderedDict
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -46,7 +46,7 @@ def fit(
     model = build(len(data.species)).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
     criterion = nn.BCEWithLogitsLoss()
-    cache: OrderedDict[int, NDArray[np.float32]] = OrderedDict()
+    sound_waves: dict[Path, NDArray[np.float32]] = {}
     losses: list[float] = []
     for _ in range(steps):
         # 録音単位で４窓。強教師の有無にかかわらず同じ窓数で更新する。
@@ -66,11 +66,9 @@ def fit(
         sound_rows = sound_rng.choice(train_rows, size=sound_count, replace=True) if strong else []
         for row in sound_rows:
             window = data.windows[row]
-            if row not in cache:
-                cache[row] = crop(data.read(window.path), window.start * RATE)
-                if len(cache) > 64:
-                    cache.popitem(last=False)
-            spectra.append(cache[row])
+            if window.path not in sound_waves:
+                sound_waves[window.path] = data.read(window.path)
+            spectra.append(crop(sound_waves[window.path], window.start * RATE))
         logits = finite(model(torch.from_numpy(np.stack(spectra)).to(device)), "training logits")
         focal = logits[:focal_count].reshape(-1, 4, len(data.species))
         target = torch.from_numpy(data.focal_targets[chosen[: len(focal)]]).to(device)

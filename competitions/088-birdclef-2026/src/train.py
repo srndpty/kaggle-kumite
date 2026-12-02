@@ -38,7 +38,7 @@ class Trial:
     mil: bool
     strong: bool
     hypothesis: str
-    head_tail: bool = False
+    frequency_mask: bool = False
 
 
 TRIALS = {
@@ -181,7 +181,7 @@ def run_cv(
                 strong=trial.strong,
                 device=device,
                 steps=steps,
-                head_tail=trial.head_tail,
+                frequency_mask=trial.frequency_mask,
             )
             oof[held] = predict_rows(data, net, held, device)
             histories.append(losses)

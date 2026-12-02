@@ -35,7 +35,7 @@ def fit(
     strong: bool,
     device: torch.device,
     steps: int = STEPS,
-    head_tail: bool = False,
+    frequency_mask: bool = False,
 ) -> tuple[nn.Sequential, list[float]]:
     if strong and not len(train_rows):
         raise ValueError("Strong supervision requires annotated training windows")
@@ -43,6 +43,7 @@ def fit(
     rng = np.random.default_rng(SEED)
     window_rng = np.random.default_rng(SEED + 1)
     sound_rng = np.random.default_rng(SEED + 2)
+    mask_rng = np.random.default_rng(SEED + 3)
     model = build(len(data.species)).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
     criterion = nn.BCEWithLogitsLoss()
@@ -59,8 +60,6 @@ def fit(
             wave = data.read(data.focal[index])
             limit = max(0, len(wave) - WINDOW)
             starts = np.random.default_rng(crop_seed).integers(0, limit + 1, size=4)
-            if head_tail:
-                starts[0], starts[-1] = 0, limit
             spectra.extend(crop(wave, int(start)) for start in starts)
         focal_count = len(spectra)
         sound_rows = sound_rng.choice(train_rows, size=sound_count, replace=True) if strong else []
@@ -69,7 +68,12 @@ def fit(
             if window.path not in sound_waves:
                 sound_waves[window.path] = data.read(window.path)
             spectra.append(crop(sound_waves[window.path], window.start * RATE))
-        logits = finite(model(torch.from_numpy(np.stack(spectra)).to(device)), "training logits")
+        batch = torch.from_numpy(np.stack(spectra)).to(device)
+        features = model[0](batch)
+        if frequency_mask:
+            start = int(mask_rng.integers(0, features.shape[2] - 4 + 1))
+            features[:, :, start : start + 4, :] = 0
+        logits = finite(model[1](features), "training logits")
         focal = logits[:focal_count].reshape(-1, 4, len(data.species))
         target = torch.from_numpy(data.focal_targets[chosen[: len(focal)]]).to(device)
         focal_loss = (

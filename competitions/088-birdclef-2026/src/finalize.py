@@ -98,7 +98,7 @@ def export(store: RunStore, data: Dataset, plan: SelectionPlan, owner: str) -> P
             strong=p["strong"],
             device=device,
             steps=p["steps"],
-            head_tail=p["head_tail"],
+            frequency_mask=p.get("frequency_mask", False),
         )
         checkpoint = path / "birdclef088-weights.pt"
         torch.save(net.cpu().state_dict(), checkpoint)
@@ -163,8 +163,8 @@ def main() -> None:
             record = store.record(winner)
             variant = replace(
                 TRIALS[winner],
-                head_tail=True,
-                hypothesis="録音の冒頭・末尾を含めると鳴き声を拾いやすい",
+                frequency_mask=True,
+                hypothesis="４メル帯域を隠すと周波数特性の変動への頑健性が上がる",
             )
             print(
                 run_cv(

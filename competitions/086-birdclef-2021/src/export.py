@@ -4,9 +4,11 @@ import argparse
 import inspect
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import evaluation
+import geography
 import model
 import numpy as np
 import train
@@ -16,7 +18,7 @@ from kumite import audio
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
 from kumite.provenance import file_sha256
-from kumite.quality_gates import publish_export, verify_selection
+from kumite.quality_gates import SelectionPlan, SourceSpec, publish_export, verify_selection
 from kumite.runs import RunStore
 
 NOTEBOOK = "birdclef-2021.ipynb"
@@ -32,8 +34,9 @@ def inference_code() -> str:
     ]
     return "\n".join(
         [
-            "import csv\nfrom collections.abc import Iterator\nfrom dataclasses import dataclass",
+            "import csv\nfrom collections.abc import Iterator, Mapping\nfrom dataclasses import dataclass",
             *modules,
+            inspect.getsource(geography.apply_prior),
             *(
                 inspect.getsource(function)
                 for function in (
@@ -54,6 +57,7 @@ def notebook_code(
     smooth: bool = False,
     preview_ids: tuple[str, ...] = (),
     hashes: tuple[str, str] = ("", ""),
+    site_weights: dict[str, list[float]] | None = None,
 ) -> list[str]:
     common = """import csv
 from pathlib import Path
@@ -78,6 +82,11 @@ with Path("submission.csv").open("w", newline="", encoding="utf-8") as stream:
 """
     if threshold is None:
         return [common + '\nlabels = ["nocall"] * len(ids)\n' + output]
+    adjustment = (
+        f"scores = apply_prior(scores, [window.site for window in windows], {site_weights!r})"
+        if site_weights is not None
+        else ""
+    )
     return [
         inference_code(),
         common
@@ -105,6 +114,7 @@ if not recordings and tuple(ids) == {preview_ids!r}:
 else:
     torch.set_num_threads(4)
     scores = predict_windows(net, windows, recordings, device, smooth={smooth})
+    {adjustment}
     labels = [" ".join(sorted(codes)) for codes in decode(scores, species, {threshold})]
 """
         + output,
@@ -136,38 +146,50 @@ def write_notebook(path: Path, code: list[str]) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def export_selection(export_id: str, receipt: Path) -> Path:
-    data = Dataset()
+def export_selection(
+    export_id: str,
+    receipt: Path,
+    *,
+    data: Dataset | None = None,
+    plan: SelectionPlan | None = None,
+    final_source: Callable[[ExperimentRecord], SourceSpec] | None = None,
+) -> Path:
+    dataset = Dataset() if data is None else data
     store = RunStore(COMP)
-    plan = load_plan()
-    selection = verify_selection(store, plan, receipt, data.assess)
+    selected_plan = load_plan() if plan is None else plan
+    selection = verify_selection(store, selected_plan, receipt, dataset.assess)
     winner = store.record(selection.winner)
-    spec = source(winner.run_id, str(winner.params["device"]))
+    spec = (
+        source(winner.run_id, str(winner.params["device"]))
+        if final_source is None
+        else final_source(winner)
+    )
 
     preview = tuple(row["row_id"] for row in train.rows(train.DATA / "sample_submission.csv"))
 
     def code(path: Path, selected: ExperimentRecord) -> list[str]:
         oof = np.load(store.artifact_path(selected.run_id, "oof.npy"), allow_pickle=False)
-        threshold = evaluation.fit_threshold(oof, data.species, data.truth)
+        threshold = evaluation.fit_threshold(oof, dataset.species, dataset.truth)
         return notebook_code(
             threshold=threshold,
-            smooth=selected.run_id == "E03",
+            smooth=selected.run_id.removesuffix("-final") == "E03",
             preview_ids=preview,
             hashes=(
                 file_sha256(path / "birdclef086-weights.pt"),
                 file_sha256(path / "species.json"),
             ),
+            site_weights=selected.params.get("site_weights"),
         )
 
     def write(path: Path, selected: ExperimentRecord) -> None:
         shutil.copyfile(
             store.artifact_path(selected.run_id, "weights.pt"), path / "birdclef086-weights.pt"
         )
-        (path / "species.json").write_text(json.dumps(data.species) + "\n", encoding="utf-8")
+        (path / "species.json").write_text(json.dumps(dataset.species) + "\n", encoding="utf-8")
         write_notebook(path / NOTEBOOK, code(path, selected))
 
     def validate(path: Path) -> None:
-        if json.loads((path / "species.json").read_text(encoding="utf-8")) != data.species:
+        if json.loads((path / "species.json").read_text(encoding="utf-8")) != dataset.species:
             raise ValueError("Species columns differ")
         notebook = json.loads((path / NOTEBOOK).read_text(encoding="utf-8"))
         sources = ["".join(cell["source"]) for cell in notebook["cells"]]
@@ -179,14 +201,21 @@ def export_selection(export_id: str, receipt: Path) -> Path:
     return publish_export(
         store,
         export_id,
-        plan=plan,
+        plan=selected_plan,
         receipt=receipt,
-        assess=data.assess,
+        assess=dataset.assess,
         source=spec,
         write=write,
         required_outputs=(NOTEBOOK, "species.json", "birdclef086-weights.pt"),
         validate_outputs=validate,
-        export_files=(Path(__file__).resolve().relative_to(REPO_ROOT).as_posix(),),
+        export_files=tuple(name for name in export_source_files() if name not in spec.files),
+    )
+
+
+def export_source_files() -> tuple[str, ...]:
+    return tuple(
+        Path(path).resolve().relative_to(REPO_ROOT).as_posix()
+        for path in (__file__, geography.__file__)
     )
 
 

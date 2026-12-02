@@ -6,6 +6,7 @@
 
 - [公式データ](https://www.kaggle.com/competitions/birdclef-2021/data) のメタデータに短い録音62,874件、主ラベル397種がある。環境録音は COR・SSW に各10録音、各1,200窓。COR は `nocall` 839窓、複数種50窓。SSW はそれぞれ690窓、194窓。
 - 短い録音の種別件数は8〜500件で、10件未満は３種。公開環境録音の注釈は COR が20種、SSW が28種で、共通する種はなかった。したがって場所別 CV は、鳴き声の出現率と種構成の両方が変わる条件での共通閾値を評価する。
+- 種ごとのメタデータ先頭１録音、計397件を読み、すべて32 kHzであることを確認した。録音長の第１四分位・中央値・第３四分位は16.18秒、29.69秒、53.22秒。
 - [公式評価](https://ceur-ws.org/Vol-2936/paper-123.pdf#page=3) は５秒窓ごとに鳥種集合の F1 を計算し、全窓で平均する。無検出を `nocall` として採点する。常時 `nocall` のローカル参照値は 1,529 ÷ 2,400 = 0.637083。
 - 分割 `cor-ssw-v1` は COR と SSW の２ fold。短い録音だけで CNN を学習し、各 fold の閾値はもう一方の地点の教師で決める。短い録音と環境録音の音声ファイル SHA-256 を照合する。XC 番号と Kaggle 録音 ID は異なる名前空間で、同じ数字が１件ある。
 - 公式 ZIP の応答ヘッダーは 42,066,441,820 バイト、ZIP のメンバー合計は 42,180,880,614 バイト。ZIP を D に、展開済み OGG と outputs を C に置く。WAV 全展開は行わず、作業ピークは120 GBを予算とする。
@@ -35,7 +36,9 @@ foreach ($run in 'E00', 'E01', 'E02', 'E03') {
 }
 uv run python src/train.py select
 uv run python src/analyze.py E00 E01
-uv run python src/export.py export p4-export outputs/selection-p4.json
+uv run python src/finalize.py cv
+uv run python src/finalize.py select
+uv run python src/finalize.py export
 ```
 
 Export は共通 Quality Gate で選定を再検証してから Notebook、重み、種コードを保存する。重みと種コードは同じ非公開 Kaggle Dataset に添付する。提出時の閾値は公開２地点の全窓から決める。
@@ -43,9 +46,10 @@ Export は共通 Quality Gate で選定を再検証してから Notebook、重�
 ## 進捗
 
 - [x] P0 ダミーの Late Submission で採点疎通
-- [ ] P0 公式音声の全量展開
+- [x] P0 公式音声の全量展開
 - [x] P1 メタデータと公開注釈の EDA、仮説の固定
-- [ ] P2 全音声の重複監査と分割証跡の保存
-- [ ] P3–P4 実データで Baseline と３仮説を評価
-- [ ] P5–P6 上位解法の調査と単独再現
+- [x] P2 全音声の重複監査と分割証跡の保存
+- [x] P3–P4 実データで Baseline と３仮説を評価
+- [x] P5 上位解法の調査
+- [ ] P6 地点補正の単独再現
 - [ ] P7–P8 最終評価、報告、知見の保存

@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from evaluation import NO_CALL, assess_sites, decode, read_window, row_scores
+from geography import apply_prior
 
 
 def test_official_f1_averages_row_scores() -> None:
@@ -29,3 +30,11 @@ def test_final_window_is_zero_padded() -> None:
     assert read_window(wave, 10, 1).tolist() == [5, 6, 0, 0, 0]
     with pytest.raises(ValueError, match="after the recording"):
         read_window(wave, 15, 1)
+
+
+def test_geographic_adjustment_multiplies_species_odds() -> None:
+    scores = np.array([[0.5, 0], [0.5, 1]])
+    adjusted = apply_prior(scores, ["COR", "SSW"], {"COR": [3, 2], "SSW": [1 / 3, 2]})
+    np.testing.assert_allclose(adjusted, [[0.75, 0], [0.25, 1]])
+    with pytest.raises(KeyError):
+        apply_prior(scores, ["COR", "SSW"], {"COR": [1, 1]})

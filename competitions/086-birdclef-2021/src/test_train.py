@@ -1,5 +1,8 @@
+import csv
+import json
 from pathlib import Path
 
+import export
 import numpy as np
 import pytest
 import soundfile as sf
@@ -9,7 +12,7 @@ from export import NOTEBOOK, notebook_code, write_notebook
 from model import RATE, SAMPLES, fit, predict
 from train import load_windows
 
-from kumite.quality_gates import SelectionPlan, select_runs, verify_cv_run
+from kumite.quality_gates import SelectionPlan, select_runs, verify_cv_run, write_selection
 from kumite.runs import RunStore
 
 
@@ -60,7 +63,36 @@ def test_gated_cv_reloads_oof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     train.run_cv(store, data, plan, "E00", "cpu")
     train.run_cv(store, data, plan, "E03", "cpu")
     assert verify_cv_run(store, "E03", data.assess).inputs.keys() == {"E00/weights.pt"}
-    assert select_runs(store, plan, data.assess).winner == "E00"
+    selected = select_runs(store, plan, data.assess)
+    assert selected.winner == "E00"
+
+    receipt = tmp_path / "selection.json"
+    write_selection(receipt, selected)
+    (data_path / "sample_submission.csv").write_text(
+        "row_id,birds\n2_COR_5,nocall\n3_SSW_5,nocall\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(export, "COMP", tmp_path)
+    monkeypatch.setattr(export, "load_plan", lambda: plan)
+    result = export.export_selection("final", receipt)
+    test_mount = tmp_path / "competitions" / "birdclef-2021"
+    test_mount.mkdir(parents=True)
+    (test_mount / "test.csv").write_text(
+        "row_id,site,audio_id,seconds\n2_COR_5,COR,2,5\n3_SSW_5,SSW,3,5\n",
+        encoding="utf-8",
+    )
+    (test_mount / "test_soundscapes").mkdir()
+    for path in soundscapes.glob("*.ogg"):
+        (test_mount / "test_soundscapes" / path.name).write_bytes(path.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    notebook = json.loads((result / NOTEBOOK).read_text(encoding="utf-8"))
+    namespace: dict[str, object] = {"__name__": "__main__"}
+    for cell in notebook["cells"]:
+        block = "".join(cell["source"]).replace('Path("/kaggle/input")', "Path('.')")
+        exec(block, namespace)
+    with (tmp_path / "submission.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["row_id"] for row in rows] == ["2_COR_5", "3_SSW_5"]
+    assert all(row["birds"] in {"a", "nocall"} for row in rows)
 
 
 def test_dummy_notebook_writes_sample_submission(

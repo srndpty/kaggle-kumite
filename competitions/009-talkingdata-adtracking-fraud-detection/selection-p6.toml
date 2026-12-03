@@ -1,0 +1,7 @@
+candidates = ["S00", "S01"]
+parent = "E03"
+hypothesis = "過去1時間の同一IPの件数は累積件数で見えない直近の集中を補う"
+
+[variants]
+S00 = "E03"
+S01 = "E03+hour"

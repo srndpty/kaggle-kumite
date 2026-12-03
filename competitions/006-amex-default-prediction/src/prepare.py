@@ -10,6 +10,7 @@ from zipfile import ZipFile, is_zipfile
 
 import numpy as np
 import polars as pl
+import sklearn
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from kumite.provenance import file_sha256
@@ -27,6 +28,10 @@ SIZES = {
 }
 CATS = ("B_30", "B_38", "D_114", "D_116", "D_117", "D_120", "D_126", "D_63", "D_64", "D_66", "D_68")
 C_BUDGET = 70_000_000_000
+
+
+def preparation_versions() -> dict[str, str]:
+    return {"polars": pl.__version__, "numpy": np.__version__, "sklearn": sklearn.__version__}
 
 
 def unpack(original: Path, destination: Path) -> None:
@@ -212,7 +217,7 @@ def prepare(raw: Path, output: Path) -> None:
         manifest = {
             "official": fingerprints,
             "generator": generator,
-            "polars": pl.__version__,
+            **preparation_versions(),
             "split_version": SPLIT,
             "audit": stats,
             "files": {path.name: file_sha256(path) for path in sorted(stage.glob("*.parquet"))},

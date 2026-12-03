@@ -40,3 +40,9 @@ Run-Python "$c/src/experiment.py" export --raw $d --stage p6 --run F00
 ```
 
 実験・最終評価の結果は [report.md](report.md) に記録する。
+
+### 履歴 run の証跡
+
+採点済みの E00〜S01 と F00 はコミット `6cedda1` の生成コードと準備マニフェストに対応する。履歴をローカルで再検証する場合は、そのコミットを別 worktree にチェックアウトし、保存済みの準備マニフェスト・顧客特徴・分割・run・選定・export 証跡を対応するパスに置く。履歴の再実験が必要な場合は、保存済み `experiments.jsonl` と run を保全してから空の作業コピーで実行する。
+
+現行版は準備時の NumPy・scikit-learn・Polars のバージョンを照合する。新しい実験では現行コードと固定依存環境で準備キャッシュを作成する。

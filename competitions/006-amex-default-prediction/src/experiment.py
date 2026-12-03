@@ -14,7 +14,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import polars as pl
-from prepare import CATS, ID, SEED, SIZES, SPLIT
+from prepare import CATS, ID, SEED, SIZES, SPLIT, preparation_versions
 
 from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
 from kumite.cv_run import Evaluation, Trial, publish_cv_run
@@ -73,6 +73,25 @@ RECIPES = {
 }
 
 
+TRIAL_DETAILS = {
+    "E00": ("最新の明細だけで延滞リスクの順位付けの基準を作る", "最終明細の数値・カテゴリ列を使用"),
+    "E01": (
+        "数値列の履歴平均が単月のばらつきを抑え、Gini を改善する",
+        "E00 に数値列の履歴平均を追加",
+    ),
+    "E02": ("直近2明細の変化が上位4%の陽性捕捉を改善する", "E01 に直近2明細の数値差分を追加"),
+    "E03": (
+        "陰性の学習重みを評価重みと揃えると上位4%の陽性捕捉が改善する",
+        "E01 の陰性学習重みを1から20に変更",
+    ),
+    "S00": ("親 run の保存 OOF は同じ選定指標を再現する", "P4 勝者の保存 OOF を再認証"),
+    "S01": (
+        "履歴の欠損頻度が観測値の平均を補い、順位を改善する",
+        "P4 勝者に数値列ごとの履歴欠損率を追加",
+    ),
+}
+
+
 def probabilities(p: np.ndarray, count: int) -> None:
     if p.shape != (count,) or not np.isfinite(p).all() or (p < 0).any() or (p > 1).any():
         raise ValueError("Invalid probability vector")
@@ -120,7 +139,7 @@ def prepared(path: Path, raw: Path) -> Prepared:
     metadata = json.loads(snapshot)
     if (
         metadata["generator"] != file_sha256(Path(__file__).with_name("prepare.py"))
-        or metadata["polars"] != pl.__version__
+        or any(metadata.get(name) != version for name, version in preparation_versions().items())
         or metadata["split_version"] != SPLIT
     ):
         raise ValueError("Cache generator, runtime or split differs")
@@ -294,6 +313,15 @@ def holdout_evidence(frame: pl.DataFrame, p: np.ndarray, selection: str) -> dict
     }
 
 
+def verify_holdout(directory: Path, frame: pl.DataFrame, receipt: Path, receipt_hash: str) -> None:
+    if file_sha256(receipt) != receipt_hash:
+        raise ValueError("Selection receipt changed")
+    evidence = json.loads((directory / "holdout.json").read_bytes())
+    predictions = np.load(directory / "holdout.npy", allow_pickle=False)
+    if evidence != holdout_evidence(frame, predictions, receipt_hash):
+        raise ValueError("Holdout evidence differs")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("cv", "select", "export"))
@@ -374,8 +402,7 @@ def main() -> None:
                 reservation,
                 evaluation,
                 Trial(
-                    args.run,
-                    args.run,
+                    *TRIAL_DETAILS[args.run],
                     "LightGBM",
                     "official",
                     params={
@@ -421,13 +448,7 @@ def main() -> None:
         ).write_csv(directory / "submission.csv")
 
     def validate(directory: Path) -> None:
-        evidence = json.loads((directory / "holdout.json").read_bytes())
-        p = np.load(directory / "holdout.npy", allow_pickle=False)
-        probabilities(p, holdout.height)
-        if file_sha256(receipt) != receipt_hash or evidence["scores"] != holdout_metrics(
-            holdout, p
-        ):
-            raise ValueError("Holdout replay or selection differs")
+        verify_holdout(directory, holdout, receipt, receipt_hash)
         submission = pl.read_csv(
             directory / "submission.csv", schema_overrides={ID: pl.String, "prediction": pl.Float64}
         )

@@ -19,3 +19,21 @@
 公式サンプルと同順の全件陰性提出は、2026-12-03 02:53:01（Kaggle API 表示）に受理され、Public・Private ともに MCC 0.00000 だった。公式圧縮物は 713,070,380 バイト、展開された CSV は合計 15,431,679,030 バイト。圧縮物の SHA-256 は `2c7a57cf7c03670199cc49f2c237eb86726fdbbe1ca39d25e640dcb8e5f67bd6`。
 
 [Kaggle 公式データと評価](https://www.kaggle.com/competitions/bosch-production-line-performance)
+
+## 自力の仮説検証
+
+| run | 追加特徴 | OOF MCC | 期間1 | 期間2 | 期間3 |
+|---|---|---:|---:|---:|---:|
+| E00 | 数値センサーのみ | **0.121715** | 0.157967 | 0.132438 | 0.064510 |
+| E01 | 工程時間 | 0.104034 | 0.103448 | 0.149416 | 0.058547 |
+| E02 | 通過工程 | 0.119921 | 0.124031 | 0.166046 | 0.058324 |
+| E03 | カテゴリ測定の観測数・有無 | 0.101010 | 0.112549 | 0.134359 | 0.045831 |
+
+追加特徴はいずれも期間2で改善したが、期間1・3と結合 OOF では悪化した。E02 の結合 OOF 差は −0.001795 で、期間をまたいで改善する証拠は得られなかった。実質同点の許容差は設定せず、選定には結合 OOF のスコアを用いる。
+
+## 上位解法と検証対象
+
+- 1位 Ash Hafez・Beluga は、工程別にカテゴリ測定を集約し、時刻・工程特徴や近接部品の情報を多段モデルに組み込んだ。集約対象に S32 を含む。 [本人の Kaggle write-up](https://www.kaggle.com/c/bosch-production-line-performance/forums/t/25434/1st-place-solution)
+- 3位 Data Property Avengers は、工程内の測定数・欠測数を数値化し、工程ごとの近接部品や過去・未来をまたぐ目的変数系列も使用した。 [チームの Kaggle write-up](https://www.kaggle.com/competitions/bosch-production-line-performance/writeups/data-property-avengers-3-place-solution)
+
+E04 は数値表の L3_S32 に限定し、部品ごとの非欠測センサー数を E00 に1列追加する。工程内の測定パターンが後の期間にも識別に役立つと予想する。公式上位解法の着眼点を、部品単位の予測時点に合わせた実験にした。前後の部品と目的変数系列は使わない。

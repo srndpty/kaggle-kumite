@@ -11,9 +11,9 @@
 - [x] P0. 公式データを取得し、全件陰性の Late Submission が Public・Private ともに 0.00000 で採点された。
 - [x] P1. 問題設定と EDA
 - [x] P2. 分割・リーク監査
-- [ ] P3. Baseline
-- [ ] P4. 自力の仮説検証
-- [ ] P5. 上位参加者の一次資料の調査
+- [x] P3. Baseline
+- [x] P4. 自力の仮説検証
+- [x] P5. 上位参加者の一次資料の調査
 - [ ] P6. 上位解法の着眼点の検証
 - [ ] P7. 最終評価・エラー分析
 - [ ] P8. 知見の保存
@@ -42,6 +42,9 @@ $bosch = 'competitions/013-bosch-production-line-performance/src/bosch.py'
 uv run python $bosch prepare
 uv run python $bosch audit
 foreach ($run in 'E00', 'E01', 'E02', 'E03') { uv run python $bosch cv $run }
+uv run python $bosch cv E04
+uv run python $bosch select
+uv run python $bosch export
 ```
 
 特徴キャッシュは `outputs/features/`、内外の分割、確率 OOF、二値 OOF、期間別診断は `outputs/runs/<run>/` に保存される。

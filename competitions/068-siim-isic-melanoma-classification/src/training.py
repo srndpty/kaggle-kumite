@@ -33,7 +33,7 @@ class Lesions(Dataset[tuple[Tensor, Tensor, Tensor]]):
         self.paths = [image_dir / f"{image}.jpg" for image in rows["image_name"]]
         self.metadata = torch.as_tensor(metadata, dtype=torch.float32)
         self.targets = torch.as_tensor(
-            rows["target"].to_numpy() if "target" in rows else np.zeros(len(rows)),
+            rows["target"].to_numpy(copy=True) if "target" in rows else np.zeros(len(rows)),
             dtype=torch.float32,
         )
 

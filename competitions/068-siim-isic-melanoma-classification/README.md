@@ -47,7 +47,7 @@ JPEG ZIP が揃ったら、コンペの src/prepare_data.py に訓練・テス�
 
 復元した全 JPEG と固定分割を用意したら、リポジトリルートから competitions/068-siim-isic-melanoma-classification/src/experiment.py を uv run python で実行する。位置引数は cv、select、export。cv --run E00 から各候補を実行し、select で再採点した証跡を確定する。export --run F00 は同じ証跡を検証して全量学習し、検査済みの submission.csv を公開する。既定の設定は selection.toml、分割は outputs/patient-duplicate-v1.csv、選定記録は outputs/selection.json。
 
-画像モデルは3 epoch、batch size 32、AdamW 学習率0.0001で固定した。年齢の中央値補完・標準化とカテゴリの補完・符号化は各学習 fold の中で適合する。合成 JPEG によるメタデータ候補の CV・選定・export と、公式訓練 JPEG 1枚を用いた画像の前処理・順伝播を確認した。
+画像モデルは3 epoch、batch size 32、AdamW 学習率0.0001で固定した。年齢の中央値補完・標準化とカテゴリの補完・符号化は各学習 fold の中で適合する。合成 JPEG によるメタデータ候補の CV・選定・export と、公式訓練 JPEG 1枚を使った画像の前処理、CUDA での融合モデル学習、重み保存と推論を確認した。
 
 
 固定分割の OOF は src/analyze.py に基準 run ID と候補 run ID を渡して比較できる。ROC AUC 差のグループ単位ペア bootstrap、AP、log loss、病変部位・患者当たり画像数別の誤りを出す。

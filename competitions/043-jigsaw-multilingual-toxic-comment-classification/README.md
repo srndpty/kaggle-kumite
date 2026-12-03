@@ -22,3 +22,34 @@ seed 42 の lang-text-group-v1 は本文グループを固定し、言語×ラ�
 | E03 | E00 に外側学習 fold の対象言語ラベルを追加、両ドメインの重み総和は1:1 | 全体 AUC は上がるが言語別の効果は異なる |
 
 全体 OOF ROC AUC を主指標とし、実質同点幅0.001、優先順は E01、E00、E02、E03。P6 は P4 選定対照を優先する。
+
+## 再実行
+
+独立 worktree の空の data・outputs に復元する。外部公開ラベルは D に保持する。XLM-R の固定 revision から config、model.safetensors、tokenizer.json、tokenizer_config.json、sentencepiece.bpe.model を data/encoder に置き、revision.txt に SHA を記録する。固定 revision とファイル指紋は保存した embedding-cache/manifest.json に記録している。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$c = 'competitions/043-jigsaw-multilingual-toxic-comment-classification'
+$d = 'D:/KaggleKumiteStorage/043-jigsaw-multilingual-toxic-comment-classification'
+function Run-Python {
+    uv run python @args
+    if ($LASTEXITCODE -ne 0) { throw "Python failed ($LASTEXITCODE)" }
+}
+Run-Python "$c/src/restore_raw.py" $d "$c/data"
+Run-Python "$c/src/prepare.py" "$c/data" "$c/outputs/prepared"
+Run-Python "$c/src/embeddings.py" "$c/outputs/prepared" "$c/data/encoder" "$c/outputs/embedding-cache"
+foreach ($run in 'E00','E01','E02','E03') { Run-Python "$c/src/experiment.py" cv --run $run }
+Run-Python "$c/src/experiment.py" select
+$p6 = @('--plan', "$c/selection-p6.toml", '--receipt', "$c/outputs/selection-p6.json")
+foreach ($run in 'S00','S01') { Run-Python "$c/src/experiment.py" cv --run $run @p6 }
+Run-Python "$c/src/experiment.py" select @p6
+Run-Python "$c/src/experiment.py" export --run F00 @p6
+Run-Python "$c/src/analyze.py" dev E00 E03
+Run-Python "$c/src/analyze.py" test F00 "$d/test_labels.csv"
+```
+
+既存の証跡を再採点する場合は、保存ログを保全し、埋め込みを別パスへ再生成して保存済みマニフェストと照合する。照合した配列を作業コピーの embedding-cache に置いて分析を実行する。Kaggle 推論用の Dataset と Notebook のパッケージは stage_kaggle.py が確定済み export から生成する。Kaggle CLI の Dataset 作成はパッケージディレクトリを作業ディレクトリにして実行し、Windows の Notebook push は PYTHONUTF8=1 を指定する。
+
+## 結果
+
+P4・P6 の選定、F00 と言語別診断は [実験報告](report.md) に記録した。

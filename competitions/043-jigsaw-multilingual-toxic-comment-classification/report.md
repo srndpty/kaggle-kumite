@@ -55,3 +55,9 @@ F00 の公式公開テストラベルによる全体 ROC AUC は **0.851289**。
 [実験ログ](experiments.jsonl)、[P4選定](outputs/selection.json)、[P6選定](outputs/selection-p6.json)、[E00–E03診断](outputs/E00-E03-analysis.json)、[S00–S01診断](outputs/S00-S01-analysis.json)、[ローカル外部評価](outputs/final-test-analysis.json) を保存した。F00 は [export 証跡](outputs/exports/outputs/runs/F00/export_evidence.json) から検証できる。ローカル提出 CSV の SHA-256 は 065dd30a92245ddfcb9477cc44c6af7c59132585f3555fdc9be83e2960c8c069。公式テストラベル原本の SHA-256 は 73f1e954dc85f05a39ade7fed6debb7e148453e0c6d8f0b3346bb2d685cf7cf。
 
 元の埋め込みを、同じ原本・分割・モデル・設定で再生成し、全3配列の SHA-256 が一致した。本文グループ単位の区間は固定したモデルと OOF に条件付けている。
+
+## Kaggle 最終推論と整理
+
+[Kaggle の最終 Notebook](https://www.kaggle.com/code/shion5/kumite-043-final) は、GPU 版が待機状態のため同じ推論コードと保存モデルで CPU 版を実行した。再開時の CPU 版は CANCEL_ACKNOWLEDGED で、提出履歴にはダミー採点のみがあった。最終採点は計画の代替経路である公式公開テストラベルの ROC AUC 0.851289 を採用した。
+
+ハッシュ一致を確認した埋め込み配列と Kaggle パッケージ内の重みの複製を整理した。原本、固定分割、埋め込みマニフェスト、OOF、採用重み、選定・提出用証跡を保持し、整理後も F00 の export 証跡を検証した。

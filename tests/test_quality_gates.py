@@ -1,9 +1,11 @@
 import csv
+import hashlib
 import json
 import math
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -469,8 +471,24 @@ def test_v2_seals_input_training_and_candidate_mapping(tmp_path: Path, source: S
         )
 
 
+@pytest.mark.parametrize(
+    ("basis", "greater", "tolerance", "winner"),
+    [
+        ("pooled", False, 0.0, "E01"),
+        ("pooled", True, 0.0, "E00"),
+        ("mean_fold", False, 0.0, "E00"),
+        ("mean_fold", True, 0.0, "E01"),
+        ("mean_fold", True, 0.5, "E00"),
+        ("mean_fold", True, 0.499, "E01"),
+    ],
+)
 def test_mean_fold_selection_reuses_verified_fold_scores(
-    tmp_path: Path, source: SourceSpec
+    tmp_path: Path,
+    source: SourceSpec,
+    basis: Literal["pooled", "mean_fold"],
+    greater: bool,
+    tolerance: float,
+    winner: str,
 ) -> None:
     store = RunStore(tmp_path)
     y = np.zeros(4)
@@ -482,14 +500,19 @@ def test_mean_fold_selection_reuses_verified_fold_scores(
         expected_shape=y.shape,
         data_hash="train",
     )
-    plan = SelectionPlan(("E00", "E01"), score_basis="mean_fold")
-    assert selection_plan_hash(plan) != selection_plan_hash(SelectionPlan(plan.candidates))
+    plan = SelectionPlan(("E00", "E01"), tolerance=tolerance, score_basis=basis)
+    if basis == "pooled" and tolerance == 0:
+        assert (
+            selection_plan_hash(plan)
+            == hashlib.sha256(b'{"candidates": ["E00", "E01"], "tolerance": 0.0}').hexdigest()
+        )
     for run, pred, fold_scores, pooled in (
         ("E00", [np.nan, 0, 3, 3], [0.0, 3.0], 2.0),
-        ("E01", [np.nan, 2, 1, 1], [2.0, 1.0], 4.0 / 3),
+        ("E01", [np.nan, 3, 1, 1], [3.0, 1.0], 5.0 / 3),
     ):
         record = replace(
             _record(run),
+            greater_is_better=greater,
             fold_scores=fold_scores,
             oof_score=pooled,
             split_hash=array_sha256(split_roles(len(y), splits)),
@@ -504,7 +527,7 @@ def test_mean_fold_selection_reuses_verified_fold_scores(
                 before_training=snapshot,
                 assess=assess,
             )
-    assert select_runs(store, plan, assess).winner == "E00"
-    assert select_runs(store, plan, assess).scores == {"E00": 1.5, "E01": 1.5}
+    assert select_runs(store, plan, assess).winner == winner
+    wrong_basis = "mean_fold" if basis == "pooled" else "pooled"
     with pytest.raises(ValueError, match="登録"):
-        select_runs(store, SelectionPlan(plan.candidates), assess)
+        select_runs(store, replace(plan, score_basis=wrong_basis), assess)

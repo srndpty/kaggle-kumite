@@ -15,7 +15,6 @@ import polars as pl
 from prepare import BASE, CAP, DAY, SEED
 from sklearn.metrics import roc_auc_score
 
-from kumite.checks import check_label_independence
 from kumite.crossfit import FoldOutput, Split, cross_fit_splits, split_roles
 from kumite.cv_run import Evaluation, Trial, publish_cv_run
 from kumite.paths import REPO_ROOT
@@ -101,10 +100,32 @@ class Prepared:
         return pl.read_parquet(BytesIO(checked_bytes(self.path / name, self.files[name])))
 
     def join(self, rows: pl.DataFrame) -> pl.DataFrame:
-        features = rows.join(self.features, on="row", validate="1:1", maintain_order="left")
+        features = rows.join(
+            self.features, on="row", how="inner", validate="1:1", maintain_order="left"
+        )
         if features.height != rows.height:
             raise ValueError("Missing cached feature row")
+        validate_features(features)
         return features
+
+
+def validate_features(frame: pl.DataFrame) -> None:
+    required = [name for name in COLUMNS if name != "gap"]
+    if any(frame.select(required).null_count().row(0)):
+        raise ValueError("Missing required feature values")
+    if frame.select(
+        (
+            ~pl.all_horizontal(pl.col(COLUMNS).is_finite().fill_null(True))
+            | (pl.col("ip_count") < 0)
+            | (pl.col("ip_hour") < 0)
+            | (pl.col("ip_app_count") < 0)
+            | (pl.col("ip_hour") > pl.col("ip_count"))
+            | (pl.col("ip_app_count") > pl.col("ip_count"))
+            | ((pl.col("ip_count") == 0) != pl.col("gap").is_null())
+            | (pl.col("gap") <= 0).fill_null(False)
+        ).any()
+    ).item():
+        raise ValueError("Invalid click-history features")
 
 
 def read_prepared(path: Path, raw: Path) -> Prepared:
@@ -134,6 +155,7 @@ def read_prepared(path: Path, raw: Path) -> Prepared:
 class CV:
     y: np.ndarray
     splits: list[Split]
+    rows: np.ndarray
     train: list[pl.DataFrame]
     valid: list[pl.DataFrame]
 
@@ -152,7 +174,7 @@ def cv_data(data: Prepared) -> CV:
     labels = np.zeros(len(universe), dtype=np.uint8)
     for (_, idx), frame in zip(splits, valid, strict=True):
         labels[idx] = frame["official"].to_numpy()
-    return CV(labels, splits, train, valid)
+    return CV(labels, splits, universe, train, valid)
 
 
 def plan_for(path: Path) -> tuple[SelectionPlan, dict[str, list[str]], str | None]:
@@ -263,6 +285,26 @@ def audit(frame: pl.DataFrame, values: np.ndarray) -> dict[str, object]:
     }
 
 
+def holdout_receipt(
+    frame: pl.DataFrame, values: np.ndarray, selection_digest: str
+) -> dict[str, object]:
+    return {
+        **audit(frame, values),
+        "rows_sha256": array_sha256(frame["row"].to_numpy()),
+        "labels_sha256": array_sha256(frame["official"].to_numpy()),
+        "selection_sha256": selection_digest,
+    }
+
+
+def verify_holdout(path: Path, frame: pl.DataFrame, selection_digest: str) -> None:
+    recorded = json.loads((path / "holdout.json").read_bytes())
+    actual = holdout_receipt(
+        frame, np.load(path / "holdout.npy", allow_pickle=False), selection_digest
+    )
+    if recorded != actual:
+        raise ValueError("Saved holdout evidence differs from verified evaluation")
+
+
 def submission(data: Prepared, model: lgb.Booster, columns: list[str]) -> pl.DataFrame:
     rows = data.join(data.read("test-ids.parquet"))
     predictions = rows.select("click_id").with_columns(
@@ -285,6 +327,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.action != "select" and not args.run:
         parser.error("--run is required")
+    if args.action == "export" and args.run != "F00":
+        parser.error("The isolated holdout is reserved for export F00")
     path, receipt = (
         (P4, OUTPUT / "selection.json")
         if args.stage == "p4"
@@ -330,9 +374,11 @@ def main() -> None:
 
             def fold(train_idx: np.ndarray, valid_idx: np.ndarray) -> FoldOutput:
                 train, valid = by_first_validation_row[int(valid_idx[0])]
-                changed = cv.y.copy()
-                changed[valid_idx] = 1 - changed[valid_idx]
-                check_label_independence(lambda y: (y[train_idx],), cv.y, changed)
+                if not (
+                    np.array_equal(cv.rows[train_idx], train["row"].to_numpy())
+                    and np.array_equal(cv.rows[valid_idx], valid["row"].to_numpy())
+                ):
+                    raise ValueError("Fold input row order differs from split")
                 values = (
                     control[valid_idx]
                     if control is not None
@@ -375,18 +421,24 @@ def main() -> None:
 
     selected = verify_selection(store, plan, receipt, assess)
     columns = recipes[selected.winner]
+    selection_digest = file_sha256(receipt)
 
     def write(path: Path, _winner: object) -> None:
         holdout = data.join(data.read("valid-2.parquet"))
         model = fit(data.join(data.read("fit-2.parquet")), columns)
         values = predict(model, holdout, columns)
-        (path / "holdout.json").write_text(json.dumps(audit(holdout, values)), encoding="utf-8")
+        (path / "holdout.json").write_text(
+            json.dumps(holdout_receipt(holdout, values, selection_digest)), encoding="utf-8"
+        )
         np.save(path / "holdout.npy", values)
         final = fit(data.join(data.read("fit-test.parquet")), columns)
         final.save_model(str(path / "model.txt"))
         submission(data, final, columns).write_csv(path / "submission.csv")
 
     def validate(path: Path) -> None:
+        if file_sha256(receipt) != selection_digest:
+            raise ValueError("Selection receipt changed during export")
+        verify_holdout(path, data.join(data.read("valid-2.parquet")), selection_digest)
         actual = pl.read_csv(path / "submission.csv", schema_overrides={"click_id": pl.UInt32})
         if actual.columns != ["click_id", "is_attributed"]:
             raise ValueError("Submission columns differ")

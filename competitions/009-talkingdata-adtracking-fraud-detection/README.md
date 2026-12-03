@@ -39,4 +39,12 @@ Run-Python "$c/src/experiment.py" select --raw $d --stage p6
 Run-Python "$c/src/experiment.py" export --raw $d --stage p6 --run F00
 ```
 
-履歴 run を再採点する場合は、保存済みの分割・抽出ファイルと準備マニフェストを使う。採点後に型付けを整備したため、履歴 run 用の作業コピーでは outputs/sealed-source の2ファイルを src に復元する。キャッシュ整理後は `prepare.py --output <別の出力先>` で再生成し、同じハッシュのキャッシュを復元する。Kaggle 最終提出は F00 のエクスポート済み CSV を用いる。[実験報告](report.md)
+履歴 run を再採点する場合は、保存済みの分割・抽出ファイルと準備マニフェストを使う。履歴 run 用のソースは以下のコマンドで F00 に封印された SHA-256 を確認して復元する。キャッシュ整理後は `prepare.py --output <別の出力先>` で再生成し、同じハッシュのキャッシュを復元する。Kaggle 最終提出は F00 のエクスポート済み CSV を用いる。[実験報告](report.md)
+
+```powershell
+Run-Python "$c/src/review.py" restore "$c/outputs/review-restored-source"
+Run-Python "$c/outputs/review-restored-source/prepare.py" $d --output "$c/outputs/review-cache"
+Run-Python "$c/src/review.py" diagnose "$c/outputs/review-cache" "$c/outputs/review-diagnostics.json"
+```
+
+履歴の再採点には保管済みの抽出・分割ファイルを使用する。再生成した特徴量は SHA-256 を照合する。抽出 Parquet は、同じ行・列・型・順序・値でも、書き込み条件によってバイト列が異なり得る。診断では保存 OOF とホールドアウトを再採点し、E01 の診断用再適合は保存予測との一致を検査する。隔離ホールドアウトは以後の特徴量・ハイパーパラメータ選定から隔離する。

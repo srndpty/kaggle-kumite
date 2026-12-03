@@ -51,6 +51,16 @@ def read_clicks(path: Path, *, test: bool) -> pl.DataFrame:
     ).drop("click_time")
 
 
+def label_rows(train: pl.DataFrame) -> pl.DataFrame:
+    lag = pl.col("attributed_time").dt.epoch("s") - pl.col("t")
+    return train.select(
+        "row",
+        "t",
+        pl.col("is_attributed").alias("official"),
+        ((lag >= 0) & (lag <= DAY)).fill_null(False).cast(pl.UInt8).alias("target"),
+    )
+
+
 def sample_fit(labels: pl.DataFrame, cutoff: int) -> pl.DataFrame:
     eligible = labels.filter(pl.col("t") <= cutoff - DAY)
     positive = eligible.filter(pl.col("target") == 1)
@@ -120,6 +130,8 @@ def history(clicks: pl.DataFrame) -> pl.DataFrame:
 
 
 def prepare(raw: Path, output: Path) -> None:
+    generator_path = Path(__file__)
+    generator = file_sha256(generator_path)
     if output.exists():
         raise FileExistsError(output)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
@@ -150,12 +162,7 @@ def prepare(raw: Path, output: Path) -> None:
         test_hours = set(test["hour"].unique())
         audit: dict[str, object] = {"train_range": [first, last], "test_start": test_start}
         lag = pl.col("attributed_time").dt.epoch("s") - pl.col("t")
-        labels = train.select(
-            "row",
-            "t",
-            pl.col("is_attributed").alias("official"),
-            ((lag >= 0) & (lag <= DAY)).fill_null(False).cast(pl.UInt8).alias("target"),
-        )
+        labels = label_rows(train)
         invalid = train.select(
             ((pl.col("is_attributed") == 1) != pl.col("attributed_time").is_not_null()).any(),
             (lag < 0).any().alias("negative_lag"),
@@ -230,12 +237,14 @@ def prepare(raw: Path, output: Path) -> None:
         manifest = {
             "official": originals,
             "files": {path.name: file_sha256(path) for path in sorted(ready.glob("*.parquet"))},
-            "generator": file_sha256(Path(__file__)),
+            "generator": generator,
             "polars": pl.__version__,
             "ranges": ranges,
             "audit": audit,
         }
         (ready / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+        if file_sha256(generator_path) != generator:
+            raise ValueError("Feature generator changed during preparation")
         ready.rename(output)
 
 

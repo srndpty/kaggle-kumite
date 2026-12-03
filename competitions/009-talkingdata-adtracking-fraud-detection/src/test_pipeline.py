@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
-from experiment import probabilities
-from prepare import DAY, history, sample_fit
+from experiment import fit, matrix, predict, probabilities, validate_features
+from prepare import BASE, DAY, history, label_rows, sample_fit
 
 from kumite.provenance import file_sha256
 
@@ -58,6 +58,8 @@ def test_quality_gate_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     pl.DataFrame({"click_id": [2, 9]}).write_parquet(prepared / "sample.parquet")
     pl.DataFrame(
         {"row": list(range(24)), **{name: np.arange(24) % 2 for name in experiment.COLUMNS}}
+    ).with_columns(
+        pl.when(pl.col("ip_count") == 0).then(None).otherwise(1).alias("gap")
     ).write_parquet(prepared / "features-0.parquet")
     manifest = {
         "official": {},
@@ -92,8 +94,100 @@ def test_quality_gate_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     call("export", "p6", "F00")
     export = output / "exports/outputs/runs/F00"
     assert pl.read_csv(export / "submission.csv")["click_id"].to_list() == [2, 9]
-    assert json.loads((export / "holdout.json").read_text())["rows"] == 2
+    receipt = output / "selection-p6.json"
+    holdout = experiment.read_prepared(prepared, tmp_path).join(
+        pl.read_parquet(prepared / "valid-2.parquet")
+    )
+    digest = file_sha256(receipt)
+    experiment.verify_holdout(export, holdout, digest)
+    with pytest.raises(ValueError, match="holdout evidence"):
+        experiment.verify_holdout(export, holdout.reverse(), digest)
+    with pytest.raises(ValueError, match="holdout evidence"):
+        experiment.verify_holdout(export, holdout, "changed")
+    np.save(export / "holdout.npy", np.array([np.nan, 0.4]))
+    with pytest.raises(ValueError, match="Invalid probability"):
+        experiment.verify_holdout(export, holdout, digest)
     with (prepared / "features-0.parquet").open("ab") as stream:
         stream.write(b"changed")
     with pytest.raises(ValueError, match="fingerprint"):
         call("select", "p6")
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("app", None), ("ip_app_count", 2), ("ip_hour", -1), ("gap", None), ("gap", 0)],
+)
+def test_invalid_cached_features(column: str, value: int | None) -> None:
+    from experiment import COLUMNS
+
+    frame = pl.DataFrame({name: [1, 1] for name in COLUMNS})
+    validate_features(frame)
+    with pytest.raises(ValueError, match="feature"):
+        validate_features(frame.with_columns(pl.lit(value, dtype=pl.Int64).alias(column)))
+
+
+def test_capped_negative_sampling(monkeypatch: pytest.MonkeyPatch) -> None:
+    import prepare
+
+    monkeypatch.setattr(prepare, "CAP", 3)
+    labels = pl.DataFrame({"row": list(range(10)), "t": [1] * 10, "target": [1, 1] + [0] * 8})
+    chosen = sample_fit(labels, DAY + 1)
+    assert chosen.equals(sample_fit(labels.reverse(), DAY + 1))
+    assert chosen.filter(pl.col("target") == 1)["row"].to_list() == [0, 1]
+    negative = chosen.filter(pl.col("target") == 0)
+    assert negative.height == 3
+    assert negative["weight"].sum() == pytest.approx(8.0)
+
+
+def test_changed_validation_attribution_keeps_real_fit_and_prediction() -> None:
+    from datetime import datetime, timedelta
+
+    zero = datetime(2017, 11, 6)
+    second = int(np.datetime64(zero, "s").astype(np.int64))
+    cut = second + DAY + 2000
+    rows = np.arange(404)
+    ts = np.where(rows < 400, second + rows, cut + rows)
+    frame = pl.DataFrame(
+        {
+            "row": rows,
+            "t": ts,
+            "ip": rows % 4,
+            **{name: (rows % 2) + 1 for name in BASE},
+            "is_attributed": (rows % 2).astype(np.uint8),
+            "attributed_time": [
+                zero + timedelta(seconds=int(t) - second + 1) if row % 2 else None
+                for row, t in zip(rows, ts, strict=True)
+            ],
+        }
+    )
+    changed = frame.with_columns(
+        pl.when(pl.col("t") >= cut)
+        .then(1 - pl.col("is_attributed"))
+        .otherwise(pl.col("is_attributed"))
+        .alias("is_attributed"),
+        pl.when(pl.col("t") >= cut)
+        .then(
+            pl.when(pl.col("attributed_time").is_null())
+            .then(pl.from_epoch(pl.col("t") + 1, time_unit="s"))
+            .otherwise(None)
+        )
+        .otherwise(pl.col("attributed_time"))
+        .alias("attributed_time"),
+    )
+    columns = [*BASE, "ip_count", "ip_app_count"]
+
+    def inputs(events: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+        features = history(events.select("row", "t", "ip", *BASE))
+        train = sample_fit(label_rows(events), cut).join(features, on="row").sort("row")
+        return train, features.filter(pl.col("t") >= cut).sort("row")
+
+    assert not label_rows(frame).equals(label_rows(changed))
+    train, valid = inputs(frame)
+    changed_train, changed_valid = inputs(changed)
+    assert train.equals(changed_train)
+    np.testing.assert_array_equal(matrix(valid, columns), matrix(changed_valid, columns))
+    model = fit(train, columns)
+    assert model.num_trees() > 1
+    np.testing.assert_array_equal(
+        predict(model, valid, columns), predict(fit(changed_train, columns), changed_valid, columns)
+    )

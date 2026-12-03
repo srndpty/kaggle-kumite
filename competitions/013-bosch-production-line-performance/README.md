@@ -14,9 +14,9 @@
 - [x] P3. Baseline
 - [x] P4. 自力の仮説検証
 - [x] P5. 上位参加者の一次資料の調査
-- [ ] P6. 上位解法の着眼点の検証
-- [ ] P7. 最終評価・エラー分析
-- [ ] P8. 知見の保存
+- [x] P6. 上位解法の着眼点の検証
+- [x] P7. 最終評価・エラー分析
+- [x] P8. 知見の保存
 
 ## 学習前の仮説
 
@@ -33,6 +33,10 @@
 
 外側 fold の閾値はその学習期間の内側 OOF だけで決める。検証済み全行の二値 OOF の MCC を主指標とし、同点では追加の入力表が少ない run、次いで実験番号順を優先する。
 
+## 結果
+
+採用は **E04**。L3_S32 の数値センサー観測数を1列加え、結合 OOF MCC が E00 の 0.121715 から 0.130845 に上がった。全量学習 F00 の Late Submission は **Public 0.21842、Private 0.22586**。 [実験・エラー分析](report.md) · [横断知見 K002](../../knowledge/K002-calibrate-on-submission-form.md)
+
 ## 再実行
 
 公式 ZIP は `D:\KaggleKumiteStorage\013-bosch-production-line-performance` に保管。外側 ZIP に含まれる7つの個別 ZIP から CSV を展開し、コンペの `data/` に置く。リポジトリルートから以下を実行する。
@@ -48,3 +52,4 @@ uv run python $bosch export
 ```
 
 特徴キャッシュは `outputs/features/`、内外の分割、確率 OOF、二値 OOF、期間別診断は `outputs/runs/<run>/` に保存される。
+最終モデル、選定記録、提出 CSV は `outputs/exports/outputs/runs/F00/` にある。

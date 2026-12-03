@@ -1,0 +1,7 @@
+candidates = ["S00", "S01"]
+parent = "E01"
+hypothesis = "履歴の欠損率を追加すると、観測値だけの平均が捨てた情報を回復する"
+
+[variants]
+S00 = "E01"
+S01 = "E01+missing"

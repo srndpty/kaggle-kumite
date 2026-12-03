@@ -1,0 +1,7 @@
+candidates = ["S00", "S01"]
+tolerance = 0.001
+parent_run = "E03"
+
+[variants]
+S00 = "E03"
+S01 = "E03+E02"

@@ -3,7 +3,8 @@
 import csv
 import json
 import os
-import shutil
+import platform
+from importlib.metadata import version
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +17,7 @@ from evaluation import validate_scores
 from model import build, predict
 from train import COMP, ROOT
 
-from kumite.provenance import checked_bytes
+from kumite.provenance import checked_bytes, file_sha256
 from kumite.quality_gates import verify_export
 from kumite.runs import RunStore
 
@@ -27,14 +28,21 @@ def run() -> dict[str, object]:
     record = verify_export(exports, "final-088")
     checkpoint = exports.artifact_path(record.run_id, "birdclef088-weights.pt")
     payload = checked_bytes(checkpoint, record.artifacts[checkpoint.name])
-    notebook = exports.artifact_path(record.run_id, "submit.ipynb")
+    review = output / "review-export"
+    release = json.loads((review / "review-export.json").read_text(encoding="utf-8"))
+    if release["original_export_evidence"] != record.artifacts["export_evidence.json"]:
+        raise ValueError("Reviewed Notebook is detached from its training export")
+    notebook = review / "submit.ipynb"
     source = "".join(
-        json.loads(checked_bytes(notebook, record.artifacts[notebook.name]))["cells"][0]["source"]
+        json.loads(checked_bytes(notebook, release["files"][notebook.name]))["cells"][0]["source"]
     )
-    selection = json.loads((output / "selection-final.json").read_text(encoding="utf-8"))
+    receipt = COMP / "selection-final.json"
+    selection = json.loads(checked_bytes(receipt, release["selection_sha256"]))
     winner = RunStore(COMP)
     inputs = winner.artifact_path(selection["winner"], "inputs.json")
-    manifest = json.loads(inputs.read_text(encoding="utf-8"))
+    manifest = json.loads(
+        checked_bytes(inputs, winner.record(selection["winner"]).artifacts["inputs.json"])
+    )
     sample = checked_bytes(ROOT / "sample_submission.csv", manifest["sample_submission.csv"])
     species = next(csv.reader(StringIO(sample.decode("utf-8-sig"))))[1:]
     with TemporaryDirectory(dir=output, prefix="cpu-benchmark-") as temp:
@@ -44,13 +52,16 @@ def run() -> dict[str, object]:
         test.mkdir(parents=True)
         (mount / "sample_submission.csv").write_bytes(sample)
         (root / checkpoint.name).write_bytes(payload)
-        recordings = sorted((ROOT / "train_soundscapes").glob("*.ogg"))
+        recordings = sorted(file for file in manifest if file.startswith("train_soundscapes/"))
+        source_hashes = {file: manifest[file] for file in recordings}
         if not recordings:
             raise ValueError("Missing benchmark audio")
+        verified = {
+            file: checked_bytes(ROOT / file, digest) for file, digest in source_hashes.items()
+        }
         for i in range(600):
-            shutil.copyfile(
-                recordings[i % len(recordings)],
-                test / f"BC2026_Test_{i:04d}_S99_20250101_000000.ogg",
+            (test / f"BC2026_Test_{i:04d}_S99_20250101_000000.ogg").write_bytes(
+                verified[recordings[i % len(recordings)]]
             )
         cwd = Path.cwd()
         try:
@@ -74,30 +85,55 @@ def run() -> dict[str, object]:
             (7200, len(species)), np.asarray([row[1:] for row in result_rows], dtype=np.float32)
         )
 
-    focal_files: dict[str, str] = {}
-    for row in rows(checked_bytes(ROOT / "train.csv", manifest["train.csv"])):
-        focal_files.setdefault(row["primary_label"], f"train_audio/{row['filename']}")
+    focal_files: dict[str, tuple[int, str]] = {}
+    metadata = list(rows(checked_bytes(ROOT / "train.csv", manifest["train.csv"])))
+    for i, row in enumerate(metadata):
+        focal_files.setdefault(row["primary_label"], (i, f"train_audio/{row['filename']}"))
+    p = record.params
+    rng = np.random.default_rng(p["seed"])
+    used = {
+        int(i)
+        for _ in range(p["steps"])
+        for i in rng.integers(len(metadata), size=p["windows"] // 4)[:3]
+    }
+    subsets = {kind: {"recordings": 0, "top1": 0, "top5": 0} for kind in ("sampled", "not_sampled")}
     torch.set_num_threads(4)
     device = torch.device("cpu")
     net = build(len(species)).eval()
     net.load_state_dict(torch.load(BytesIO(payload), map_location=device, weights_only=True))
-    top1 = top5 = 0
     columns = {code: i for i, code in enumerate(species)}
-    for label, file in focal_files.items():
+    for label, (index, file) in focal_files.items():
         wave = audio(checked_bytes(ROOT / file, manifest[file]))
         starts = np.linspace(0, max(0, len(wave) - WINDOW), 4, dtype=np.int64)
         scores = predict(net, np.stack([crop(wave, int(start)) for start in starts]), device)
         order = np.argsort(-scores.max(axis=0), kind="stable")
-        top1 += int(order[0] == columns[label])
-        top5 += int(columns[label] in order[:5])
+        subset = subsets["sampled" if index in used else "not_sampled"]
+        subset["recordings"] += 1
+        subset["top1"] += int(order[0] == columns[label])
+        subset["top5"] += int(columns[label] in order[:5])
     return {
         "recordings": 600,
         "rows": len(result_rows),
         "cpu_threads": 4,
         "cpu_seconds": elapsed,
         "focal_recordings": len(focal_files),
-        "focal_top1": top1,
-        "focal_top5": top5,
+        "focal_subsets": subsets,
+        "historical_unique_focal": len(used),
+        "archive": {
+            "original_export_evidence": record.artifacts["export_evidence.json"],
+            "review_release_sha256": file_sha256(review / "review-export.json"),
+            "notebook_sha256": release["files"][notebook.name],
+            "selection_sha256": release["selection_sha256"],
+        },
+        "audio_sha256": source_hashes,
+        "environment": {
+            "cpu": platform.processor(),
+            "python": platform.python_version(),
+            "torch": str(torch.__version__),
+            "soundfile": version("soundfile"),
+            "librosa": version("librosa"),
+        },
+        "timed_scope": "Notebook execution including checkpoint load, OGG decode and CSV write; excludes fixture creation and validation",
     }
 
 

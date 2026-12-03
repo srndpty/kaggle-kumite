@@ -38,8 +38,9 @@ Invoke-088 src/train.py select
 Invoke-088 src/finalize.py cv
 Invoke-088 src/finalize.py select
 Invoke-088 src/finalize.py export --owner shion5
-Invoke-088 src/benchmark.py
 ```
+
+確定済み E03 のレビュー診断は保存データと証跡のある作業コピーで実行する。`src/diagnose.py` は OOF ペア分解とグループ bootstrap を再現する。`src/audit_history.py` は当時の Git オブジェクトと証跡を照合する。`src/release.py` は既存重みから新規の `outputs/review-export` を生成し、`src/benchmark.py` はその Notebook の CPU 実行を計測する。
 
 ## 進捗
 

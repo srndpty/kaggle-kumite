@@ -10,11 +10,13 @@ from pathlib import Path
 import numpy as np
 import torch
 from dataset import Dataset
-from model import fit
+from model import Training, fit, require_training_sources
+from submission import preview_ids
 from submission import write as write_notebook
-from train import COMP, ROOT, TRIALS, assess, plan_from, run_cv, source
+from train import COMP, ROOT, TRIALS, Trial, assess, plan_from, run_cv, source, training_environment
 
 from kumite.experiments import ExperimentRecord
+from kumite.paths import REPO_ROOT
 from kumite.provenance import checked_bytes, code_version, file_sha256
 from kumite.quality_gates import (
     SelectionPlan,
@@ -83,34 +85,46 @@ def p4_contract(store: RunStore, data: Dataset) -> tuple[str, dict[str, object]]
     }
 
 
+def recorded_training(record: ExperimentRecord) -> Training:
+    require_training_sources(REPO_ROOT, record.params.get("training_sources"))
+    if record.params.get("environment") != training_environment():
+        raise ValueError("Training environment differs from CV")
+    return Training(**record.params["training"])
+
+
 def export(store: RunStore, data: Dataset, plan: SelectionPlan, owner: str) -> Path:
     judge = partial(assess, data)
     selection = verify_selection(store, plan, FINAL_RECEIPT, judge)
-    spec = source(store.record(selection.winner).params, FINAL_PLAN)
+    selected = store.record(selection.winner)
+    config = recorded_training(selected)
+    preview = preview_ids(
+        checked_bytes(ROOT / "sample_submission.csv", data.table_hashes["sample_submission.csv"])
+    )
+    spec = source(selected.params, FINAL_PLAN)
 
     def write(path: Path, record: ExperimentRecord) -> None:
         p = record.params
         device = torch.device(str(p["device"]))
-        net, losses = fit(
+        net, losses, exposure = fit(
             data,
             np.arange(len(data.windows)),
-            mil=p["mil"],
-            strong=p["strong"],
+            config=config,
             device=device,
-            steps=p["steps"],
-            frequency_mask=p.get("frequency_mask", False),
         )
         checkpoint = path / "birdclef088-weights.pt"
         torch.save(net.cpu().state_dict(), checkpoint)
+        (path / "exposure.json").write_text(json.dumps(exposure), encoding="utf-8")
         (path / "loss.json").write_text(json.dumps(losses), encoding="utf-8")
-        write_notebook(path, data.species, owner, weights_hash=file_sha256(checkpoint))
+        write_notebook(
+            path, data.species, owner, preview=preview, weights_hash=file_sha256(checkpoint)
+        )
 
     def validate(path: Path) -> None:
         from submission import code
 
         data.verify_tables()
         notebook = json.loads((path / "submit.ipynb").read_text(encoding="utf-8"))
-        expected = code(data.species, file_sha256(path / "birdclef088-weights.pt"))
+        expected = code(data.species, file_sha256(path / "birdclef088-weights.pt"), preview=preview)
         if len(notebook["cells"]) != 1 or "".join(notebook["cells"][0]["source"]) != expected:
             raise ValueError("Notebook source differs")
         compile(expected, "submit.ipynb", "exec")
@@ -135,6 +149,7 @@ def export(store: RunStore, data: Dataset, plan: SelectionPlan, owner: str) -> P
         required_outputs=(
             "birdclef088-weights.pt",
             "loss.json",
+            "exposure.json",
             "submit.ipynb",
             "kernel-metadata.json",
         ),
@@ -152,6 +167,8 @@ def main() -> None:
     plan = plan_from(FINAL_PLAN)
     winner, contract = p4_contract(store, data)
     if args.action == "cv":
+        parent = store.record(winner)
+        config = recorded_training(parent)
         if plan.candidates != (*[f"{run}-final" for run in TRIALS], "E04-final"):
             raise ValueError("Unexpected final experiment candidates")
         existing = {record.run_id for record in store.records()}
@@ -161,8 +178,9 @@ def main() -> None:
                 print(replicate(store, data, plan, original, run, contract), flush=True)
         if "E04-final" not in existing:
             record = store.record(winner)
-            variant = replace(
-                TRIALS[winner],
+            variant = Trial(
+                mil=config.mil,
+                strong=config.strong,
                 frequency_mask=True,
                 hypothesis="４メル帯域を隠すと周波数特性の変動への頑健性が上がる",
             )
@@ -173,7 +191,7 @@ def main() -> None:
                     variant,
                     FINAL_PLAN,
                     device=torch.device(str(record.params["device"])),
-                    steps=record.params["steps"],
+                    training=replace(config, frequency_mask=True),
                     inputs={f"{winner}/{CV_EVIDENCE}": record.artifacts[CV_EVIDENCE]},
                     contract=contract,
                 ),

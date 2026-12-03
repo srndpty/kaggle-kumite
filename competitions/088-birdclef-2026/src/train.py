@@ -10,9 +10,9 @@ from time import perf_counter
 
 import numpy as np
 import torch
-from dataset import RATE, SEED, Dataset, crop, site_day
+from dataset import RATE, Dataset, crop, site_day
 from evaluation import auc_columns, macro_auc, validate_scores
-from model import LEARNING_RATE, STEPS, WINDOWS_PER_STEP, fit, predict
+from model import STEPS, Training, fit, predict, training_sources
 from numpy.typing import NDArray
 
 from kumite.experiments import ExperimentRecord
@@ -134,6 +134,17 @@ def assess(
     ], macro_auc(data.targets, oof)
 
 
+def training_environment() -> dict[str, object]:
+    return {
+        "torch": str(torch.__version__),
+        "cuda": torch.version.cuda,
+        "cudnn": torch.backends.cudnn.version(),
+        "soundfile": version("soundfile"),
+        "librosa": version("librosa"),
+        "numpy": version("numpy"),
+    }
+
+
 def run_cv(
     data: Dataset,
     run_id: str,
@@ -145,24 +156,18 @@ def run_cv(
     store: RunStore | None = None,
     inputs: dict[str, str] | None = None,
     contract: dict[str, object] | None = None,
+    training: Training | None = None,
 ) -> Path:
     store = RunStore(COMP) if store is None else store
+    config = training or Training(trial.mil, trial.strong, trial.frequency_mask, steps)
     settings: dict[str, object] = {
         **asdict(trial),
         "device": str(device),
-        "steps": steps,
-        "seed": SEED,
-        "windows": WINDOWS_PER_STEP,
-        "learning_rate": LEARNING_RATE,
+        "training": asdict(config),
+        "training_sources": training_sources(REPO_ROOT),
         "rate": RATE,
         "fft": {"fft": 512, "hop": 160, "window": 400, "bands": 40},
-        "environment": {
-            "torch": str(torch.__version__),
-            "cuda": torch.version.cuda,
-            "cudnn": torch.backends.cudnn.version(),
-            "soundfile": version("soundfile"),
-            "librosa": version("librosa"),
-        },
+        "environment": training_environment(),
         **(contract or {}),
     }
     dependencies = inputs or {}
@@ -171,20 +176,19 @@ def run_cv(
     with reserve_cv(store, run_id, spec, dependencies, plan_from(plan_path)) as (reservation, seal):
         oof = np.full(data.targets.shape, np.nan, dtype=np.float32)
         histories = []
+        exposures = []
         fold_scores = []
         for fold in range(3):
             held = np.flatnonzero(data.folds == fold)
-            net, losses = fit(
+            net, losses, exposure = fit(
                 data,
                 np.flatnonzero(data.folds != fold),
-                mil=trial.mil,
-                strong=trial.strong,
+                config=config,
                 device=device,
-                steps=steps,
-                frequency_mask=trial.frequency_mask,
             )
             oof[held] = predict_rows(data, net, held, device)
             histories.append(losses)
+            exposures.append(exposure)
             fold_scores.append(macro_auc(data.targets[held], oof[held]))
             print(f"{run_id} fold {fold}: {fold_scores[-1]:.6f}", flush=True)
         summary = evaluate(data, oof)
@@ -197,7 +201,7 @@ def run_cv(
             data_hash=data.data_hash,
             split_version="site-day-3-v1",
             split_hash=array_sha256(data.folds),
-            seed=SEED,
+            seed=config.seed,
             hypothesis=trial.hypothesis,
             changed_one_thing=trial.hypothesis,
             model="log-mel small CNN",
@@ -218,6 +222,7 @@ def run_cv(
                 "inputs": data.manifest,
                 "metrics": summary,
                 "loss": histories,
+                "exposure": exposures,
             }.items():
                 (path / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
 

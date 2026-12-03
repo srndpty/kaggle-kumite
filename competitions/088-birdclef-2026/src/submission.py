@@ -1,7 +1,9 @@
 """Kaggle 用のオフライン CPU Notebook を生成する。"""
 
+import csv
 import inspect
 import json
+from io import StringIO
 from pathlib import Path
 
 import dataset
@@ -15,9 +17,18 @@ from kumite.provenance import checked_bytes
 SLUG = "birdclef-2026"
 
 
-def code(species: list[str], weights_hash: str = "") -> str:
+def preview_ids(payload: bytes) -> tuple[str, ...]:
+    rows = csv.reader(StringIO(payload.decode("utf-8-sig")))
+    next(rows)
+    return tuple(row[0] for row in rows)
+
+
+def code(species: list[str], weights_hash: str = "", *, preview: tuple[str, ...]) -> str:
+    if not preview or len(set(preview)) != len(preview):
+        raise ValueError("Expected unique official preview IDs")
     common = """
 import csv
+import re
 from pathlib import Path
 
 roots = [path for path in Path("/kaggle/input").glob("**/birdclef-2026")
@@ -30,13 +41,21 @@ with (root / "sample_submission.csv").open(encoding="utf-8-sig", newline="") as 
 if sample[0] != ["row_id", *SPECIES] or len({row[0] for row in sample[1:]}) != len(sample) - 1:
     raise ValueError("Invalid sample submission")
 files = sorted((root / "test_soundscapes").glob("*.ogg"))
+sample_ids = tuple(row[0] for row in sample[1:])
+pattern = re.compile(SOUNDSCAPE)
 ids = []
 scores = []
 if files:
     for file in files:
+        if "_Test_" not in file.name or pattern.fullmatch(file.name) is None:
+            raise ValueError(f"Invalid test soundscape filename: {file.name}")
         ids.extend(f"{file.stem}_{end}" for end in range(5, 61, 5))
+    if sample_ids != PREVIEW_IDS and set(ids) != set(sample_ids):
+        raise ValueError("Audio files do not cover the full sample IDs")
 else:
-    ids = [row[0] for row in sample[1:]]
+    if sample_ids != PREVIEW_IDS:
+        raise ValueError("Missing audio outside official preview")
+    ids = list(sample_ids)
 if not ids or len(set(ids)) != len(ids):
     raise ValueError("Invalid test IDs")
 """
@@ -89,7 +108,7 @@ else:
         models = ""
         inference = "\nscores = [[0.5] * len(SPECIES) for _ in ids]\n"
     return (
-        f"SPECIES = {species!r}\n"
+        f"SPECIES = {species!r}\nPREVIEW_IDS = {preview!r}\nSOUNDSCAPE = {dataset.SOUNDSCAPE.pattern!r}\n"
         + models
         + common
         + inference
@@ -102,9 +121,11 @@ with Path("submission.csv").open("w", encoding="utf-8", newline="") as stream:
     )
 
 
-def write(path: Path, species: list[str], owner: str, *, weights_hash: str = "") -> None:
+def write(
+    path: Path, species: list[str], owner: str, *, preview: tuple[str, ...], weights_hash: str = ""
+) -> None:
     name = "final" if weights_hash else "dummy"
-    source = code(species, weights_hash)
+    source = code(species, weights_hash, preview=preview)
     config = {
         "kernel_id": f"{owner}/kumite-088-{name}",
         "title": f"Kumite 088 {name.title()}",

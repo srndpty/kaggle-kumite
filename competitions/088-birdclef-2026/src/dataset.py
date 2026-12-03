@@ -147,7 +147,15 @@ class Dataset:
         self.audio_hashes = {path: file_sha256(path) for path in self.focal + paths}
         if {self.audio_hashes[p] for p in self.focal} & {self.audio_hashes[p] for p in paths}:
             raise ValueError("Focal and evaluation audio overlap")
-        decoded_digests = {path: sha256(self.read(path).tobytes()).hexdigest() for path in paths}
+        endpoints: dict[Path, int] = {}
+        for window in self.windows:
+            endpoints[window.path] = max(endpoints.get(window.path, 0), window.end * RATE)
+        decoded_digests = {}
+        for path, endpoint in endpoints.items():
+            wave = self.read(path)
+            if endpoint > len(wave):
+                raise ValueError(f"Annotation extends past audio: {path}")
+            decoded_digests[path] = sha256(wave.tobytes()).hexdigest()
         self.groups = grouped(paths, decoded_digests)
         self.folds = multilabel_group_folds(
             [self.groups[w.path] for w in self.windows], self.targets, n_folds=3, seed=SEED

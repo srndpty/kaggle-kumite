@@ -1,0 +1,19 @@
+{
+  "cv_source": {
+    "competitions/088-birdclef-2026/src/model.py": "caa09adcf14026ea7fb345b8c37e75a5ed5ad600c539cfb82368a569198d217f",
+    "competitions/088-birdclef-2026/src/dataset.py": "8474b4419d846db65d000c6181eaffe966271401433af06f00190e35eb84663d",
+    "src/kumite/audio.py": "3896edfbce9b97eb7d25d1a7ee6d30aba013ae984d56f38d6428e87f06b893e1",
+    "uv.lock": "02d453e8894a095b5769edba120727d94819a140d0561faa8cc55f4728dd14d7"
+  },
+  "export_source": {
+    "competitions/088-birdclef-2026/src/model.py": "9a1bcdcf77bc94a4f7ef65b9e14130335f956b9fd76a63c7a9b361426f64dee0",
+    "competitions/088-birdclef-2026/src/dataset.py": "8474b4419d846db65d000c6181eaffe966271401433af06f00190e35eb84663d",
+    "src/kumite/audio.py": "3896edfbce9b97eb7d25d1a7ee6d30aba013ae984d56f38d6428e87f06b893e1",
+    "uv.lock": "02d453e8894a095b5769edba120727d94819a140d0561faa8cc55f4728dd14d7"
+  },
+  "cv_commit": "fca3dbd",
+  "export_commit": "db5b2ef",
+  "identical_cpu_updates": 2,
+  "cv_evidence": "158465254a62ef1c8c06dc19db52eb19f661457c90d8684b7e0d8c99296f8493",
+  "export_evidence": "7eac6161e804691bb146242f407c4046e39f75f1a7fdfd4fa2ad224f21425d46"
+}

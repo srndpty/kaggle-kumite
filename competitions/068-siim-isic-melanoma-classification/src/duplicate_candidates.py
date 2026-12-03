@@ -4,8 +4,10 @@ import argparse
 import csv
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 from prepare_data import expected_ids
 
@@ -13,15 +15,18 @@ MAX_DISTANCE = 4
 BANDS = (13, 13, 13, 13, 12)
 
 
-def difference_hash(path: Path) -> int:
+def signature(path: Path) -> tuple[int, np.ndarray]:
     with Image.open(path) as image:
-        pixels = image.convert("L").resize((9, 8), Image.Resampling.LANCZOS).tobytes()
+        image.draft("RGB", (128, 128))
+        rgb = image.convert("RGB")
+        thumbnail = np.asarray(rgb.resize((16, 16), Image.Resampling.LANCZOS), dtype=np.int16)
+        pixels = rgb.convert("L").resize((9, 8), Image.Resampling.LANCZOS).tobytes()
     result = 0
     for row in range(8):
         for column in range(8):
             offset = row * 9 + column
             result = (result << 1) | int(pixels[offset] > pixels[offset + 1])
-    return result
+    return result, thumbnail
 
 
 def close_pairs(hashes: Iterable[tuple[str, int]]) -> Iterator[tuple[str, str, int]]:
@@ -49,13 +54,19 @@ def main() -> None:
     data = Path(__file__).resolve().parents[1] / "data"
     image_dir = data / "jpeg" / "train"
     ids = sorted(expected_ids(data, "train"))
-    hashes = ((image, difference_hash(image_dir / f"{image}.jpg")) for image in ids)
+    paths = (image_dir / f"{image}.jpg" for image in ids)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(".partial")
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        signatures = dict(zip(ids, workers.map(signature, paths), strict=True))
+    hashes = ((name, value[0]) for name, value in signatures.items())
     with temporary.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(("image_a", "image_b", "distance"))
-        writer.writerows(close_pairs(hashes))
+        for first, second, distance in close_pairs(hashes):
+            difference = np.abs(signatures[first][1] - signatures[second][1])
+            if difference.mean() <= 2.5 and difference[4:12, 4:12].mean() <= 3.5:
+                writer.writerow((first, second, distance))
     temporary.replace(args.output)
 
 

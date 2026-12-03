@@ -30,3 +30,4 @@ E02 と E05 の外部比較は未検証。事後診断では3 fold 平均の E05
 | コンペ | Run | 結果 |
 |---|---|---|
 | [#084 Freesound Audio Tagging 2019](../competitions/084-freesound-audio-tagging-2019/report.md) | E01・E02・E05 | 段階学習は混合に対して OOF lwlrap +0.01083 |
+| [#088 BirdCLEF+ 2026](../competitions/088-birdclef-2026/report.md) | E00・E02・E03 | 短い録音だけの E00 に対し、注釈付き環境音窓を25%混ぜた E02 は OOF macro ROC-AUC 0.503977 → 0.638049。録音単位 pooling を加えた E03 は0.649173。学習の順序は比較していない |

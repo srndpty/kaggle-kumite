@@ -24,7 +24,7 @@
 
 1. 利用する依存を `RunStore.input_hashes(parent, *names)` で `{"run_id/ファイル名": ハッシュ}` にする。依存の読み出しには `artifact_path` または `load_array` を使う。
 2. `SourceSpec(root, files, settings)` に、CV と export で共有するコードのファイル一覧と実効設定を渡す。モデル、特徴量、前処理、評価・閾値・推論のコードと、使用する共有モジュール、設定ファイル、依存ロックファイルを対象にする。パスは root 相対の POSIX 形式。設定は JSON にできる値とし、学習と export が同じ設定オブジェクトを参照する。CV と全量学習で異なる処理は共有ソースに両方の入口を置き、ラウンド数などの変換規則を設定またはコードに固定する。
-3. `with reserve_cv(store, run_id, source, inputs, plan) as (reservation, start):` の中で学習する。予約後に親のログと実ファイル、推移的な依存と循環を検査し、ファイルの SHA-256 と実効設定を採取する。`plan` には比較実験の前に commit した `SelectionPlan` を渡す。学習開始時の計画ハッシュは CV 証跡に封入する。
+3. `with reserve_cv(store, run_id, source, inputs, plan) as (reservation, start):` の中で学習する。予約後に親のログと実ファイル、推移的な依存と循環を検査し、ファイルの SHA-256 と実効設定を採取する。`plan` には比較実験の前に commit した `SelectionPlan` を渡す。学習開始時の計画ハッシュは CV 証跡に封入する。 選定は既定で全検証行の OOF 指標を使う。fold 指標の単純平均を使う場合は score_basis="mean_fold" を事前計画に指定する。いずれも保存 OOF から再計算する。
 4. 同じ予約の中で `publish_gated_cv(store, reservation, record, write, source=source, before_training=start, assess=assess)` を呼ぶ。保存用一時ディレクトリから OOF を再採点し、fold 別・全体のスコアを絶対誤差 1e-12 で照合する。依存宣言と実ファイル、学習前後のソース・設定も照合する。成功時は実験ログの不変項目、成果物一覧とハッシュ、ソースと設定を `cv_evidence.json` に封入する。確定処理は `RunStore` を使う。
 5. 行順 OOF で既存の `publish_cv_run` を使う場合は `gate=(source, start, expected_oof_shape)` を渡す。分割ハッシュに `array_sha256(split_roles(n_rows, splits))` を使う。期待形状は評価仕様から決める。クエリ予測の形状、確率の範囲・和、提出ファイルの行 ID と順序はコンペ側で検査する。
 

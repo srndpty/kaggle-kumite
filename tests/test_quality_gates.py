@@ -467,3 +467,44 @@ def test_v2_seals_input_training_and_candidate_mapping(tmp_path: Path, source: S
             required_outputs=("submission.csv",),
             validate_outputs=lambda _: None,
         )
+
+
+def test_mean_fold_selection_reuses_verified_fold_scores(
+    tmp_path: Path, source: SourceSpec
+) -> None:
+    store = RunStore(tmp_path)
+    y = np.zeros(4)
+    splits = [(np.array([0]), np.array([1])), (np.array([0]), np.array([2, 3]))]
+    assess = dense_oof(
+        y,
+        splits,
+        lambda actual, pred: float(np.abs(actual - pred).mean()),
+        expected_shape=y.shape,
+        data_hash="train",
+    )
+    plan = SelectionPlan(("E00", "E01"), score_basis="mean_fold")
+    assert selection_plan_hash(plan) != selection_plan_hash(SelectionPlan(plan.candidates))
+    for run, pred, fold_scores, pooled in (
+        ("E00", [np.nan, 0, 3, 3], [0.0, 3.0], 2.0),
+        ("E01", [np.nan, 2, 1, 1], [2.0, 1.0], 4.0 / 3),
+    ):
+        record = replace(
+            _record(run),
+            fold_scores=fold_scores,
+            oof_score=pooled,
+            split_hash=array_sha256(split_roles(len(y), splits)),
+        )
+        with reserve_cv(store, run, source, {}, plan) as (reservation, snapshot):
+            publish_gated_cv(
+                store,
+                reservation,
+                record,
+                lambda path, pred=pred: np.save(path / "oof.npy", pred),
+                source=source,
+                before_training=snapshot,
+                assess=assess,
+            )
+    assert select_runs(store, plan, assess).winner == "E00"
+    assert select_runs(store, plan, assess).scores == {"E00": 1.5, "E01": 1.5}
+    with pytest.raises(ValueError, match="登録"):
+        select_runs(store, SelectionPlan(plan.candidates), assess)

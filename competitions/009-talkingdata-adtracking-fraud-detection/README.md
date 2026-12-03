@@ -21,6 +21,8 @@
 
 ## 再現
 
+公式3ファイルは Kaggle CLI の `competitions download -c talkingdata-adtracking-fraud-detection -f <ファイル名> -p <Dの原本ディレクトリ>` で個別に取得する。この配布では拡張子が .csv の ZIP が返る。原本を保管し、以下は保存済み run と重ならない作業コピーで実行する。
+
 ```powershell
 $c = 'competitions/009-talkingdata-adtracking-fraud-detection'
 $d = 'D:/KaggleKumiteStorage/009-talkingdata-adtracking-fraud-detection'
@@ -36,3 +38,5 @@ foreach ($run in 'S00','S01') { Run-Python "$c/src/experiment.py" cv --raw $d --
 Run-Python "$c/src/experiment.py" select --raw $d --stage p6
 Run-Python "$c/src/experiment.py" export --raw $d --stage p6 --run F00
 ```
+
+履歴 run を再採点する場合は、保存済みの分割・抽出ファイルと準備マニフェストを使う。採点後に型付けを整備したため、履歴 run 用の作業コピーでは outputs/sealed-source の2ファイルを src に復元する。キャッシュ整理後は `prepare.py --output <別の出力先>` で再生成し、同じハッシュのキャッシュを復元する。Kaggle 最終提出は F00 のエクスポート済み CSV を用いる。[実験報告](report.md)

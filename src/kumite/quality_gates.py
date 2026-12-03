@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from io import BytesIO
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 import numpy as np
 
@@ -186,6 +186,7 @@ class SelectionPlan:
     candidates: tuple[str, ...]
     tolerance: float = 0.0
     configuration: Mapping[str, object] | None = None
+    score_basis: Literal["pooled", "mean_fold"] = "pooled"
 
 
 def _plan_document(plan: SelectionPlan) -> dict[str, object]:
@@ -195,6 +196,8 @@ def _plan_document(plan: SelectionPlan) -> dict[str, object]:
     }
     if plan.configuration is not None:
         document["configuration"] = dict(plan.configuration)
+    if plan.score_basis != "pooled":
+        document["score_basis"] = plan.score_basis
     return document
 
 
@@ -212,6 +215,8 @@ def selection_plan_hash(plan: SelectionPlan) -> str:
         raise ValueError("選定候補は重複なく 1 件以上必要です")
     if not math.isfinite(plan.tolerance) or plan.tolerance < 0:
         raise ValueError("選定の許容差は有限の非負値が必要です")
+    if plan.score_basis not in ("pooled", "mean_fold"):
+        raise ValueError("選定指標が不正です")
     canonical = _json(_plan_document(plan))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
@@ -301,7 +306,7 @@ def verify_cv_run(store: RunStore, run_id: str, assess: AssessOOF) -> Experiment
 
 def _verify_cv_run(
     store: RunStore, run_id: str, assess: AssessOOF
-) -> tuple[ExperimentRecord, float, str | None]:
+) -> tuple[ExperimentRecord, Scores, str | None]:
     validate_run_id(run_id)
     record = store.record(run_id)
     evidence, _, sealed_plan = _read_evidence(store, record)
@@ -313,7 +318,7 @@ def _verify_cv_run(
     verify_dependencies(store, record.inputs, run_id=run_id)
     scores = assess(paths.__getitem__, record)
     _verify_scores(record, scores)
-    return record, scores[1], sealed_plan
+    return record, scores, sealed_plan
 
 
 def dense_oof(
@@ -375,7 +380,10 @@ def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Sele
     records = [record for record, _, _ in verified]
     for record in records[1:]:
         compare_runs(records[0], record)
-    scores = {record.run_id: score for record, score, _ in verified}
+    scores = {
+        record.run_id: math.fsum(folds) / len(folds) if plan.score_basis == "mean_fold" else score
+        for record, (folds, score), _ in verified
+    }
     direction = 1 if records[0].greater_is_better else -1
     best = max(direction * value for value in scores.values())
     winner = next(

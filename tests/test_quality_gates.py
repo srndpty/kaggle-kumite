@@ -13,6 +13,7 @@ from kumite.experiments import ExperimentRecord, compare_runs
 from kumite.provenance import array_sha256, file_sha256
 from kumite.quality_gates import (
     Artifact,
+    ExecutionContract,
     Scores,
     SelectionPlan,
     SourceSpec,
@@ -25,6 +26,7 @@ from kumite.quality_gates import (
     verify_cv_run,
     verify_dependencies,
     verify_export,
+    verify_parent_execution,
     verify_selection,
     write_selection,
 )
@@ -415,3 +417,53 @@ def test_custom_oof_can_verify_keyed_image_records(tmp_path: Path, source: Sourc
                     assess=assess,
                 )
     assert verify_cv_run(store, "image", assess).run_id == "image"
+
+
+def test_v2_seals_input_training_and_candidate_mapping(tmp_path: Path, source: SourceSpec) -> None:
+    store = RunStore(tmp_path)
+    (tmp_path / QUALITY_GATE_MARKER).write_text("version = 2\n", encoding="utf-8")
+    digest = "a" * 64
+    plan = SelectionPlan(("A",), configuration={"variants": {"A": "base"}})
+    contract = ExecutionContract(digest, {"epochs": 3})
+    with pytest.raises(ValueError, match="再学習契約"), reserve_cv(store, "A", source, {}, plan):
+        pytest.fail("Missing contract was accepted")
+    source = replace(source, execution=contract)
+    with pytest.raises(ValueError, match="入力指紋"):
+        _publish(store, source, _record("A"), plan=plan)
+
+    record = replace(_record("A"), data_hash=digest)
+    assess = dense_oof(
+        Y, SPLITS, lambda y, p: float(np.abs(y - p).mean()), expected_shape=(3,), data_hash=digest
+    )
+    with reserve_cv(store, "A", source, {}, plan) as (reservation, snapshot):
+        publish_gated_cv(
+            store,
+            reservation,
+            record,
+            lambda path: np.save(path / "oof.npy", [np.nan, 5.0, 5.0]),
+            source=source,
+            before_training=snapshot,
+            assess=assess,
+        )
+    verify_parent_execution(store, "A", contract)
+    with pytest.raises(ValueError, match="親 CV"):
+        verify_parent_execution(store, "A", ExecutionContract(digest, {"epochs": 4}))
+    mismatch = replace(plan, configuration={"variants": {"A": "different"}})
+    with pytest.raises(ValueError, match="選定計画"):
+        select_runs(store, mismatch, assess)
+    receipt = tmp_path / "selection.json"
+    write_selection(receipt, select_runs(store, plan, assess))
+    with pytest.raises(ValueError, match="ソースまたは設定"):
+        publish_export(
+            store,
+            "final",
+            plan=plan,
+            receipt=receipt,
+            assess=assess,
+            source=replace(source, execution=ExecutionContract(digest, {"epochs": 4})),
+            write=lambda _path, _winner: pytest.fail(
+                "Retraining started under a different contract"
+            ),
+            required_outputs=("submission.csv",),
+            validate_outputs=lambda _: None,
+        )

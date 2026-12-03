@@ -17,6 +17,8 @@ Porto Seguroで陽性重みを学習foldの陰性数÷陽性数（約26.44）に
 
 #086 BirdCLEF 2021 では、録音地点の種頻度を使ったオッズ補正で、上位５種に正解を含む鳥声あり窓が13件から112件へ増えた。一方、別地点で決めた閾値を使う行平均 F1 は0.637083から0.528333へ低下した。COR で `nocall` 839窓中261窓を鳥声ありと誤判定した。順位と、閾値を適用した運用指標でも改善の向きが分かれた。
 
+#068 SIIM-ISIC では、EfficientNet-B0 の陽性 BCE 重みを5倍にすると OOF ROC AUC が0.838256から0.861592へ上がり、log loss は0.083538から0.103073に悪化した。陽性率1.76%の同一画像集合を、患者・重複グループ単位の固定5分割で比較した。 保存 OOF に重み5倍の理論逆変換をかけると、log loss は0.103073から0.078862、Brier score は0.028272から0.016739に下がった。観測は固定 OOF 上の診断で、外部集合での較正は未検証。
+
 ## 適用条件
 
 重み付けの観測はPorto SeguroのLightGBM（固定の層化5分割）とJigsawの単語TF-IDF+LR（文面グループによる多ラベル層化3分割）、いずれもseed42。主指標は同点平均順位の2*AUC-1、補助指標はLogLossとAverage Precision。
@@ -40,3 +42,4 @@ BirdCLEF の観測は種構成が重ならない公開２地点、計20録音で
 | [041 Jigsaw](../competitions/041-jigsaw-toxic-comment-classification-challenge/README.md) | E01/E04 | balanced重みでmacro AUCは改善、LogLossは約2倍へ悪化 |
 | [069 ISIC 2024](../competitions/069-isic-2024-challenge/report.md) | B00/E03 | 陽性重み5倍で pAUC 0.020184 → 0.022024、log loss 0.062310 → 0.180435 |
 | [086 BirdCLEF 2021](../competitions/086-birdclef-2021/report.md) | E00-final/E04-final | 地点補正で上位５種の正解窓13 → 112、場所をまたぐ行平均 F1 0.637083 → 0.528333 |
+| [068 SIIM-ISIC](../competitions/068-siim-isic-melanoma-classification/report.md) | E00/E03 | 陽性重み5倍で ROC AUC +0.023337、AP +0.012982、log loss +0.019535 |

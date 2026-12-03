@@ -1,0 +1,8 @@
+candidates = ["E01", "E00", "E02", "E03"]
+tolerance = 0.001
+
+[variants]
+E00 = "E00"
+E01 = "E01"
+E02 = "E02"
+E03 = "E03"

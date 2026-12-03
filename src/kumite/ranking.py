@@ -55,3 +55,11 @@ def validate_full_rankings(ranked: np.ndarray, shape: tuple[int, int], n_items: 
     ordered = np.sort(ranked, axis=1)
     if (ordered[:, 1:] == ordered[:, :-1]).any():
         raise ValueError("重複した商品が含まれます")
+
+
+def auc_pair_counts(positive: np.ndarray, negative: np.ndarray) -> tuple[float, int]:
+    """正負の順位比較で勝ったペア数（同点は半分）と全ペア数。"""
+    ordered = np.sort(negative)
+    wins = np.searchsorted(ordered, positive, side="left")
+    wins_and_ties = np.searchsorted(ordered, positive, side="right")
+    return float(0.5 * (wins.sum() + wins_and_ties.sum())), len(positive) * len(negative)

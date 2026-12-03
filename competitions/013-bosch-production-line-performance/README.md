@@ -1,0 +1,47 @@
+# #013 Bosch Production Line Performance
+
+- 深さは Standard。製造ラインの部品ごとに、検査で不良になるかを二値で予測する。
+- 指標は Matthews 相関係数（MCC）。提出は公式サンプルと同順の `Id,Response`。
+- 公式アーカイブは約 0.71 GB、展開物は約 15.43 GB。圧縮物は D の `KaggleKumiteStorage`、展開物と特徴キャッシュは C に置く。
+
+[Kaggle のデータと評価](https://www.kaggle.com/competitions/bosch-production-line-performance)
+
+## 進捗
+
+- [x] P0. 公式データを取得し、全件陰性の Late Submission が Public・Private ともに 0.00000 で採点された。
+- [x] P1. 問題設定と EDA
+- [x] P2. 分割・リーク監査
+- [ ] P3. Baseline
+- [ ] P4. 自力の仮説検証
+- [ ] P5. 上位参加者の一次資料の調査
+- [ ] P6. 上位解法の着眼点の検証
+- [ ] P7. 最終評価・エラー分析
+- [ ] P8. 知見の保存
+
+## 学習前の仮説
+
+| run | 追加する特徴 | 期待する結果 |
+|---|---|---|
+| E00 | 数値センサーを使う LightGBM | 時系列で比較する基準 |
+| E01 | 部品・工程内の所要時間と工程開始間隔 | 滞留や不規則な進行を経験した不良品を拾い、偽陰性が減る |
+| E02 | 工程の観測有無と通過工程数 | 経路が異なる部品を判別でき、同じセンサー値でも経路に応じて誤判定が減る |
+| E03 | カテゴリ測定の有無と観測数 | 測定パターンから追加検査の手掛かりが得られ、偽陰性が減る |
+
+## 検証契約
+
+判定時点は部品の最終観測後とする。各期間の学習は最終観測が検証開始より前の部品に限る。時刻が全欠測の部品は時系列 CV から除き、最終学習・推論に含める。ラベルの確定時刻は観測できない。ID は照合専用とし、部品をまたぐ特徴は作らない。
+
+外側 fold の閾値はその学習期間の内側 OOF だけで決める。検証済み全行の二値 OOF の MCC を主指標とし、同点では追加の入力表が少ない run、次いで実験番号順を優先する。
+
+## 再実行
+
+公式 ZIP は `D:\KaggleKumiteStorage\013-bosch-production-line-performance` に保管。外側 ZIP に含まれる7つの個別 ZIP から CSV を展開し、コンペの `data/` に置く。リポジトリルートから以下を実行する。
+
+```powershell
+$bosch = 'competitions/013-bosch-production-line-performance/src/bosch.py'
+uv run python $bosch prepare
+uv run python $bosch audit
+foreach ($run in 'E00', 'E01', 'E02', 'E03') { uv run python $bosch cv $run }
+```
+
+特徴キャッシュは `outputs/features/`、内外の分割、確率 OOF、二値 OOF、期間別診断は `outputs/runs/<run>/` に保存される。

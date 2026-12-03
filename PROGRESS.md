@@ -9,11 +9,11 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 49 |
+| 完了 | 50 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 47 |
+| 未着手 | 46 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -34,7 +34,7 @@
 | 010 | [BNP Paribas Cardif Claims Management](competitions/010-bnp-paribas-cardif-claims-management/README.md) | 完了 | — |
 | 011 | [Allstate Claims Severity](competitions/011-allstate-claims-severity/README.md) | 完了 | E02 の Late Private MAE 1144.12303。 |
 | 012 | [Mercedes-Benz Greener Manufacturing](competitions/012-mercedes-benz-greener-manufacturing/README.md) | 完了 | — |
-| 013 | Bosch Production Line Performance | 未着手 | — |
+| 013 | [Bosch Production Line Performance](competitions/013-bosch-production-line-performance/README.md) | 完了 | E04 の時系列 OOF MCC 0.130845。F00 の Late Private MCC 0.22586。 |
 | 014 | [Zillow Prize: Zillow’s Home Value Prediction](competitions/014-zillow-prize-1/README.md) | 完了 | — |
 | 015 | [Elo Merchant Category Recommendation](competitions/015-elo-merchant-category-recommendation/README.md) | 完了 | — |
 | 016 | [PetFinder.my Adoption Prediction](competitions/016-petfinder-adoption-prediction/README.md) | 完了 | — |

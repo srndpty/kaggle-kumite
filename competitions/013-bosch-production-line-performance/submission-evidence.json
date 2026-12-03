@@ -1,0 +1,33 @@
+{
+  "export_id": "F00",
+  "cv_run_id": "E04",
+  "cv_evidence": {
+    "path": "outputs/runs/E04/cv_evidence.json",
+    "sha256": "a4a3cde9096c3bdd0614670bbe08cc5ad04d94a956edec028262857a9581b265"
+  },
+  "selection_receipt": {
+    "path": "outputs/exports/outputs/runs/F00/selection.json",
+    "sha256": "4ec5d4b83ab95c136367c466d62ec7dc6ace1e0fdc308168bdb59653ad79d1cc"
+  },
+  "export_evidence": {
+    "path": "outputs/exports/outputs/runs/F00/export_evidence.json",
+    "sha256": "f1732b3b2257af66b3884ae2120b1a734fd75ba0613327d3f8e0327614a707f7"
+  },
+  "verified_environment": {
+    "lightgbm": "4.7.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.1",
+    "polars": "2.1.0"
+  },
+  "kaggle": {
+    "competition": "bosch-production-line-performance",
+    "submission_id": 59283480,
+    "metric": "MCC",
+    "public": 0.21842,
+    "private": 0.22586
+  },
+  "historical_cache_manifest": {
+    "path": "outputs/features/manifest.json",
+    "sha256": "2989e95ee6bb970259eb07e9967e5b606a4ea538290ce552e464c5ea32205d90"
+  }
+}

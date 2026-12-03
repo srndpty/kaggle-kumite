@@ -11,15 +11,10 @@ from scipy.stats import rankdata
 from train import COMP, ROOT, assess
 
 from kumite.quality_gates import verify_cv_run
+from kumite.ranking import auc_pair_counts as pairs
 from kumite.runs import RunStore
 
 RUNS = ("E00", "E01", "E02", "E03", "E04-final")
-
-
-def pairs(positive: NDArray[np.float32], negative: NDArray[np.float32]) -> tuple[float, int]:
-    n = len(positive) * len(negative)
-    comparison = positive[:, None] - negative
-    return float((comparison > 0).sum() + 0.5 * (comparison == 0).sum()), n
 
 
 def ratio(wins: float, total: int) -> float | None:

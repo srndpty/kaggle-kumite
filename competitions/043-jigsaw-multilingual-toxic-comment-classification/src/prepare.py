@@ -130,6 +130,9 @@ def prepare(data: Path, destination: Path) -> None:
         df = tables[name]
         keep = df["text"].ne("") & ~df["key"].isin(target_keys)
         audit[f"{name}_exact_or_empty_excluded"] = int((~keep).sum())
+        audit[f"{name}_exact_conflicting_groups"] = int(
+            df.groupby("key")["toxic"].nunique().gt(1).sum()
+        )
         frame = df.loc[keep].drop_duplicates("key")
         if name == "civil":
             # 近似監査の対象は E02 用の無作為な候補プールに限定する。
@@ -153,6 +156,29 @@ def prepare(data: Path, destination: Path) -> None:
             & (combined["source"].eq("dev") | ~combined["group"].isin(groups["dev"]))
         )
     ]
+    development = combined.loc[combined["source"].eq("dev")].copy()
+    development["reason"] = np.select(
+        [
+            development["text"].eq(""),
+            development["key"].isin(tables["test"]["key"]),
+            development["group"].isin(groups["test"]),
+        ],
+        ["empty", "exact_test", "near_test"],
+        default="kept",
+    )
+    audit["development_by_reason"] = (
+        development.groupby(["lang", "toxic", "reason"])
+        .size()
+        .reset_index(name="n")
+        .to_dict("records")
+    )
+    audited = combined.loc[~combined["source"].eq("test")]
+    audit["conflicting_group_labels_by_source"] = {
+        name: int(
+            audited.loc[audited["source"].eq(name)].groupby("group")["toxic"].nunique().gt(1).sum()
+        )
+        for name in ("wiki", "civil", "dev")
+    }
     for name in names:
         audit[f"{name}_overlap_or_empty_excluded"] = int(
             combined["source"].eq(name).sum() - eligible["source"].eq(name).sum()

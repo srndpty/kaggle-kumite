@@ -9,7 +9,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import tokenizers
 import torch
+import transformers
 from transformers import AutoModel, AutoTokenizer
 
 from kumite.provenance import checked_bytes, file_sha256
@@ -25,6 +27,28 @@ ENCODER_FILES = (
 MAX_LENGTH = 128
 BATCH_SIZE = 128
 TABLES = ("train", "dev", "test")
+
+
+REVISION = "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089"
+
+
+def generation_contract() -> dict[str, object]:
+    return {
+        "source_sha256": file_sha256(Path(__file__)),
+        "revision": REVISION,
+        "pooling": "attention-masked mean with float32 reduction",
+        "tokenization": {
+            "max_length": MAX_LENGTH,
+            "padding": "longest multiple of 8",
+            "truncation": True,
+            "batch_size": BATCH_SIZE,
+            "order": "joint length sort",
+        },
+        "device": "cuda-bfloat16" if torch.cuda.is_available() else "cpu-float32",
+        "torch": str(torch.__version__),
+        "transformers": transformers.__version__,
+        "tokenizers": tokenizers.__version__,
+    }
 
 
 def read_prepared(path: Path) -> tuple[bytes, dict[str, pd.DataFrame]]:
@@ -86,6 +110,9 @@ def build_cache(prepared: Path, encoder: Path, destination: Path) -> None:
         snapshot.mkdir()
         for name, digest in digests.items():
             (snapshot / name).write_bytes(checked_bytes(encoder / name, digest))
+        if (snapshot / "revision.txt").read_text(encoding="ascii").strip() != REVISION:
+            raise ValueError("Encoder revision differs from preregistration")
+        contract = generation_contract()
         ready = temp / "cache"
         ready.mkdir()
         # まとめて一度だけモデルをロードする。
@@ -103,6 +130,11 @@ def build_cache(prepared: Path, encoder: Path, destination: Path) -> None:
                 truncation[name] = {str(lang): int(count) for lang, count in counts.items()}
             start = end
         manifest = {
+            "generation": contract,
+            "arrays": {
+                name: {"dtype": str(values.dtype), "shape": [len(frame), values.shape[1]]}
+                for name, frame in tables.items()
+            },
             "prepared": hashlib.sha256(prepared_bytes).hexdigest(),
             "encoder": digests,
             "revision": (snapshot / "revision.txt").read_text(encoding="ascii").strip(),
@@ -117,6 +149,8 @@ def build_cache(prepared: Path, encoder: Path, destination: Path) -> None:
         (ready / "manifest.json").write_text(
             json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8"
         )
+        if generation_contract() != contract:
+            raise ValueError("Embedding generator changed during cache construction")
         ready.rename(destination)
 
 

@@ -48,7 +48,19 @@ Run-Python "$c/src/analyze.py" dev E00 E03
 Run-Python "$c/src/analyze.py" test F00 "$d/test_labels.csv"
 ```
 
-既存の証跡を再採点する場合は、保存ログを保全し、埋め込みを別パスへ再生成して保存済みマニフェストと照合する。照合した配列を作業コピーの embedding-cache に置いて分析を実行する。Kaggle 推論用の Dataset と Notebook のパッケージは stage_kaggle.py が確定済み export から生成する。Kaggle CLI の Dataset 作成はパッケージディレクトリを作業ディレクトリにして実行し、Windows の Notebook push は PYTHONUTF8=1 を指定する。
+F00 の公式公開ラベル再採点は、上の test コマンドだけで実行できる。検証済み export、公式 test.csv、D の公式 test_labels.csv を使う。Kaggle 推論用の Dataset と Notebook のパッケージは stage_kaggle.py が確定済み export から生成する。Kaggle CLI の Dataset 作成はパッケージディレクトリを作業ディレクトリにして実行し、Windows の Notebook push は PYTHONUTF8=1 を指定する。
+
+### レビュー診断の再現
+
+履歴 run の診断には、コミット `defe2c5` の別 worktree にある `prepare.py` と `embeddings.py` を用いる。整形済みデータを `outputs/prepared` に復元し、元の生成環境で埋め込みを `outputs/review-cache` に生成する。マニフェスト全体が履歴 run に封印された SHA-256 と一致する場合に限り、比較に使用できる。
+
+```powershell
+Run-Python "$c/src/review_parity.py"
+Run-Python "$c/src/analyze.py" dev E00 E03 --historical
+Run-Python "$c/src/sensitivity.py"
+```
+
+感度分析は未使用の D 系 run ID で一度だけ公開する。通常の CV・選定・export は `embedding-cache` の生成契約を検証する。
 
 ## 結果
 

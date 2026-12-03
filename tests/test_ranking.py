@@ -73,3 +73,10 @@ def test_sparse_hits_rejects_invalid_inputs(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         sparse_hits(ranked, rows, items, 5)
+
+
+def test_auc_pair_counts_with_cross_group_ties() -> None:
+    from kumite.ranking import auc_pair_counts
+
+    assert auc_pair_counts(np.array([0.1, 0.5, 0.9]), np.array([0.1, 0.5])) == (4.0, 6)
+    assert auc_pair_counts(np.array([]), np.array([0.1])) == (0.0, 0)

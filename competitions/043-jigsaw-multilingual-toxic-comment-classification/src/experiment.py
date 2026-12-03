@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 import tomllib
+import warnings
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -12,8 +13,9 @@ import joblib
 import numpy as np
 import pandas as pd
 import sklearn
-from embeddings import ENCODER_FILES, TABLES, read_prepared
+from embeddings import ENCODER_FILES, REVISION, TABLES, generation_contract, read_prepared
 from prepare import SEED, SPLIT_VERSION, fingerprint
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
@@ -41,6 +43,8 @@ from kumite.runs import RunStore
 COMP = Path(__file__).resolve().parents[1]
 OUTPUT = COMP / "outputs"
 RECIPES = {"E00", "E01", "E02", "E03"}
+CLASSIFIER_C = 1.0
+CLASSIFIER_MAX_ITER = 300
 
 
 @dataclass(frozen=True)
@@ -52,16 +56,26 @@ class Dataset:
     revision: str
 
 
-def load_dataset(comp: Path) -> Dataset:
+HISTORICAL_CACHE = "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5"
+
+
+def load_dataset(comp: Path, *, historical: bool = False) -> Dataset:
     prepared, tables = read_prepared(comp / "outputs" / "prepared")
     for name, expected in json.loads(prepared)["inputs"].items():
         if file_sha256(comp / "data" / name) != expected:
             raise ValueError(f"Official file changed: {name}")
-    cache = comp / "outputs" / "embedding-cache"
+    cache = comp / "outputs" / ("review-cache" if historical else "embedding-cache")
     manifest_bytes = (cache / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
     if manifest["prepared"] != fingerprint(prepared):
         raise ValueError("Embeddings do not match the prepared input snapshot")
+    if manifest.get("revision") != REVISION:
+        raise ValueError("Encoder revision does not match preregistration")
+    if historical:
+        if fingerprint(manifest_bytes) != HISTORICAL_CACHE:
+            raise ValueError("Historical cache differs from the sealed run")
+    elif manifest.get("generation") != generation_contract():
+        raise ValueError("Embedding generation contract mismatch")
     for name in ENCODER_FILES:
         if file_sha256(comp / "data" / "encoder" / name) != manifest["encoder"][name]:
             raise ValueError(f"Encoder fingerprint mismatch: {name}")
@@ -71,6 +85,13 @@ def load_dataset(comp: Path) -> Dataset:
             BytesIO(checked_bytes(cache / f"{name}.npy", manifest["embeddings"][name])),
             allow_pickle=False,
         )
+        if not historical and manifest["arrays"][name] != {
+            "dtype": str(values[name].dtype),
+            "shape": list(values[name].shape),
+        }:
+            raise ValueError(f"Embedding array contract mismatch: {name}")
+        if values[name].dtype != np.float32:
+            raise ValueError(f"Unexpected embedding dtype: {name}")
         if values[name].shape != (len(tables[name]), 768) or not np.isfinite(values[name]).all():
             raise ValueError(f"Invalid stored embeddings: {name}")
     groups = {name: set(frame["group"]) for name, frame in tables.items()}
@@ -116,41 +137,77 @@ def adaptation_labels(labels: np.ndarray, train_rows: np.ndarray) -> np.ndarray:
     return labels[train_rows]
 
 
-def fit_classifier(data: Dataset, variant: str, adaptation_rows: np.ndarray, labels: np.ndarray):
+def fit_classifier(
+    data: Dataset,
+    variant: str,
+    adaptation_rows: np.ndarray,
+    labels: np.ndarray,
+    *,
+    max_iter: int = CLASSIFIER_MAX_ITER,
+    normalize_weight: bool = False,
+    diagnostics: dict[str, object] | None = None,
+):
     train = data.tables["train"]
     mask = train["mixed" if variant == "E02" else "base"].to_numpy(dtype=bool)
     y = train.loc[mask, "toxic"].to_numpy(dtype=int)
-    classifier = LogisticRegression(C=1.0, solver="lbfgs", max_iter=300, random_state=SEED)
+    classifier = LogisticRegression(
+        C=CLASSIFIER_C, solver="lbfgs", max_iter=max_iter, random_state=SEED
+    )
     if variant == "E01":
-        return make_pipeline(
-            TfidfVectorizer(
-                analyzer="char",
-                ngram_range=(3, 5),
-                min_df=3,
-                max_features=200_000,
-                sublinear_tf=True,
-            ),
-            classifier,
-        ).fit(train.loc[mask, "text"], y)
+        tfidf = TfidfVectorizer(
+            analyzer="char",
+            ngram_range=(3, 5),
+            min_df=3,
+            max_features=200_000,
+            sublinear_tf=True,
+        )
+        x = tfidf.fit_transform(train.loc[mask, "text"])
+        _fit_head(classifier, x, y, np.ones(len(y)), None, diagnostics)
+        return make_pipeline(tfidf, classifier)
     if variant not in RECIPES:
         raise ValueError(f"Unexpected model recipe: {variant}")
     x = data.embeddings["train"][mask]
+    weights = np.ones(len(y))
     if variant == "E03":
         targets = adaptation_labels(labels, adaptation_rows)
         if not len(targets):
             raise ValueError("Adaptation rows are missing")
-        n = len(y) + len(targets)
+        total = len(y) if normalize_weight else len(y) + len(targets)
         weights = np.concatenate(
-            (np.full(len(y), n / (2 * len(y))), np.full(len(targets), n / (2 * len(targets))))
+            (
+                np.full(len(y), total / (2 * len(y))),
+                np.full(len(targets), total / (2 * len(targets))),
+            )
         )
-        classifier.fit(
-            np.concatenate((x, data.embeddings["dev"][adaptation_rows])),
-            np.concatenate((y, targets)),
-            sample_weight=weights,
-        )
-    else:
-        classifier.fit(x, y)
+        x = np.concatenate((x, data.embeddings["dev"][adaptation_rows]))
+        y = np.concatenate((y, targets))
+    _fit_head(classifier, x, y, weights, weights if variant == "E03" else None, diagnostics)
     return classifier
+
+
+def _fit_head(
+    classifier: LogisticRegression,
+    x,
+    y: np.ndarray,
+    weights: np.ndarray,
+    sample_weight: np.ndarray | None,
+    diagnostics: dict[str, object] | None,
+) -> None:
+    if diagnostics is None:
+        classifier.fit(x, y, sample_weight=sample_weight)
+        return
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        classifier.fit(x, y, sample_weight=sample_weight)
+    margin = classifier.decision_function(x)
+    loss = np.average(np.logaddexp(0, margin) - y * margin, weights=weights)
+    penalty = np.square(classifier.coef_).sum() / (2 * classifier.C * weights.sum())
+    diagnostics.update(
+        n_iter=int(classifier.n_iter_.max()),
+        convergence_warning=any(issubclass(w.category, ConvergenceWarning) for w in caught),
+        objective=float(loss + penalty),
+        total_weight=float(weights.sum()),
+    )
 
 
 def predict(data: Dataset, model, variant: str, partition: str, rows: np.ndarray) -> np.ndarray:
@@ -169,9 +226,9 @@ def recipe_contract(data: Dataset, variant: str) -> ExecutionContract:
         data.manifest_hash,
         {
             "variant": variant,
-            "C": 1.0,
+            "C": CLASSIFIER_C,
             "solver": "lbfgs",
-            "max_iter": 300,
+            "max_iter": CLASSIFIER_MAX_ITER,
             "seed": SEED,
             "adaptation_weight": "equal total source and target weight",
             "full_fit_adaptation_rows": "all eligible development rows only for E03",
@@ -278,6 +335,7 @@ def main() -> None:
         start = time.perf_counter()
         with reserve_cv(store, args.run, declared, inputs, plan) as (reservation, evidence):
             fixed = None
+            fit_info: dict[str, object] = {}
             if parent:
                 fixed = combine(
                     [
@@ -294,17 +352,20 @@ def main() -> None:
                     ]
                 )
             elif components[0] != "E03":
-                fixed_model = fit_classifier(data, components[0], np.empty(0, dtype=int), labels)
+                fixed_model = fit_classifier(
+                    data, components[0], np.empty(0, dtype=int), labels, diagnostics=fit_info
+                )
                 fixed = predict(data, fixed_model, components[0], "dev", np.arange(len(dev)))
 
             def fold(train: np.ndarray, valid: np.ndarray) -> FoldOutput:
                 if fixed is not None:
-                    return FoldOutput(fixed[valid], np.empty(0))
+                    return FoldOutput(fixed[valid], np.empty(0), fit_info)
                 changed = labels.copy()
                 changed[valid] = 1 - changed[valid]
                 check_label_independence(lambda y: (adaptation_labels(y, train),), labels, changed)
-                fitted = fit_classifier(data, "E03", train, labels)
-                return FoldOutput(predict(data, fitted, "E03", "dev", valid), np.empty(0))
+                info: dict[str, object] = {}
+                fitted = fit_classifier(data, "E03", train, labels, diagnostics=info)
+                return FoldOutput(predict(data, fitted, "E03", "dev", valid), np.empty(0), info)
 
             result = cross_fit_splits(len(dev), splits, fold)
             publish_cv_run(

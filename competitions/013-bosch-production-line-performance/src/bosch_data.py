@@ -1,5 +1,6 @@
 """公式 CSV のチャンク変換と部品 ID の照合。"""
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -14,6 +15,8 @@ import polars as pl
 from kumite.provenance import file_sha256
 
 TABLES = ("numeric", "date", "categorical")
+CACHE_VERSION = "bosch-cache-v2"
+TABLE_NAMES = tuple(f"{split}_{table}" for split in ("train", "test") for table in TABLES)
 CHUNK_ROWS = 20_000
 STATION = re.compile(r"^(L\d+_S\d+)_")
 
@@ -122,8 +125,24 @@ def cache_manifest(cache: Path) -> dict[str, str]:
     }
 
 
-def verify_cache(cache: Path) -> dict[str, str]:
+def preprocessing() -> dict[str, object]:
+    return {
+        "bosch_data.py": file_sha256(Path(__file__)),
+        "numpy": np.__version__,
+        "pandas": pd.__version__,
+        "polars": pl.__version__,
+        "chunk_rows": CHUNK_ROWS,
+    }
+
+
+def verify_cache(cache: Path) -> str:
     manifest = json.loads((cache / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != CACHE_VERSION:
+        raise ValueError("特徴キャッシュは新規作業コピーで prepare し直してください")
+    if manifest.get("preprocessing") != preprocessing():
+        raise ValueError("前処理のコードまたは環境がキャッシュ生成時と異なります")
+    if set(manifest["csv"]) != {f"{name}.csv" for name in TABLE_NAMES}:
+        raise ValueError("元 CSV の一覧が不正です")
     if manifest["parquet"] != cache_manifest(cache):
         raise ValueError("特徴キャッシュが変換時のハッシュと一致しません")
     for table in TABLES:
@@ -135,30 +154,39 @@ def verify_cache(cache: Path) -> dict[str, str]:
             raise ValueError("train_numeric に Int8 の Response が必要です")
         if list(train.items()) != list(test.items()):
             raise ValueError(f"{table}: train と test の列・型・順序が一致しません")
-    return {str(name): str(digest) for name, digest in manifest["csv"].items()}
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
 
 
 def prepare(data: Path, cache: Path) -> None:
     if cache.exists():
         raise FileExistsError(cache)
     cache.parent.mkdir(exist_ok=True, parents=True)
-    names = [f"{split}_{table}" for split in ("train", "test") for table in TABLES]
+    settings = preprocessing()
+    hashes = {f"{name}.csv": file_sha256(data / f"{name}.csv") for name in TABLE_NAMES}
     # 変換が途中で失敗しても正式なキャッシュには公開しない。
     with TemporaryDirectory(dir=cache.parent) as temp:
         target = Path(temp) / "cache"
         target.mkdir()
-        hashes = {}
-        for name in names:
+        for name in TABLE_NAMES:
             path = data / f"{name}.csv"
-            hashes[path.name] = file_sha256(path)
             convert_table(path, name.split("_", 1)[1], target / name)
         for split in ("train", "test"):
             base = read_table(target, split, "numeric", ["Id"])["Id"].to_numpy()
             for table in ("date", "categorical"):
                 ids = read_table(target, split, table, ["Id"])["Id"].to_numpy()
                 align_ids(base, ids)
+        if any(file_sha256(data / name) != digest for name, digest in hashes.items()):
+            raise ValueError("変換中に元 CSV が変化しました")
+        if preprocessing() != settings:
+            raise ValueError("変換中に前処理の設定が変化しました")
+        manifest = {
+            "schema_version": CACHE_VERSION,
+            "csv": hashes,
+            "parquet": cache_manifest(target),
+            "preprocessing": settings,
+        }
         (target / "manifest.json").write_text(
-            json.dumps({"csv": hashes, "parquet": cache_manifest(target)}, indent=2) + "\n",
+            json.dumps(manifest, indent=2) + "\n",
             encoding="utf-8",
         )
         # Windows のファイル監視が書き込み直後にハンドルを保持することがある。

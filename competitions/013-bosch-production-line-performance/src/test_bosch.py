@@ -1,6 +1,11 @@
+import json
+
 import bosch
+import bosch_data
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 from bosch import Evaluation, inner_threshold, validate_submission, write_json
 from bosch_data import align_ids, date_features
@@ -111,6 +116,10 @@ def test_saved_oof_reassessment(tmp_path) -> None:
         code_version="test",
     )
     assert assess(tmp_path.joinpath, record) == ([1.0] * 3, 1.0)
+    write_json(tmp_path / "diagnostics.json", {"thresholds": [0.9, 1.0, 1.0]})
+    with pytest.raises(ValueError, match="閾値"):
+        assess(tmp_path.joinpath, record)
+    write_json(tmp_path / "diagnostics.json", {"thresholds": [1.0] * 3})
     oof[-1] = 0
     np.save(path, oof)
     with pytest.raises(ValueError, match="閾値"):
@@ -130,18 +139,29 @@ def test_submission_matches_sample_order(tmp_path) -> None:
         validate_submission(path, np.array([7, 100]))
 
 
-def test_gated_cv_to_export(tmp_path, monkeypatch) -> None:
+@pytest.fixture
+def dataset(tmp_path, monkeypatch):
     data, output = tmp_path / "data", tmp_path / "outputs"
     data.mkdir()
     monkeypatch.setattr(bosch, "DATA", data)
     monkeypatch.setattr(bosch, "OUT", output)
     monkeypatch.setattr(bosch, "CACHE", output / "features")
+    (tmp_path / "quality-gates.toml").write_text("version = 1\n", encoding="utf8")
     monkeypatch.setattr(bosch, "STORE", RunStore(tmp_path))
     monkeypatch.setattr(bosch, "ROUNDS", 3)
     monkeypatch.setattr(bosch, "PARAMS", {**bosch.PARAMS, "num_threads": 2, "min_data_in_leaf": 5})
     monkeypatch.setattr(bosch, "PLAN", SelectionPlan(("E00",)))
     for split, ids in (("train", np.arange(240)), ("test", np.arange(240, 280))):
-        numeric = pd.DataFrame({"Id": ids, "L0_S0_F0": ids % 2})
+        if split == "test":
+            ids = np.random.default_rng(13).permutation(ids)
+        numeric = pd.DataFrame(
+            {
+                "Id": ids,
+                "L0_S0_F0": ids % 2,
+                "L3_S32_F1": np.where(ids % 2, 0, np.nan),
+                "L3_S32_F2": np.where(ids % 3, np.nan, 1),
+            }
+        )
         if split == "train":
             numeric["Response"] = ids % 2
         numeric.to_csv(data / f"{split}_numeric.csv", index=False)
@@ -155,12 +175,118 @@ def test_gated_cv_to_export(tmp_path, monkeypatch) -> None:
     pd.DataFrame({"Id": expected, "Response": 0}).to_csv(
         data / "sample_submission.csv", index=False
     )
+    return data, output, expected
+
+
+def test_gated_cv_to_export(dataset, monkeypatch) -> None:
+    data, output, expected = dataset
     bosch.prepare(data, bosch.CACHE)
     evaluation = bosch.evaluation()
     bosch.run_cv("E00", evaluation)
     selection = bosch.select_runs(bosch.STORE, bosch.PLAN, evaluation.assessor())
-    bosch.write_selection(output / "selection.json", selection)
+    bosch.write_selection(output / "selection-v2.json", selection)
+    with monkeypatch.context() as patch:
+        patch.setattr(bosch, "ROUNDS", 4)
+        with pytest.raises(ValueError, match="契約"):
+            bosch.export(evaluation)
     bosch.export(evaluation)
     exports = RunStore(output / "exports")
-    assert verify_export(exports, "F00").oof_score == 1
-    validate_submission(exports.artifact_path("F00", "submission.csv"), expected)
+    assert verify_export(exports, bosch.EXPORT_ID).oof_score == 1
+
+    def artifact(name: str):
+        return exports.artifact_path(bosch.EXPORT_ID, name)
+
+    booster = lgb.Booster(model_file=str(artifact("model.txt")))
+    threshold = json.loads(artifact("threshold.json").read_text())["threshold"]
+    original = pd.read_csv(data / "test_numeric.csv").set_index("Id").loc[expected]
+    probabilities = np.asarray(booster.predict(original, num_threads=2))
+    actual = pd.read_csv(artifact("submission.csv"))
+    np.testing.assert_array_equal(actual.Id, expected)
+    np.testing.assert_array_equal(actual.Response, probabilities >= threshold)
+    np.testing.assert_array_equal(actual.Response, expected % 2)
+
+    ids, values, names = bosch.matrix("test", bosch.variant("E04"))
+    assert names[-1] == "station_numeric_count"
+    np.testing.assert_array_equal(values[:, -1], ids % 2 + (ids % 3 == 0))
+
+
+def test_cache_identity_and_tampering(dataset, monkeypatch) -> None:
+    data, _, _ = dataset
+    bosch.prepare(data, bosch.CACHE)
+    original = bosch_data.verify_cache(bosch.CACHE)
+    with monkeypatch.context() as patch:
+        patch.setattr(bosch_data, "CHUNK_ROWS", 10)
+        with pytest.raises(ValueError, match="前処理"):
+            bosch_data.verify_cache(bosch.CACHE)
+    manifest = bosch.CACHE / "manifest.json"
+    doc = json.loads(manifest.read_text())
+    with monkeypatch.context() as patch:
+        prep = bosch_data.preprocessing()
+        patch.setattr(bosch_data, "preprocessing", lambda: {**prep, "bosch_data.py": "changed"})
+        with pytest.raises(ValueError, match="前処理"):
+            bosch_data.verify_cache(bosch.CACHE)
+    shard = bosch.CACHE / "test_numeric" / "0000.parquet"
+    frame = pl.read_parquet(shard, memory_map=False)
+    frame.reverse().write_parquet(shard)
+    with pytest.raises(ValueError, match="ハッシュ"):
+        bosch_data.verify_cache(bosch.CACHE)
+    doc["parquet"] = bosch_data.cache_manifest(bosch.CACHE)
+    write_json(manifest, doc)
+    assert bosch_data.verify_cache(bosch.CACHE) != original
+
+
+def test_cv_rejects_cache_replaced_during_training(dataset, monkeypatch) -> None:
+    data, _, _ = dataset
+    bosch.prepare(data, bosch.CACHE)
+    evaluation = bosch.evaluation()
+    train = bosch.model
+
+    def changed(*args):
+        shard = bosch.CACHE / "test_numeric" / "0000.parquet"
+        frame = pl.read_parquet(shard, memory_map=False)
+        frame.with_columns((pl.col("L0_S0_F0") + 1).alias("L0_S0_F0")).write_parquet(shard)
+        path = bosch.CACHE / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["parquet"] = bosch_data.cache_manifest(bosch.CACHE)
+        write_json(path, manifest)
+        monkeypatch.setattr(bosch, "model", train)
+        return train(*args)
+
+    monkeypatch.setattr(bosch, "model", changed)
+    with pytest.raises(ValueError, match="特徴キャッシュが変化"):
+        bosch.run_cv("E00", evaluation)
+    assert not bosch.STORE.records()
+
+
+def test_prepare_rejects_csv_changed_during_conversion(dataset, monkeypatch) -> None:
+    data, _, _ = dataset
+    convert = bosch_data.convert_table
+
+    def changed(path, table, target):
+        convert(path, table, target)
+        if path.name == "train_numeric.csv":
+            with path.open("ab") as stream:
+                stream.write(b"\n")
+
+    monkeypatch.setattr(bosch_data, "convert_table", changed)
+    with pytest.raises(ValueError, match="元 CSV"):
+        bosch.prepare(data, bosch.CACHE)
+    assert not bosch.CACHE.exists()
+
+
+def test_threshold_random_and_boundaries() -> None:
+    rng = np.random.default_rng(13)
+    for _ in range(40):
+        y = np.r_[0, 1, rng.integers(0, 2, 10)]
+        prob = rng.integers(0, 6, len(y)) / 5
+        options = np.r_[np.nextafter(prob.max(), np.inf), np.unique(prob)]
+        assert best_threshold(y, prob) == max((mcc(y, prob >= t), t) for t in options)[1]
+    y = np.array([0, 0, 1, 1])
+    assert best_threshold(y, np.ones(4)) == np.nextafter(1.0, np.inf)
+    assert best_threshold(y, np.r_[1.0, 0.8, 0.3, 0.0]) == np.nextafter(1.0, np.inf)
+
+
+@pytest.mark.parametrize("invalid", [np.nan, np.inf, -np.inf, -0.1, 1.1])
+def test_threshold_rejects_invalid_probability(invalid) -> None:
+    with pytest.raises(ValueError):
+        best_threshold(np.array([0, 1]), np.array([0.3, invalid]))

@@ -39,17 +39,23 @@
 
 ## 再実行
 
-公式 ZIP は `D:\KaggleKumiteStorage\013-bosch-production-line-performance` に保管。外側 ZIP に含まれる7つの個別 ZIP から CSV を展開し、コンペの `data/` に置く。リポジトリルートから以下を実行する。
+新規作業コピーを用意し、公式 ZIP 内の7つの個別 ZIP から CSV をコンペの `data/` に展開する。保管先は D の `KaggleKumiteStorage`。以下はリポジトリルートで実行する。
 
 ```powershell
 $bosch = 'competitions/013-bosch-production-line-performance/src/bosch.py'
-uv run python $bosch prepare
-uv run python $bosch audit
-foreach ($run in 'E00', 'E01', 'E02', 'E03') { uv run python $bosch cv $run }
-uv run python $bosch cv E04
-uv run python $bosch select
-uv run python $bosch export
+function Invoke-Bosch {
+    uv run python $bosch @args
+    if ($LASTEXITCODE -ne 0) { throw "Bosch の実行に失敗しました ($LASTEXITCODE) $args" }
+}
+Invoke-Bosch prepare
+Invoke-Bosch audit
+foreach ($run in 'E00-v2', 'E01-v2', 'E02-v2', 'E03-v2', 'E04-v2') {
+    Invoke-Bosch cv $run
+}
+Invoke-Bosch select
+Invoke-Bosch export
 ```
 
-特徴キャッシュは `outputs/features/`、内外の分割、確率 OOF、二値 OOF、期間別診断は `outputs/runs/<run>/` に保存される。
-最終モデル、選定記録、提出 CSV は `outputs/exports/outputs/runs/F00/` にある。
+`prepare` は `outputs/features-v2/` が既にある場合に停止する。元 CSV は変換前後で照合し、全 Parquet のハッシュと前処理のコード・ライブラリ版・チャンクサイズをまとめて、新しいキャッシュの識別子に使う。学習・選定・export は同じ識別子を使い、成果物公開前に再照合する。
+
+学習時の特徴定義、列名・順序、LightGBM の版と設定・ラウンド数は CV の証跡に保存される。最終学習は選定 run の契約を照合してから、その設定を使用する。新しい再実行の ID は `E00-v2`〜`E04-v2` と `F00-v2`。元の E00〜E04 と F00 は採点済みの履歴として保持している。

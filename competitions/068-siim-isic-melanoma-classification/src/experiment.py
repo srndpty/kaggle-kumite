@@ -12,7 +12,7 @@ import pandas as pd
 import torch
 from sklearn.metrics import roc_auc_score
 from split import N_FOLDS, SEED, SPLIT_VERSION
-from training import BATCH_SIZE, EPOCHS, IMAGE_SIZE, LEARNING_RATE, fit_model
+from training import BATCH_SIZE, EPOCHS, IMAGE_SIZE, LEARNING_RATE, fit_model, load_image_fold
 
 from kumite.crossfit import FoldOutput, cross_fit_splits, split_roles
 from kumite.cv_run import Evaluation, Trial, publish_cv_run
@@ -138,6 +138,7 @@ def main() -> None:
     settings = tomllib.loads(args.plan.read_text(encoding="utf-8"))
     variants: dict[str, str] = settings["variants"]
     plan = SelectionPlan(tuple(settings["candidates"]), settings["tolerance"])
+    parent: str | None = settings.get("parent_run")
     if set(variants) != set(plan.candidates):
         raise ValueError("Plan candidates and variants differ")
 
@@ -154,9 +155,21 @@ def main() -> None:
     if args.action == "cv":
         variant = variants[args.run]
         source = candidate_source(variant)
+        roles_hash = array_sha256(split_roles(len(train), splits))
+        inputs: dict[str, str] = {}
+        if parent is not None:
+            record = store.record(parent)
+            if (
+                record.model not in {"E00", "E03"}
+                or variant.removesuffix("-flip") != record.model
+                or record.data_hash != data_hash
+                or record.split_hash != roles_hash
+            ):
+                raise ValueError("Parent CV is incompatible with the requested image ablation")
+            inputs = store.input_hashes(parent, *(f"fold-{k}.model" for k in range(N_FOLDS)))
         start = time.perf_counter()
         with (
-            reserve_cv(store, args.run, source, {}, plan) as (reservation, evidence),
+            reserve_cv(store, args.run, source, inputs, plan) as (reservation, evidence),
             tempfile.TemporaryDirectory(dir=COMP / "outputs") as temp,
         ):
             artifacts = Path(temp)
@@ -164,15 +177,21 @@ def main() -> None:
 
             def fit(train_ids: np.ndarray, valid_ids: np.ndarray) -> FoldOutput:
                 k = next(fold_index)
-                model_path = artifacts / f"fold-{k}.model"
-                predict = fit_model(
-                    variant,
-                    train.iloc[train_ids],
-                    train_images,
-                    seed=SEED + k,
-                    device=device,
-                    save=model_path,
-                )
+                if parent is None:
+                    predict = fit_model(
+                        variant,
+                        train.iloc[train_ids],
+                        train_images,
+                        seed=SEED + k,
+                        device=device,
+                        save=artifacts / f"fold-{k}.model",
+                    )
+                else:
+                    predict = load_image_fold(
+                        store.artifact_path(parent, f"fold-{k}.model"),
+                        device=device,
+                        horizontal_flip=variant.endswith("-flip"),
+                    )
                 predictions = predict(train.iloc[valid_ids].drop(columns="target"), train_images)
                 validate_predictions(predictions, len(valid_ids))
                 return FoldOutput(predictions, np.empty(0))
@@ -185,7 +204,7 @@ def main() -> None:
                 score,
                 data_hash,
                 SPLIT_VERSION,
-                array_sha256(split_roles(len(train), splits)),
+                roles_hash,
                 SEED,
             )
 
@@ -197,7 +216,7 @@ def main() -> None:
                 store,
                 reservation,
                 evaluation,
-                Trial(variant, variant, variant, "2020"),
+                Trial(variant, variant, variant, "2020", inputs=inputs),
                 labels,
                 splits,
                 result,
@@ -236,7 +255,7 @@ def main() -> None:
         validate_predictions(result["target"].to_numpy(), len(query))
 
     required = ("submission.csv", "final.model")
-    if variant == "E02":
+    if variant.removesuffix("-flip") == "E02":
         required += ("final.metadata.joblib",)
     publish_export(
         store,

@@ -56,7 +56,11 @@ def fit_model(
     device: torch.device,
     save: Path,
 ) -> Callable[[pd.DataFrame, Path], np.ndarray]:
+    horizontal_flip = variant.endswith("-flip")
+    variant = variant.removesuffix("-flip")
     if variant == "E01":
+        if horizontal_flip:
+            raise ValueError("Horizontal flip requires an image model")
         transform, classifier = metadata_model(train, train["target"].to_numpy())
         import joblib
 
@@ -107,7 +111,19 @@ def fit_model(
 
         joblib.dump(transform, save.with_suffix(".metadata.joblib"))
 
-    def predict_image(rows: pd.DataFrame, directory: Path) -> np.ndarray:
+    return image_predictor(model, features, device=device, horizontal_flip=horizontal_flip)
+
+
+def image_predictor(
+    model: ImageClassifier,
+    features: Callable[[pd.DataFrame], np.ndarray],
+    *,
+    device: torch.device,
+    horizontal_flip: bool,
+) -> Callable[[pd.DataFrame, Path], np.ndarray]:
+    workers = IMAGE_WORKERS if device.type == "cuda" else 0
+
+    def predict(rows: pd.DataFrame, directory: Path) -> np.ndarray:
         model.eval()
         batches = DataLoader(
             Lesions(rows, directory, features(rows)),
@@ -115,11 +131,26 @@ def fit_model(
             num_workers=workers,
             pin_memory=workers > 0,
         )
+        predictions: list[np.ndarray] = []
         with torch.inference_mode():
-            predictions = [
-                model(pixels.to(device), meta.to(device)).sigmoid().cpu().numpy()
-                for pixels, meta, _ in batches
-            ]
+            for pixels, meta, _ in batches:
+                pixels, meta = pixels.to(device), meta.to(device)
+                pred = model(pixels, meta).sigmoid()
+                if horizontal_flip:
+                    pred = (pred + model(pixels.flip(-1), meta).sigmoid()) * 0.5
+                predictions.append(pred.cpu().numpy())
         return np.concatenate(predictions)
 
-    return predict_image
+    return predict
+
+
+def load_image_fold(
+    weights: Path, *, device: torch.device, horizontal_flip: bool
+) -> Callable[[pd.DataFrame, Path], np.ndarray]:
+    model = ImageClassifier(0, pretrained=False).to(device)
+    model.load_state_dict(torch.load(weights, map_location=device, weights_only=True))
+
+    def empty_metadata(rows: pd.DataFrame) -> np.ndarray:
+        return np.empty((len(rows), 0), dtype=np.float32)
+
+    return image_predictor(model, empty_metadata, device=device, horizontal_flip=horizontal_flip)

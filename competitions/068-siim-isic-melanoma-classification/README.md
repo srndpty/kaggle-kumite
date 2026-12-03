@@ -55,3 +55,40 @@ dHash 単独では背景や病変位置が似ただけの候補が232万組に�
 ## 最終結果
 
 陽性重み5倍と水平反転の推論平均を採用した。S01 の OOF ROC AUC は0.867003、F00 の Late Submission は Public 0.8923、Private 0.8650。比較と証跡の詳細は [実験報告](report.md)。
+
+## Quality Gate v2 での再実行
+
+保存済みの実験ログ・選定記録・成果物を保全するため、別 worktree で実行する。作業コピーの data に公式の train.csv、test.csv、sample_submission.csv と ISIC の official-duplicates.csv を置く。下のブロックは新規の data/jpeg と outputs を使う。公式重複一覧以外の目視承認ペアは今回0件だったため、ヘッダーだけの CSV を作る。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$comp = 'competitions/068-siim-isic-melanoma-classification'
+$archive = 'D:/KaggleKumiteStorage/068-siim-isic-melanoma-classification'
+function Run-Python {
+    uv run python @args
+    if ($LASTEXITCODE -ne 0) { throw "Python が失敗しました ($LASTEXITCODE)" }
+}
+
+if ((Test-Path "$comp/data/jpeg") -or (Test-Path "$comp/outputs/selection.json") -or
+    ((Get-Item "$comp/experiments.jsonl").Length -gt 0)) {
+    throw '空の実験ログ・出力を持つ独立作業コピーで実行してください'
+}
+New-Item -ItemType Directory -Force "$comp/outputs" | Out-Null
+$env:TORCH_HOME = Join-Path $PWD "$comp/outputs/torch-cache"
+Run-Python -c "from torchvision.models import EfficientNet_B0_Weights as W; W.IMAGENET1K_V1.get_state_dict(check_hash=True)"
+Run-Python "$comp/src/prepare_data.py" "$archive/ISIC_2020_Training_JPEG.zip" "$archive/ISIC_2020_Test_JPEG.zip" --extract
+'image_a,image_b' | Set-Content -Encoding utf8 "$comp/outputs/reviewed-near-duplicates.csv"
+Run-Python "$comp/src/create_split.py" "$comp/outputs/reviewed-near-duplicates.csv" "$comp/outputs/patient-duplicate-v1.csv"
+foreach ($id in 'E00','E01','E02','E03') { Run-Python "$comp/src/experiment.py" cv --run $id }
+Run-Python "$comp/src/experiment.py" select
+$p6 = @('--plan', "$comp/selection-p6.toml", '--receipt', "$comp/outputs/selection-p6.json")
+foreach ($id in 'S00','S01') { Run-Python "$comp/src/experiment.py" cv --run $id @p6 }
+Run-Python "$comp/src/experiment.py" select @p6
+Run-Python "$comp/src/experiment.py" export --run F00 @p6
+Run-Python "$comp/src/analyze.py" E00 E03
+Run-Python "$comp/src/analyze.py" S00 S01
+```
+
+独立コピーに履歴ログが同梱されている場合は、そのコピーでだけ空の実験ログを用意する。P6 の事前登録は E03 を親とする。再実行で P4 の勝者が変わった場合は、確認済みの選定記録に基づき、別の P6 計画を登録してから進める。
+
+既存のスコアを監査する場合は、元 worktree の分割と OOF を保全し、公式 JPEG を展開して create_split.py で分割マニフェストを生成する。analyze.py に --historical を渡すと、保存済み v1 の入力ハッシュで CV 証跡を照合する。v2 の学習・再 export はこのオプションを提供しない。

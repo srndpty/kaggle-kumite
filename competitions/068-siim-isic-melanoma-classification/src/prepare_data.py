@@ -2,11 +2,18 @@
 
 import argparse
 import csv
+import hashlib
+import json
 import re
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from io import BytesIO
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
+
+from PIL import Image
 
 ZIP_LIMIT = 120_000_000_000
 EXTRACT_LIMIT = 120_000_000_000
@@ -61,15 +68,34 @@ def prepare(train_zip: Path, test_zip: Path, data: Path, *, extract: bool) -> No
             return
         if shutil.disk_usage(data.resolve()).free < total + WORK_RESERVE:
             raise ValueError("Insufficient free space for extraction and working files")
-        for split, archive in archives.items():
-            destination_dir = data / "jpeg" / split
-            destination_dir.mkdir(parents=True, exist_ok=True)
-            for image_id, member in members[split].items():
-                destination = destination_dir / f"{image_id}.jpg"
-                temporary = destination.with_suffix(".partial")
-                with archive.open(member) as source, temporary.open("wb") as output:
-                    shutil.copyfileobj(source, output, length=1024 * 1024)
-                temporary.replace(destination)
+        destination = data / "jpeg"
+        if destination.exists():
+            raise FileExistsError(destination)
+        with (
+            TemporaryDirectory(prefix=".jpeg-", dir=data) as staging,
+            ThreadPoolExecutor(max_workers=8) as pool,
+        ):
+            ready = Path(staging) / "jpeg"
+            fingerprints: dict[str, str] = {}
+            for split, archive in archives.items():
+                (ready / split).mkdir(parents=True)
+
+                def unpack(
+                    item: tuple[str, ZipInfo], archive: ZipFile = archive, split: str = split
+                ) -> tuple[str, str]:
+                    image_id, member = item
+                    payload = archive.read(member)
+                    with Image.open(BytesIO(payload), formats=("JPEG",)) as image:
+                        image.load()
+                    key = f"{split}/{image_id}.jpg"
+                    (ready / key).write_bytes(payload)
+                    return key, hashlib.sha256(payload).hexdigest()
+
+                fingerprints.update(pool.map(unpack, members[split].items()))
+            (ready / "manifest.json").write_text(
+                json.dumps(fingerprints, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            ready.rename(destination)
 
 
 def main() -> None:

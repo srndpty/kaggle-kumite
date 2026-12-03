@@ -8,9 +8,20 @@ import numpy as np
 import polars as pl
 import pytest
 from experiment import fit, matrix, predict, probabilities, validate_features
-from prepare import BASE, DAY, history, label_rows, sample_fit
+from prepare import BASE, DAY, history, label_rows, prepare, sample_fit
 
 from kumite.provenance import file_sha256
+
+
+def test_prepare_creates_missing_output_parent(tmp_path: Path) -> None:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    output = tmp_path / "outputs" / "prepared"
+    with pytest.raises(FileNotFoundError, match=r"train\.csv"):
+        prepare(raw, output)
+    assert output.parent.is_dir()
+    assert not output.exists()
+    assert list(output.parent.iterdir()) == []
 
 
 def test_history_same_second_and_future_changes() -> None:

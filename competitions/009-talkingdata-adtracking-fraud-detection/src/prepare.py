@@ -134,6 +134,7 @@ def prepare(raw: Path, output: Path) -> None:
     generator = file_sha256(generator_path)
     if output.exists():
         raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         temp = Path(temp)
         ready = temp / "ready"

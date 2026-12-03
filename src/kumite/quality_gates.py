@@ -3,9 +3,12 @@
 import hashlib
 import json
 import math
+import re
+import tomllib
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
+from io import BytesIO
 from pathlib import Path
 from typing import cast
 
@@ -14,7 +17,7 @@ import numpy as np
 from kumite.crossfit import Split, split_roles
 from kumite.experiments import ExperimentRecord, compare_runs
 from kumite.paths import REPO_ROOT
-from kumite.provenance import array_sha256, code_version, file_sha256
+from kumite.provenance import array_sha256, checked_bytes, code_version, file_sha256
 from kumite.runs import CV_EVIDENCE, QUALITY_GATE_MARKER, Reservation, RunStore, validate_run_id
 from kumite.source_audit import verify_local_imports
 
@@ -31,6 +34,34 @@ def _json(value: object) -> str:
 
 
 @dataclass(frozen=True)
+class ExecutionContract:
+    """コンペ側で検証した入力と再学習条件を封印する。"""
+
+    data_hash: str
+    training: Mapping[str, object]
+
+    def snapshot(self) -> dict[str, object]:
+        if re.fullmatch(r"[0-9a-f]{64}", self.data_hash) is None or not self.training:
+            raise ValueError("入力または再学習契約が不正です")
+        return {"data_hash": self.data_hash, "training": dict(self.training)}
+
+
+def _requires_execution_contract(store: RunStore) -> bool:
+    marker = store.competition_dir / QUALITY_GATE_MARKER
+    if not marker.is_file():
+        return False
+    version = tomllib.loads(marker.read_text(encoding="utf-8")).get("version", 1)
+    if version not in (1, 2):
+        raise ValueError("未対応の Quality Gate バージョン")
+    return version == 2
+
+
+def _require_execution(store: RunStore, source: "SourceSpec") -> None:
+    if _requires_execution_contract(store) and source.execution is None:
+        raise ValueError("入力と再学習契約が必要です")
+
+
+@dataclass(frozen=True)
 class SourceSpec:
     """CV と export で共有するファイルと実効設定。パスは root からの相対 POSIX 形式。"""
 
@@ -38,6 +69,7 @@ class SourceSpec:
     files: tuple[str, ...]
     settings: Mapping[str, object]
     import_roots: tuple[str, ...] = (".",)
+    execution: ExecutionContract | None = None
 
     def snapshot(self) -> str:
         if not self.files or len(set(self.files)) != len(self.files):
@@ -57,6 +89,8 @@ class SourceSpec:
         }
         if self.import_roots != (".",):
             snapshot["import_roots"] = self.import_roots
+        if self.execution is not None:
+            snapshot["execution"] = self.execution.snapshot()
         return _json(snapshot)
 
 
@@ -124,7 +158,7 @@ def _read_evidence(
     store: RunStore, record: ExperimentRecord, name: str = CV_EVIDENCE
 ) -> tuple[Path, str, str | None]:
     evidence = store.artifact_path(record.run_id, name)
-    decoded: object = json.loads(evidence.read_text(encoding="utf-8"))
+    decoded: object = json.loads(checked_bytes(evidence, record.artifacts[name]))
     if not isinstance(decoded, dict):
         raise ValueError(f"{record.run_id}: {name} の形式が不正です")
     payload = cast(dict[str, object], decoded)
@@ -151,6 +185,25 @@ class SelectionPlan:
 
     candidates: tuple[str, ...]
     tolerance: float = 0.0
+    configuration: Mapping[str, object] | None = None
+
+
+def _plan_document(plan: SelectionPlan) -> dict[str, object]:
+    document: dict[str, object] = {
+        "candidates": list(plan.candidates),
+        "tolerance": float(plan.tolerance),
+    }
+    if plan.configuration is not None:
+        document["configuration"] = dict(plan.configuration)
+    return document
+
+
+def verify_parent_execution(store: RunStore, parent: str, expected: ExecutionContract) -> None:
+    """検証済みの親 CV 証跡に同じ入力・学習契約が封印されていることを確かめる。"""
+    record = store.record(parent)
+    _, source, _ = _read_evidence(store, record)
+    if _json(json.loads(source).get("execution")) != _json(expected.snapshot()):
+        raise ValueError("親 CV の入力または学習契約が現在の契約と一致しません")
 
 
 def selection_plan_hash(plan: SelectionPlan) -> str:
@@ -159,7 +212,7 @@ def selection_plan_hash(plan: SelectionPlan) -> str:
         raise ValueError("選定候補は重複なく 1 件以上必要です")
     if not math.isfinite(plan.tolerance) or plan.tolerance < 0:
         raise ValueError("選定の許容差は有限の非負値が必要です")
-    canonical = _json({"candidates": list(plan.candidates), "tolerance": float(plan.tolerance)})
+    canonical = _json(_plan_document(plan))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -183,6 +236,9 @@ def reserve_cv(
 
     `plan` を渡すと、その候補・順序・許容差のハッシュを学習開始時に固定する。
     """
+    _require_execution(store, source)
+    if _requires_execution_contract(store) and (plan is None or plan.configuration is None):
+        raise ValueError("実効設定を含む選定計画が必要です")
     plan_hash = None if plan is None else selection_plan_hash(plan)
     if plan is not None and run_id not in plan.candidates:
         raise ValueError("run ID が学習前の選定計画に含まれていません")
@@ -209,6 +265,9 @@ def publish_gated_cv(
         sorted(record.inputs.items())
     ):
         raise ValueError("CV の予約または依存宣言が学習開始時と一致しません")
+    _require_execution(store, source)
+    if source.execution is not None and source.execution.data_hash != record.data_hash:
+        raise ValueError("CV の入力指紋が学習契約と一致しません")
     verify_dependencies(store, record.inputs, run_id=record.run_id)
 
     def checked_write(path: Path) -> None:
@@ -264,6 +323,7 @@ def dense_oof(
     *,
     expected_shape: tuple[int, ...],
     data_hash: str,
+    capture_oof: Callable[[np.ndarray, ExperimentRecord], None] | None = None,
 ) -> AssessOOF:
     """行順の OOF 用。時系列分割では検証対象外の全要素が NaN であることを求める。"""
     roles = split_roles(len(y), splits)
@@ -276,11 +336,19 @@ def dense_oof(
             raise ValueError("評価データのハッシュが記録と一致しません")
         if record.split_hash != split_hash:
             raise ValueError("検証分割のハッシュが記録と一致しません")
-        oof = np.load(artifact("oof.npy"), allow_pickle=False)
+        path = artifact("oof.npy")
+        digest = record.artifacts.get("oof.npy")
+        oof = (
+            np.load(path, allow_pickle=False)
+            if digest is None
+            else np.load(BytesIO(checked_bytes(path, digest)), allow_pickle=False)
+        )
         if oof.shape != expected_shape or oof.ndim == 0 or len(oof) != len(y):
             raise ValueError("OOF の形が評価契約と一致しません")
         if not np.isfinite(oof[valid]).all() or not np.isnan(oof[~valid]).all():
             raise ValueError("OOF の検証行は有限値、未検証行は NaN が必要です")
+        if capture_oof is not None:
+            capture_oof(oof, record)
         return [score(y[idx], oof[idx]) for idx in folds], score(y[valid], oof[valid])
 
     return assess
@@ -300,7 +368,7 @@ def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Sele
     mismatched = [
         record.run_id
         for record, _, sealed in verified
-        if sealed is not None and sealed != expected_hash
+        if (sealed is not None or plan.configuration is not None) and sealed != expected_hash
     ]
     if mismatched:
         raise ValueError("選定計画が学習前の登録と一致しません: " + ", ".join(mismatched))
@@ -317,12 +385,18 @@ def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Sele
     return Selection(plan, winner, scores, evidence)
 
 
+def _selection_document(selection: Selection) -> dict[str, object]:
+    return {**asdict(selection), "plan": _plan_document(selection.plan)}
+
+
 def verify_selection(
     store: RunStore, plan: SelectionPlan, receipt: Path, assess: AssessOOF
 ) -> Selection:
     """事前計画から再選定し、保存済み記録の候補・結果・証跡をまとめて照合する。"""
     expected = select_runs(store, plan, assess)
-    if _json(json.loads(receipt.read_text(encoding="utf-8"))) != _json(asdict(expected)):
+    if _json(json.loads(receipt.read_text(encoding="utf-8"))) != _json(
+        _selection_document(expected)
+    ):
         raise ValueError("選定記録が再計算結果と一致しません")
     return expected
 
@@ -330,7 +404,7 @@ def verify_selection(
 def write_selection(path: Path, selection: Selection) -> None:
     """選定記録を作成する。既存の記録は上書きしない。"""
     with path.open("x", encoding="utf-8") as receipt:
-        receipt.write(_json(asdict(selection)) + "\n")
+        receipt.write(_json(_selection_document(selection)) + "\n")
 
 
 def _verify_export_dependencies(store: RunStore, inputs: Mapping[str, str]) -> None:
@@ -372,6 +446,9 @@ def publish_export(
     export_files: tuple[str, ...] = (),
 ) -> Path:
     """選定とソースを確認後、選定 run を渡して export し、証跡ごと公開する。"""
+    _require_execution(store, source)
+    if _requires_execution_contract(store) and plan.configuration is None:
+        raise ValueError("実効設定を含む選定計画が必要です")
     selected = verify_selection(store, plan, receipt, assess)
     candidates = {run_id: store.record(run_id) for run_id in plan.candidates}
     if any(

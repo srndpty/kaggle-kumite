@@ -101,3 +101,15 @@ def test_cross_fit_splits_rejects_invalid_splits_before_fitting() -> None:
 
 def test_mean_rounds_rounds_mean_best_iteration() -> None:
     assert mean_rounds([{"best_iteration": 100}, {"best_iteration": 201}]) == 150
+
+
+@pytest.mark.parametrize("order", [[0, 1, 2, 3], [3, 1, 0, 2], [0]])
+def test_split_roles_accepts_unique_ordered_and_unordered_indices(order: list[int]) -> None:
+    roles = split_roles(5, [(np.array(order), np.array([4]))])
+    assert np.flatnonzero(roles[0] == 1).tolist() == sorted(order)
+
+
+@pytest.mark.parametrize("order", [[0, 1, 1, 2], [3, 1, 2, 1]])
+def test_split_roles_rejects_duplicates_in_any_order(order: list[int]) -> None:
+    with pytest.raises(ValueError, match="重複"):
+        split_roles(5, [(np.array(order), np.array([4]))])

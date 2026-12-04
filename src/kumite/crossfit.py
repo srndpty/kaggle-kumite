@@ -62,7 +62,10 @@ def split_roles(n_rows: int, splits: Sequence[Split]) -> np.ndarray:
         for name, idx in (("学習行", train_idx), ("検証行", valid_idx)):
             if idx.ndim != 1 or len(idx) == 0 or not np.issubdtype(idx.dtype, np.integer):
                 raise ValueError(f"分割 {k}: {name}は空でない 1 次元の整数配列である必要があります")
-            if idx.min() < 0 or idx.max() >= n_rows or len(np.unique(idx)) != len(idx):
+            # 昇順の分割では隣接比較だけで一意性を証明できる。
+            ordered = bool((idx[1:] > idx[:-1]).all())
+            has_duplicates = not ordered and len(np.unique(idx)) != len(idx)
+            if idx.min() < 0 or idx.max() >= n_rows or has_duplicates:
                 raise ValueError(f"分割 {k}: {name}に範囲外または重複した行番号があります")
         roles[k, train_idx] = 1
         if (roles[k, valid_idx] == 1).any():

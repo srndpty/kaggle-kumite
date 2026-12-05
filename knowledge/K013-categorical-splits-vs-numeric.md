@@ -11,6 +11,8 @@
 
 Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold平均Giniが3 seedすべて改善。E04−E01は+0.015781 / +0.017050 / +0.015331、平均+0.016054。自力の事前予想（数値扱いで悪化）と逆だった。
 
+#008 の LightGBM ではカテゴリ分割を使った基準に対し、頻度追加で fold 平均 AUC が −0.00081、希少既知値の集約で +0.00011、未知値数の追加で +0.00010 だった。定義ファイルの版を進める3分割で測り、後者2つは事前登録した同点幅 0.0005 に収まった。分割に使った版列を除く7列に未知値がある行では、基準の pooled AUC が 0.71587、未知値がない行では 0.72497 だった。辞書・頻度は各 fold の抽出学習行から作り、版番号を端末の取得順の代理として使った。
+
 ## 適用条件
 
 匿名テーブル57特徴、陽性率3.64%、層化5分割、31葉、learning_rate=0.05、AUC early stoppingという今回の設定。カテゴリ方式以外を固定した。カテゴリ辞書は学習fold内だけで作った。
@@ -28,3 +30,4 @@ Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold�
 | コンペ | run | 結果 |
 |---|---|---|
 | [002 Porto Seguro](../competitions/002-porto-seguro-safe-driver-prediction/README.md) | E01/E04、各-s43/-s44 | fold平均Gini差の3 seed平均+0.016054 |
+| [008 Microsoft Malware Prediction](../competitions/008-microsoft-malware-prediction/report.md) | E00–E03、S00/S01 | 頻度追加 −0.00081、希少値集約 +0.00011、未知値数 +0.00010 |

@@ -1,0 +1,162 @@
+"""公式2課題の GroupKFold で、特徴を1つだけ変えて比較する。"""
+
+import argparse
+import json
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from data import load_training_table, table_sha256
+from features import cached_nll, distilgpt2_nll
+from model import SEED, fit_probabilities, fold_matrices, model_settings, roc_auc
+from split import prompt_splits, random_splits
+
+from kumite.crossfit import FoldOutput, cross_fit_splits, split_roles
+from kumite.cv_run import Evaluation, Trial, publish_cv_run
+from kumite.paths import REPO_ROOT
+from kumite.provenance import array_sha256
+from kumite.quality_gates import SelectionPlan, SourceSpec, reserve_cv
+from kumite.runs import RunStore
+
+COMP = Path(__file__).resolve().parents[1]
+SHARED = (
+    "__init__",
+    "crossfit",
+    "cv_run",
+    "experiments",
+    "paths",
+    "provenance",
+    "quality_gates",
+    "runs",
+    "source_audit",
+)
+TRIALS = {
+    "E00": ("char", "prompt-v1", "char-ngram", "文字 3–5 gram を、課題を分けた分割の基準にする"),
+    "E01": ("surface", "prompt-v1", "surface", "表面統計は課題が変わっても文字 n-gram より残る"),
+    "E02": (
+        "nll",
+        "prompt-v1",
+        "frozen-nll",
+        "凍結した distilgpt2 の平均 NLL は課題をまたいで残る",
+    ),
+    "E03": (
+        "char",
+        "random-v1",
+        "random-split",
+        "同じ文字特徴でも、ランダム分割の AUC は課題分割より高い",
+    ),
+}
+PLANS = {
+    "prompt-v1": "selection-plan.json",
+    "random-v1": "selection-plan-random.json",
+}
+
+
+def _no_extra_artifacts(_output: Path) -> None:
+    return None
+
+
+def load_cv(split_version: str):
+    table = load_training_table(
+        COMP / "data" / "train_essays.csv",
+        COMP / "data" / "train_prompts.csv",
+        COMP / "data" / "external" / "daigt-v2-official-prompts.csv",
+    )
+    texts = table["text"].astype(str).tolist()
+    labels = table["generated"].to_numpy(dtype=np.int64)
+    prompts = table["prompt_id"].to_numpy(dtype=np.int64)
+    splits = prompt_splits(prompts) if split_version == "prompt-v1" else random_splits(labels, SEED)
+    roles = split_roles(len(labels), splits)
+    evaluation = Evaluation(
+        "056",
+        "AUC",
+        True,
+        roc_auc,
+        table_sha256(table),
+        split_version,
+        array_sha256(roles),
+        SEED,
+    )
+    return texts, labels, splits, evaluation
+
+
+def source_spec(block: str, split_version: str, plan_file: Path) -> SourceSpec:
+    local = (
+        Path(__file__),
+        COMP / "src" / "data.py",
+        COMP / "src" / "features.py",
+        COMP / "src" / "model.py",
+        COMP / "src" / "split.py",
+        COMP / "quality-gates.toml",
+        plan_file,
+    )
+    return SourceSpec(
+        REPO_ROOT,
+        (
+            *(path.relative_to(REPO_ROOT).as_posix() for path in local),
+            *(f"src/kumite/{name}.py" for name in SHARED),
+            "pyproject.toml",
+            "uv.lock",
+        ),
+        model_settings(block, split_version),
+        import_roots=("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
+    )
+
+
+def read_plan(path: Path) -> SelectionPlan:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return SelectionPlan(tuple(raw["candidates"]), float(raw["tolerance"]))
+
+
+def run(trial: str, plan_file: Path) -> None:
+    block, split_version, change, hypothesis = TRIALS[trial]
+    if plan_file.name != PLANS[split_version]:
+        raise ValueError(f"{trial} の計画ファイルは {PLANS[split_version]} です")
+    texts, labels, splits, evaluation = load_cv(split_version)
+    nll = None
+    if block == "nll":
+        nll = cached_nll(texts, COMP / "data" / "nll-cache", distilgpt2_nll)
+    source = source_spec(block, split_version, plan_file)
+    store = RunStore(COMP)
+
+    def fit_fold(train_idx: np.ndarray, valid_idx: np.ndarray) -> FoldOutput:
+        x_train, x_valid = fold_matrices(texts, train_idx, valid_idx, block, nll)
+        scores = fit_probabilities(x_train, labels[train_idx], x_valid)
+        return FoldOutput(scores, np.empty(0, dtype=np.float64), {"valid": len(valid_idx)})
+
+    with reserve_cv(store, trial, source, {}, read_plan(plan_file)) as (reservation, evidence):
+        start = perf_counter()
+        result = cross_fit_splits(len(labels), splits, fit_fold)
+        publish_cv_run(
+            store,
+            reservation,
+            evaluation,
+            Trial(
+                hypothesis,
+                change,
+                "LogisticRegression",
+                "official-prompts-v1",
+                model_settings(block, split_version),
+            ),
+            labels,
+            splits,
+            result,
+            perf_counter() - start,
+            _no_extra_artifacts,
+            save_query=False,
+            gate=(source, evidence, (len(labels),)),
+        )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trial", choices=TRIALS)
+    parser.add_argument("--plan", type=Path)
+    args = parser.parse_args()
+    _, split_version, _, _ = TRIALS[args.trial]
+    plan = args.plan or (COMP / PLANS[split_version])
+    run(args.trial, plan.resolve())
+
+
+if __name__ == "__main__":
+    main()

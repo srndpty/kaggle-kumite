@@ -24,18 +24,27 @@
 
 モデルはロジスティック回帰（`C=1`、liblinear、seed 56）に固定する。選定候補は E00、E01、E02。AUC の実質同点は 0.005 で、同点なら候補の先頭を採る。計画は学習前の [selection-plan.json](selection-plan.json)。E03 は [selection-plan-random.json](selection-plan-random.json)。
 
-| run | E00 からの変更 | 事前の予想 |
-|---|---|---|
-| E00 | 文字 3–5 gram | 課題を分けた基準 |
-| E01 | 文字数、文長のばらつき、タイプトークン比、句読点率 | 語そのものより課題をまたいで残り、E00 より AUC が上がる |
-| E02 | 凍結 distilgpt2 のトークン平均 NLL を1列にする | 単語の同一性より課題をまたいで残り、E00 より AUC が上がる |
-| E03 | E00 と同じ特徴で分割だけを層化2分割にする | AUC は E00 より高く、後の Late との差も E00 より大きい |
+| run | E00 からの変更 | 事前の予想 | 課題分割の OOF AUC |
+|---|---|---|---|
+| E00 | 文字 3–5 gram | 課題を分けた基準 | 0.91786 |
+| E01 | 文字数、文長のばらつき、タイプトークン比、句読点率 | 語そのものより課題をまたいで残り、E00 より AUC が上がる | 0.63571 |
+| E02 | 凍結 distilgpt2 のトークン平均 NLL を1列にする | 単語の同一性より課題をまたいで残り、E00 より AUC が上がる | 0.96844 |
+| E03 | E00 と同じ特徴で分割だけを層化2分割にする | AUC は E00 より高く、後の Late との差も E00 より大きい | 0.99988（random-v1。選定外） |
+| S00 | 学習前に記号を除き空白を正規化する | 文字攻撃が無いこのデータでは E00 より残らない | 未計測 |
+
+E00 の fold AUC は 0.96116 と 0.95219 で、全体の 0.91786 より高い。課題 0 の陰性平均確率は 0.0752、課題 1 は 0.1768 で、確率の位置が課題間でずれ、混ぜると順位が落ちる。E02 の fold は 0.98242 と 0.97312。表面統計はどちらの課題でも 0.68 を下回った。ランダム分割の文字 n-gram は 0.99988 で、課題分割より 0.08202 高い。Late Submission は未計測なので、E03 の「Late との差」はまだ比べられない。
+
+選定は E00、E01、E02 だけ。許容差 0.005 で先頭を採る規則により、勝者は E02。記録は `outputs/selection.json`。E02 の `runtime_sec` はロジスティック回帰の 0.009 秒で、その前に行ったトークン NLL の計算は含まない。NLL は `data/nll-cache/` に本文ハッシュと revision を付けて保存した。
+
+## P6 の事前仮説
+
+上位解法は E00–E03 の学習後に読んだ。再現するのは、1位 writeup が書いた「記号除去、空白の正規化、小文字化」だけである。モデル、文字 3–5 gram、課題分割は E00 のまま。予想は、この2課題には文字攻撃が無く、句読点の並びも n-gram に入るので、S00 の AUC は E00 より下がる。計画は [selection-plan-p6.json](selection-plan-p6.json)。E00–E02 の計画には入れない。
 
 ## 進捗
 
-- [ ] P0. 公式 Late Submission の採点疎通
-- [ ] P1–P2. EDA と固定分割
-- [ ] P3–P4. Baseline と単独変更
+- [ ] P0. 公式 Late Submission の採点疎通。この環境には `KAGGLE_API_TOKEN` も `~/.kaggle/access_token` も無く、定数 0.5 の Notebook（`outputs/p0`、`shion5/kumite-daigt-p0`）の `kaggle kernels push` は認証エラーで止まった。採点は未確認
+- [x] P1–P2. EDA と固定分割
+- [x] P3–P4. Baseline と単独変更
 - [ ] P5–P6. 上位解法の調査と、E00 に対する単独の再現
 - [ ] P7–P8. 最終提出と知見の記録
 
@@ -53,4 +62,5 @@ uv run python competitions/056-llm-detect-ai-generated-text/src/train.py E01
 uv run python competitions/056-llm-detect-ai-generated-text/src/train.py E02
 uv run python competitions/056-llm-detect-ai-generated-text/src/train.py E03
 uv run python competitions/056-llm-detect-ai-generated-text/src/export.py select competitions/056-llm-detect-ai-generated-text/outputs/selection.json --plan competitions/056-llm-detect-ai-generated-text/selection-plan.json
+uv run python competitions/056-llm-detect-ai-generated-text/src/train_p6.py
 ```

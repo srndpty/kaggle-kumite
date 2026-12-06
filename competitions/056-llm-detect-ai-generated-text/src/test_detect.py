@@ -5,6 +5,7 @@ from data import load_training_table, table_sha256
 from export import notebook_code
 from features import cached_nll, char_matrices, masked_mean_nll, surface_matrix
 from model import check_probabilities, fit_probabilities, fold_matrices, roc_auc, write_submission
+from reproduce import normalize_essay
 from split import prompt_splits, random_splits
 
 
@@ -202,3 +203,7 @@ def test_notebook_code_compiles() -> None:
     compile(code, "submit.ipynb", "exec")
     assert "write_submission" in code
     assert "from data " not in code
+
+
+def test_normalize_essay_drops_non_letters() -> None:
+    assert normalize_essay("Don't  use cars, 2024!") == "don t use cars"

@@ -1,0 +1,13 @@
+{
+  "candidates": ["S00"],
+  "tolerance": 0.0,
+  "configuration": {
+    "split_version": "prompt-v1",
+    "score": "pooled AUC",
+    "parent": "E00",
+    "full_refit": "all labeled rows, same seed and char n-grams, after letter-only normalization",
+    "recipes": {
+      "S00": {"block": "char", "change": "strip-nonletters", "baseline": "E00"}
+    }
+  }
+}

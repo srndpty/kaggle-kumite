@@ -15,7 +15,7 @@ from kumite.crossfit import FoldOutput, cross_fit_splits, split_roles
 from kumite.cv_run import Evaluation, Trial, publish_cv_run
 from kumite.paths import REPO_ROOT
 from kumite.provenance import array_sha256
-from kumite.quality_gates import SelectionPlan, SourceSpec, reserve_cv
+from kumite.quality_gates import ExecutionContract, SelectionPlan, SourceSpec, reserve_cv
 from kumite.runs import RunStore
 
 COMP = Path(__file__).resolve().parents[1]
@@ -50,6 +50,7 @@ PLANS = {
     "prompt-v1": "selection-plan.json",
     "random-v1": "selection-plan-random.json",
 }
+FULL_REFIT = "all labeled rows, same seed and block, no extra iterations"
 
 
 def _no_extra_artifacts(_output: Path) -> None:
@@ -80,7 +81,13 @@ def load_cv(split_version: str):
     return texts, labels, splits, evaluation
 
 
-def source_spec(block: str, split_version: str, plan_file: Path) -> SourceSpec:
+def execution_contract(block: str, split_version: str, data_hash: str) -> ExecutionContract:
+    return ExecutionContract(
+        data_hash, {**model_settings(block, split_version), "full_refit": FULL_REFIT}
+    )
+
+
+def source_spec(block: str, split_version: str, plan_file: Path, data_hash: str) -> SourceSpec:
     local = (
         Path(__file__),
         COMP / "src" / "data.py",
@@ -99,13 +106,17 @@ def source_spec(block: str, split_version: str, plan_file: Path) -> SourceSpec:
             "uv.lock",
         ),
         model_settings(block, split_version),
-        import_roots=("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
+        ("src", (COMP / "src").relative_to(REPO_ROOT).as_posix()),
+        execution_contract(block, split_version, data_hash),
     )
 
 
 def read_plan(path: Path) -> SelectionPlan:
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return SelectionPlan(tuple(raw["candidates"]), float(raw["tolerance"]))
+    configuration = raw["configuration"]
+    if not isinstance(configuration, dict):
+        raise ValueError("選定計画に実効設定がありません")
+    return SelectionPlan(tuple(raw["candidates"]), float(raw["tolerance"]), configuration)
 
 
 def run(trial: str, plan_file: Path) -> None:
@@ -116,7 +127,7 @@ def run(trial: str, plan_file: Path) -> None:
     nll = None
     if block == "nll":
         nll = cached_nll(texts, COMP / "data" / "nll-cache", distilgpt2_nll)
-    source = source_spec(block, split_version, plan_file)
+    source = source_spec(block, split_version, plan_file, evaluation.data_hash)
     store = RunStore(COMP)
 
     def fit_fold(train_idx: np.ndarray, valid_idx: np.ndarray) -> FoldOutput:

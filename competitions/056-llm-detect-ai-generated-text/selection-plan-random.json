@@ -1,1 +1,12 @@
-{"candidates": ["E03"], "tolerance": 0.0}
+{
+  "candidates": ["E03"],
+  "tolerance": 0.0,
+  "configuration": {
+    "split_version": "random-v1",
+    "score": "pooled AUC",
+    "full_refit": "diagnostic split only; not a submission candidate",
+    "recipes": {
+      "E03": {"block": "char", "change": "random-split"}
+    }
+  }
+}

@@ -140,7 +140,7 @@ def main() -> None:
             plan=plan,
             receipt=args.receipt,
             assess=assess,
-            source=source_spec(block, split_version, plan_file),
+            source=source_spec(block, split_version, plan_file, evaluation.data_hash),
             write=write,
             required_outputs=("submit.ipynb", "kernel-metadata.json", "submission.csv"),
             validate_outputs=validate,

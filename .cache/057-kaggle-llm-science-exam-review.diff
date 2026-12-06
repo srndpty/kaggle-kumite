@@ -1,0 +1,1639 @@
+diff --git a/competitions/057-kaggle-llm-science-exam/README.md b/competitions/057-kaggle-llm-science-exam/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..91cffe00663b85c5b42cfdc9efa1c54d8c5ea840
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/README.md
+@@ -0,0 +1,70 @@
++# #057 Kaggle LLM Science Exam
++
++深さは Standard。科学の5択問題で、凍結した FLAN-T5-base に渡す検索本文が正解順位をどう変えるかを調べる。[公式評価仕様](https://www.kaggle.com/competitions/kaggle-llm-science-exam/overview/evaluation)
++
++## 評価と事前登録
++
++MAP@3 は正解が1〜3位なら順位の逆数、4〜5位なら0。提出は `id,prediction` に重複しない3文字。定数 Notebook の Late 採点は Public 0.375156、Private 0.356882。
++
++公式公開テストは学習200問の解答列を外した鏡像。全行で ID・問題文・選択肢の一致を確認し、ローカル分割は200問を対象にする。公開テストは提出の疎通に使い、Kaggle 採点は別の隠しテストで行われる。鏡像以外の公開入力では重複グループを除外する。[公式データ仕様](https://www.kaggle.com/competitions/kaggle-llm-science-exam/data?select=test.csv)
++
++`science-group-v1` は seed 42、問題文の完全一致と文字5-gram Jaccard 0.85 以上の連結成分で分割し、隔離40問と開発4 fold 各40問を固定する。凍結重み、最大512トークンのプロンプト、BM25 と OpenStax の索引を各比較で共有する。
++
++| レシピ | 変更と事前仮説 |
++|---|---|
++| E00 | 本文なしで基準順位を得る |
++| E01 | 問題文で検索した1チャンクを追加。関連本文がある問題で順位が上がる |
++| E02 | 選択肢を検索クエリに追加。固有の用語から関連本文が見つかる |
++| E03 | 取得数を3へ増やす。根拠がそろう一方、無関係な本文も増える |
++
++開発全問の OOF MAP@3 で選定する。0.005 以内は表の上から優先する。P6 は P4 勝者と、同じ検索結果を選択肢の5循環配置で採点して平均する候補を比較し、同点幅内では対照を採用する。
++
++## 再現
++
++以下は PowerShell でリポジトリルートから実行する。準備済みの場合は入力マニフェストを保持し、再実行には新しい `--attempt` を使う。
++
++```powershell
++$c = 'competitions/057-kaggle-llm-science-exam'
++$raw = 'D:/KaggleKumiteStorage/057-kaggle-llm-science-exam'
++$env:PYTHONPATH = "$PWD/src"
++uv run python "$c/src/prepare.py" --raw $raw
++$attempt = 'r6'
++foreach ($recipe in 'E00','E01','E02','E03') {
++    uv run python "$c/src/experiment.py" cv --raw $raw --attempt $attempt --recipe $recipe
++}
++uv run python "$c/src/experiment.py" select --raw $raw --attempt $attempt
++foreach ($recipe in 'S00','S01') {
++    uv run python "$c/src/experiment.py" cv --stage p6 --raw $raw --attempt $attempt --recipe $recipe
++}
++uv run python "$c/src/experiment.py" select --stage p6 --raw $raw --attempt $attempt
++uv run python "$c/src/experiment.py" export --stage p6 --raw $raw --attempt $attempt
++```
++
++固定原本の取得と運用は [report.md](report.md)、実測ログは [experiments.jsonl](experiments.jsonl) を参照。
++
++### 原本の配置
++
++`$raw` に公式 ZIP `kaggle-llm-science-exam.zip` を置く。Kaggle CLI の認証と Rules 承諾が必要。取得前に公式一覧の3 CSV のサイズ、取得後に ZIP 目録を照合する。
++
++```powershell
++uv run kaggle competitions files kaggle-llm-science-exam -v
++uv run kaggle competitions download kaggle-llm-science-exam -p $raw
++uv run python "$c/src/acquire.py" "$raw/corpus"
++```
++
++`$raw/model` には [固定版 FLAN-T5-base](https://huggingface.co/google/flan-t5-base/tree/1b3fc5a41feda76106352ffa24e8daced1d7c944) の `config.json`、`tokenizer.json`、`tokenizer_config.json`、`special_tokens_map.json`、`model.safetensors` を置く。原本、コーパス、重みは D に保持し、分割・索引・OOF・export はコンペの無追跡 `outputs/` に置く。
++
++`package.py` は export を再照合し、オフライン Notebook と非公開データセット用のファイルを作る。最後に Notebook の公開入力で生成された `submission.csv` を手元の export と照合し、採点にはカーネルバージョンを指定する。
++
++```powershell
++uv run python "$c/src/package.py" --attempt $attempt --owner '<Kaggleユーザー名>' --output "$c/outputs/kaggle-$attempt"
++Push-Location "$c/outputs/kaggle-$attempt/dataset"
++try { uv run kaggle datasets create -p . } finally { Pop-Location }
++uv run kaggle kernels push -p "$c/outputs/kaggle-$attempt/kernel"
++```
++
++Kaggle はアップロードした ZIP を多数のファイルとしてマウントする。生成された起動コードは各マウント資産を F00 の指紋で確認してから、封印済みの推論入口を呼び出す。既存データセットを使って Notebook だけを再作成する場合は `package.py --kernel-only`、CPU 実行には `--cpu` を使う。
++
++## 実験結果
++
++P4 は検索なしの E00-r5、P6 は選択肢を循環させない S00-r5 を採用した。採用構成の OOF MAP@3 は **0.56667**、隔離40問は **0.51667**。Kaggle の Late 採点は Public **0.505617**、Private **0.478013**。設定別の結果、再採点、エラー分析は [report.md](report.md) に記録した。
+diff --git a/competitions/057-kaggle-llm-science-exam/experiments.jsonl b/competitions/057-kaggle-llm-science-exam/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d4e3295b28f5af9fb4e784d296a486445eb9948
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/experiments.jsonl
+@@ -0,0 +1,23 @@
++{"competition_id": "057", "run_id": "E00-r1", "created_at": "2026-12-05T13:38:57+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "971c51b849cc43d83637fd24c30aba88a929b714aa30e55cff92c91402752c1d", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "凍結モデルの基準順位を得る", "changed_one_thing": "検索本文なし", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 6.771524400013732, "peak_memory_mb": 2139.9375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+e7b3ed0af21e", "inputs": {}, "artifacts": {"fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "58e437e6a0ad0bc8361034d7d324031cffa2bc5fc8e9c9ec74122fc3a1af39ba"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E01-r1", "created_at": "2026-12-05T13:39:18+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "971c51b849cc43d83637fd24c30aba88a929b714aa30e55cff92c91402752c1d", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "関連本文で正解順位が上がる", "changed_one_thing": "問題文検索の1チャンクを追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": false, "cycles": 1}, "fold_scores": [0.4875, 0.525, 0.47916666666666663, 0.525], "oof_score": 0.5041666666666667, "late_score": null, "runtime_sec": 11.128054200002225, "peak_memory_mb": 2127.0546875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+e647d0be401b", "inputs": {"E00-r1/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r1/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "77b18d3c2c17d5581dd1812ed38f8ade2decadd916ff048d076d22fd52489358", "fold_info.json": "54b29833616dd7edaef85d78e91893d9f3c3b51334c6a5232e6ca18e609d20b1", "oof.npy": "782bba01ed426962ab55cf46c4348b657b5b8396b3da03f06a71e3d98b12f660", "retrieval.json": "3c48699746ed56cc482610612536a79ba8f0edbd9718a23586406a1eaca49620", "cv_evidence.json": "bbf8858cd0e79cb073852f1d3286777e513b06f0dee7ec28f849b128bbb873c7"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E02-r1", "created_at": "2026-12-05T13:39:43+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "971c51b849cc43d83637fd24c30aba88a929b714aa30e55cff92c91402752c1d", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "選択肢の用語で検索が改善する", "changed_one_thing": "検索クエリに選択肢を追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": true, "cycles": 1}, "fold_scores": [0.4333333333333333, 0.5708333333333333, 0.5666666666666667, 0.4958333333333334], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 15.361295100010466, "peak_memory_mb": 2135.203125, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+463647195ab5", "inputs": {"E00-r1/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r1/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "dedcfde4fe693d0a9ff7244393058d849a3cfd0d077c1a0852765de9eb2df634", "fold_info.json": "d041f762772e5b8c9cb867438fc1065d2846b83600d92fccaaa106bbe50959ab", "oof.npy": "c156f84f5d9bd884c5645f34ea33b34aab7a934682bcb6273702b9a89100f0f7", "retrieval.json": "cc0b2336d312493042c44234e04ba44dd7dce98e8959c33c85c791f27f66c458", "cv_evidence.json": "8a1d4999df0d62a23ec9f82d6b2c382b30e9285be51a5a981f300b4b650482a2"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E03-r1", "created_at": "2026-12-05T13:40:09+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "971c51b849cc43d83637fd24c30aba88a929b714aa30e55cff92c91402752c1d", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "複数記述を使うと根拠がそろう", "changed_one_thing": "取得数を3チャンクに変更", "model": "FLAN-T5-base", "params": {"hits": 3, "options": true, "cycles": 1}, "fold_scores": [0.4875, 0.5833333333333333, 0.5125, 0.4833333333333333], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 15.337915300013265, "peak_memory_mb": 2132.85546875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+dc29b6a60478", "inputs": {"E00-r1/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r1/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "a4bd8e2becefa54f80318b4a9c58cd637122e2555618be33e3e304cf139cecf4", "fold_info.json": "c130c1d79a4f225033bf5ca20e15bd2070fb779b2234b156daa123bc0f5d7903", "oof.npy": "54729746ee783fc030d8ef8a90586b119cd05aa30793c242dd7e3d987beb1f28", "retrieval.json": "f416a8ff8b37ef0b1b47693d0e27873a4035b132a7ef9e5393e1793270f15611", "cv_evidence.json": "0ff1497cf06199e8482003497ad59a98fcc079c21cc3355e3d158b4df69556ff"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E00-r2", "created_at": "2026-12-05T13:41:28+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "0bb347eb5d33a7e333aa65e61458a1bc1a814a7d8dc00705454d624915b25210", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "凍結モデルの基準順位を得る", "changed_one_thing": "検索本文なし", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.36249999999999993, 0.325, 0.3458333333333333, 0.35416666666666663], "oof_score": 0.346875, "late_score": null, "runtime_sec": 7.731539000000339, "peak_memory_mb": 2208.5, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+99a8875a5028", "inputs": {}, "artifacts": {"fold_info.json": "3198d493fc45cab163634d0887f8ab6a1c6d5a23e53b58b52ecdcda84abb1f8a", "oof.npy": "50dd18a95027ca9546e762a3ed29ff059eb43c7b0cb18c4cce8904dd85afc657", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "3db00e381d52ebde81d70b1e0a628bb27d50cd814372baa5cae2878f517efa3e"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E01-r2", "created_at": "2026-12-05T13:41:52+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "0bb347eb5d33a7e333aa65e61458a1bc1a814a7d8dc00705454d624915b25210", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "関連本文で正解順位が上がる", "changed_one_thing": "問題文検索の1チャンクを追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": false, "cycles": 1}, "fold_scores": [0.4, 0.27499999999999997, 0.39166666666666666, 0.3333333333333333], "oof_score": 0.35, "late_score": null, "runtime_sec": 12.902528800012078, "peak_memory_mb": 2206.546875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+e4cb3ff43cb8", "inputs": {"E00-r2/oof.npy": "50dd18a95027ca9546e762a3ed29ff059eb43c7b0cb18c4cce8904dd85afc657", "E00-r2/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "bfdf4a50f3e286c41049c244f2ec8ee9d2ecba71e06a3e8593c8389396606af7", "fold_info.json": "5f359a1c4be2d17935a89ef1e4aec0671b703ddb8124dfa16e2f80eb49b43534", "oof.npy": "020eb393a46aa706430f1ba371e0ce681d0567776e3561bf6ec99253bfc8ed81", "retrieval.json": "3c48699746ed56cc482610612536a79ba8f0edbd9718a23586406a1eaca49620", "cv_evidence.json": "609b962e7faeaccf3988cdff5d99d46e6dd8eac709f4a64d1c3e303ae283410f"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E00-r3", "created_at": "2026-12-05T13:42:53+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "fdb813a10d5726cd3bbe14c769839265cbfc3695a1453570433b2bde62188e17", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "凍結モデルの基準順位を得る", "changed_one_thing": "検索本文なし", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 6.996380099997623, "peak_memory_mb": 2207.56640625, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+7f8a4215563f", "inputs": {}, "artifacts": {"fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "fe17ba399c14bc17891659e8e2e3f673c3c3cf3df1989ee47f740e3bffa72fd5"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E01-r3", "created_at": "2026-12-05T13:43:18+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "fdb813a10d5726cd3bbe14c769839265cbfc3695a1453570433b2bde62188e17", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "関連本文で正解順位が上がる", "changed_one_thing": "問題文検索の1チャンクを追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": false, "cycles": 1}, "fold_scores": [0.4875, 0.525, 0.47916666666666663, 0.525], "oof_score": 0.5041666666666667, "late_score": null, "runtime_sec": 12.76972760001081, "peak_memory_mb": 2206.59375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+0ed35ae66ce2", "inputs": {"E00-r3/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r3/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "77b18d3c2c17d5581dd1812ed38f8ade2decadd916ff048d076d22fd52489358", "fold_info.json": "54b29833616dd7edaef85d78e91893d9f3c3b51334c6a5232e6ca18e609d20b1", "oof.npy": "782bba01ed426962ab55cf46c4348b657b5b8396b3da03f06a71e3d98b12f660", "retrieval.json": "3c48699746ed56cc482610612536a79ba8f0edbd9718a23586406a1eaca49620", "cv_evidence.json": "1a81d9fc12ae8c41e2a9264481004f3f114e99660d8751c47fad8d5d58748ab8"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E02-r3", "created_at": "2026-12-05T13:43:46+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "fdb813a10d5726cd3bbe14c769839265cbfc3695a1453570433b2bde62188e17", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "選択肢の用語で検索が改善する", "changed_one_thing": "検索クエリに選択肢を追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": true, "cycles": 1}, "fold_scores": [0.4333333333333333, 0.5708333333333333, 0.5666666666666667, 0.4958333333333334], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 17.438111299998127, "peak_memory_mb": 2207.51171875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+1113879ff579", "inputs": {"E00-r3/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r3/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "dedcfde4fe693d0a9ff7244393058d849a3cfd0d077c1a0852765de9eb2df634", "fold_info.json": "d041f762772e5b8c9cb867438fc1065d2846b83600d92fccaaa106bbe50959ab", "oof.npy": "c156f84f5d9bd884c5645f34ea33b34aab7a934682bcb6273702b9a89100f0f7", "retrieval.json": "cc0b2336d312493042c44234e04ba44dd7dce98e8959c33c85c791f27f66c458", "cv_evidence.json": "b82b6da30410c1df3085107551f733c8979833704964b88ed0920498cf60abc0"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E03-r3", "created_at": "2026-12-05T13:44:16+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "fdb813a10d5726cd3bbe14c769839265cbfc3695a1453570433b2bde62188e17", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "複数記述を使うと根拠がそろう", "changed_one_thing": "取得数を3チャンクに変更", "model": "FLAN-T5-base", "params": {"hits": 3, "options": true, "cycles": 1}, "fold_scores": [0.4875, 0.5833333333333333, 0.5125, 0.4833333333333333], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 18.542862300004344, "peak_memory_mb": 2207.64453125, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+3969d267c3c5", "inputs": {"E00-r3/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r3/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "a4bd8e2becefa54f80318b4a9c58cd637122e2555618be33e3e304cf139cecf4", "fold_info.json": "c130c1d79a4f225033bf5ca20e15bd2070fb779b2234b156daa123bc0f5d7903", "oof.npy": "54729746ee783fc030d8ef8a90586b119cd05aa30793c242dd7e3d987beb1f28", "retrieval.json": "f416a8ff8b37ef0b1b47693d0e27873a4035b132a7ef9e5393e1793270f15611", "cv_evidence.json": "e87c2992030884d9022aa6d181c4ebe9b8e5991f6ac839aac60c752c5a97d272"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "S00-r3", "created_at": "2026-12-05T13:44:36+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "fdb813a10d5726cd3bbe14c769839265cbfc3695a1453570433b2bde62188e17", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "P4 の予測を再認証する", "changed_one_thing": "対照", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 0.5467883999808691, "peak_memory_mb": 912.0859375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+9e0fdfa269d7", "inputs": {"E00-r3/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r3/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "d8a371923dd9da31d9b381b57f4097d637600c7171af38d9bd4bf4d632b2cc09", "fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "83308cb3d43afbe28d803a15ecd16311b988070b37f1f52633ee2634826eb56f"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E00-r4", "created_at": "2026-12-05T13:45:42+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "凍結モデルの基準順位を得る", "changed_one_thing": "検索本文なし", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 8.21780499999295, "peak_memory_mb": 2205.828125, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+cdabde90d30d", "inputs": {}, "artifacts": {"fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "c8b1b9fc84103c5caa3adc703dbcb895063fec9a23b0bab75da31adf5661bee7"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E01-r4", "created_at": "2026-12-05T13:46:08+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "関連本文で正解順位が上がる", "changed_one_thing": "問題文検索の1チャンクを追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": false, "cycles": 1}, "fold_scores": [0.4875, 0.525, 0.4541666666666666, 0.525], "oof_score": 0.4979166666666666, "late_score": null, "runtime_sec": 14.40928389999317, "peak_memory_mb": 2205.87109375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+28e2da4b64a1", "inputs": {"E00-r4/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r4/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "2c595edba728f6651b938823d0cb96beae84504303404ad152d7eff567d42a2c", "fold_info.json": "13ed0f34350c1b7ecaa6f4d3b474cb90d2921941aea1c3d30a07f0406e22e3a5", "oof.npy": "4c44f2fc5786e0a0b2a83933502c02f04eb5624645fb8aa5d03d3f27e87427e2", "retrieval.json": "c2b8d0dccbc79107a7cf7449094220f7ac4c27a2afe555c642c4808d5ab9d1b5", "cv_evidence.json": "d64e89d74e3d5d4b0b77bfdc77b058119527b4f8cdc2d43726766c94a1a4435a"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E02-r4", "created_at": "2026-12-05T13:46:36+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "選択肢の用語で検索が改善する", "changed_one_thing": "検索クエリに選択肢を追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": true, "cycles": 1}, "fold_scores": [0.4458333333333333, 0.5708333333333333, 0.5666666666666667, 0.5125], "oof_score": 0.5239583333333333, "late_score": null, "runtime_sec": 17.960077900002943, "peak_memory_mb": 2207.7578125, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+378cccd473c6", "inputs": {"E00-r4/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r4/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "1bdc6bd0cdca8708b9da5de404590539452e5cb9b0c051606337db8db3d34300", "fold_info.json": "9bc89596df213b78cbfc92b26501d22ca76908345f688414b1221fd2636517e3", "oof.npy": "8d87eda2f783cc2e361b3ec0cb62f0ef20d45d779fa96534d7dcd6932b474028", "retrieval.json": "55a9283b68f5d901f4f50f3b69af5fbe7101bfbb4b60f369deb3c6abcfea40a2", "cv_evidence.json": "5896441b70d385c540c38ed13ebde2d8eebefdce5240054511be97587715f6be"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E03-r4", "created_at": "2026-12-05T13:47:07+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "複数記述を使うと根拠がそろう", "changed_one_thing": "取得数を3チャンクに変更", "model": "FLAN-T5-base", "params": {"hits": 3, "options": true, "cycles": 1}, "fold_scores": [0.4875, 0.5833333333333333, 0.5125, 0.4833333333333333], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 19.882586899999296, "peak_memory_mb": 2207.2421875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+09314222622e", "inputs": {"E00-r4/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r4/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "a4bd8e2becefa54f80318b4a9c58cd637122e2555618be33e3e304cf139cecf4", "fold_info.json": "c130c1d79a4f225033bf5ca20e15bd2070fb779b2234b156daa123bc0f5d7903", "oof.npy": "243911d1e8afb1d52935a1d3be23d03dab4ccebedb17903deb0b074e515a9b87", "retrieval.json": "29c6a45d8a3a45786ed02b920a1cdf3926000310b11fea45c90b0233a882bc3f", "cv_evidence.json": "57693bea35f07c998402d8d0699cdb1114a03fa12dd07d6fe2acdc57cc45f1b9"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "S00-r4", "created_at": "2026-12-05T13:47:29+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "P4 の予測を再認証する", "changed_one_thing": "対照", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 0.25222320001921616, "peak_memory_mb": 910.21484375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+f415cc4d0a69", "inputs": {"E00-r4/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r4/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "d8a371923dd9da31d9b381b57f4097d637600c7171af38d9bd4bf4d632b2cc09", "fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "268954b129f24cfe6a8979487b3db138d7e5f4279faa548c128d2ddfd27b856a"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "S01-r4", "created_at": "2026-12-05T13:47:51+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "位置依存が小さくなる", "changed_one_thing": "選択肢の5循環配置を平均", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 5}, "fold_scores": [0.5291666666666666, 0.5666666666666667, 0.4791666666666667, 0.5875], "oof_score": 0.540625, "late_score": null, "runtime_sec": 10.84259679997922, "peak_memory_mb": 2205.87890625, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+4d693ec734ab", "inputs": {"E00-r4/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r4/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "241da524fe0e27e57db60d206330d6852a2f0874de9965dbe4522c3d8ee42a21", "fold_info.json": "deba0deba98b9788353d9084feab47540048a96250d04c45d59c0d3229a0710a", "oof.npy": "ff326e4b7de32b9c77bc15f1a626bebb459d978bda7366f8dd03dfc9fd1b32ef", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "c6df414ce682cc37b5c966fdbfc4975e4d8c12ca12f31f5be49f8e6dc6953194"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E00-r5", "created_at": "2026-12-05T13:49:43+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "凍結モデルの基準順位を得る", "changed_one_thing": "検索本文なし", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 7.550484400009736, "peak_memory_mb": 2205.484375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+404c47bbb545", "inputs": {}, "artifacts": {"fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "f688f28460f9cadea9357a482b7e14a2f046402b8129790e7bed1f80d2abae8d"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E01-r5", "created_at": "2026-12-05T13:50:06+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "関連本文で正解順位が上がる", "changed_one_thing": "問題文検索の1チャンクを追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": false, "cycles": 1}, "fold_scores": [0.4875, 0.525, 0.4541666666666666, 0.525], "oof_score": 0.4979166666666666, "late_score": null, "runtime_sec": 12.262042299989844, "peak_memory_mb": 2205.25, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+7dc47930ca7d", "inputs": {"E00-r5/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r5/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "2c595edba728f6651b938823d0cb96beae84504303404ad152d7eff567d42a2c", "fold_info.json": "13ed0f34350c1b7ecaa6f4d3b474cb90d2921941aea1c3d30a07f0406e22e3a5", "oof.npy": "4c44f2fc5786e0a0b2a83933502c02f04eb5624645fb8aa5d03d3f27e87427e2", "retrieval.json": "c2b8d0dccbc79107a7cf7449094220f7ac4c27a2afe555c642c4808d5ab9d1b5", "cv_evidence.json": "4b31480d44583e0c3f46e482a30f6feb45cc221133db55637f6e48cf393bc09b"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E02-r5", "created_at": "2026-12-05T13:50:35+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "選択肢の用語で検索が改善する", "changed_one_thing": "検索クエリに選択肢を追加", "model": "FLAN-T5-base", "params": {"hits": 1, "options": true, "cycles": 1}, "fold_scores": [0.4458333333333333, 0.5708333333333333, 0.5666666666666667, 0.5125], "oof_score": 0.5239583333333333, "late_score": null, "runtime_sec": 18.590957699983846, "peak_memory_mb": 2206.296875, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+ebed94204774", "inputs": {"E00-r5/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r5/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "1bdc6bd0cdca8708b9da5de404590539452e5cb9b0c051606337db8db3d34300", "fold_info.json": "9bc89596df213b78cbfc92b26501d22ca76908345f688414b1221fd2636517e3", "oof.npy": "8d87eda2f783cc2e361b3ec0cb62f0ef20d45d779fa96534d7dcd6932b474028", "retrieval.json": "55a9283b68f5d901f4f50f3b69af5fbe7101bfbb4b60f369deb3c6abcfea40a2", "cv_evidence.json": "51706e471724442f7661489ccdd080a367d1a8e7c449808bafe0f0025ddafac5"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "E03-r5", "created_at": "2026-12-05T13:51:04+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "複数記述を使うと根拠がそろう", "changed_one_thing": "取得数を3チャンクに変更", "model": "FLAN-T5-base", "params": {"hits": 3, "options": true, "cycles": 1}, "fold_scores": [0.4875, 0.5833333333333333, 0.5125, 0.4833333333333333], "oof_score": 0.5166666666666666, "late_score": null, "runtime_sec": 18.614643100008834, "peak_memory_mb": 2206.70703125, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+559fe943af48", "inputs": {"E00-r5/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r5/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "a4bd8e2becefa54f80318b4a9c58cd637122e2555618be33e3e304cf139cecf4", "fold_info.json": "c130c1d79a4f225033bf5ca20e15bd2070fb779b2234b156daa123bc0f5d7903", "oof.npy": "243911d1e8afb1d52935a1d3be23d03dab4ccebedb17903deb0b074e515a9b87", "retrieval.json": "29c6a45d8a3a45786ed02b920a1cdf3926000310b11fea45c90b0233a882bc3f", "cv_evidence.json": "38a37246fd33fc64a7599a3dd05c8ff850d6d55fb8adec47b47ca6e5b897536b"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "S00-r5", "created_at": "2026-12-05T13:51:24+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "P4 の予測を再認証する", "changed_one_thing": "対照", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 1}, "fold_scores": [0.55, 0.5791666666666667, 0.5583333333333333, 0.5791666666666666], "oof_score": 0.5666666666666667, "late_score": null, "runtime_sec": 0.25777389999711886, "peak_memory_mb": 910.234375, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+b397e4d65a1d", "inputs": {"E00-r5/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r5/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "d8a371923dd9da31d9b381b57f4097d637600c7171af38d9bd4bf4d632b2cc09", "fold_info.json": "58e1457e3a88aac4410aec68c5ffba6c1c0f86020e3902e8d258b3bcc3e8aa25", "oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "eb8d0030584574f49a869441c0dc0b5b54f76b04e67b93a30e6ddb8a14d9a42e"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "057", "run_id": "S01-r5", "created_at": "2026-12-05T13:51:45+09:00", "metric": "map3", "greater_is_better": true, "data_version": "official + OpenStax", "data_hash": "c4f90003a362bb0cf6a3a1f8a0d0be472811254e7664bd6fa5f32b2f533e1ed6", "split_version": "science-group-v1", "split_hash": "309a7e325b908dcdd695a76e8ee86821ad3722fbc5c2269ffbcd1824fe3f0872", "seed": 42, "hypothesis": "位置依存が小さくなる", "changed_one_thing": "選択肢の5循環配置を平均", "model": "FLAN-T5-base", "params": {"hits": 0, "options": false, "cycles": 5}, "fold_scores": [0.5291666666666666, 0.5666666666666667, 0.4791666666666667, 0.5875], "oof_score": 0.540625, "late_score": null, "runtime_sec": 10.949270599987358, "peak_memory_mb": 2205.97265625, "code_version": "d52b8a3157815d3b067d5c73efa8ab420d21af9e+3ab6aa1987c8", "inputs": {"E00-r5/oof.npy": "54c3869e6f03a96c7f11890a7cb3ab205ce31512c5754400595a71e308d574a9", "E00-r5/retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127"}, "artifacts": {"comparison.json": "241da524fe0e27e57db60d206330d6852a2f0874de9965dbe4522c3d8ee42a21", "fold_info.json": "deba0deba98b9788353d9084feab47540048a96250d04c45d59c0d3229a0710a", "oof.npy": "ff326e4b7de32b9c77bc15f1a626bebb459d978bda7366f8dd03dfc9fd1b32ef", "retrieval.json": "037f85c8fe9b7df9d902957e925f481a1764e811c5565ba948812a680ceaf127", "cv_evidence.json": "2f04d55a4b49afc0ceacceb328bc2999642825590ce6e1304bdf17f9a70ed97d"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/057-kaggle-llm-science-exam/notebooks/.gitkeep b/competitions/057-kaggle-llm-science-exam/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/057-kaggle-llm-science-exam/notebooks/LICENSE-APACHE-2.0 b/competitions/057-kaggle-llm-science-exam/notebooks/LICENSE-APACHE-2.0
+new file mode 100644
+index 0000000000000000000000000000000000000000..261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/notebooks/LICENSE-APACHE-2.0
+@@ -0,0 +1,201 @@
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright [yyyy] [name of copyright owner]
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/competitions/057-kaggle-llm-science-exam/notebooks/predict.py b/competitions/057-kaggle-llm-science-exam/notebooks/predict.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..5103bd9f6a30b6b12225865280d73b2c730d229f
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/notebooks/predict.py
+@@ -0,0 +1,46 @@
++"""固定された推論資産で Kaggle の隠しテストを採点する。"""
++
++import argparse
++import importlib
++import json
++import sys
++import zipfile
++from contextlib import ExitStack
++from pathlib import Path
++from tempfile import TemporaryDirectory
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--assets", type=Path)
++    parser.add_argument("--test", type=Path)
++    parser.add_argument("--sample", type=Path)
++    args = parser.parse_args()
++    kaggle = Path("/kaggle/input")
++
++    def locate(name: str) -> Path:
++        matches = list(kaggle.rglob(name))
++        if len(matches) != 1:
++            raise ValueError(f"Expected one Kaggle input: {name}")
++        return matches[0]
++
++    with ExitStack() as stack:
++        assets = args.assets
++        if assets is None:
++            archive = locate("science-assets.zip")
++            assets = Path(stack.enter_context(TemporaryDirectory(dir="/kaggle/working")))
++            with zipfile.ZipFile(archive) as bundle:
++                bundle.extractall(assets)
++        sys.path.insert(0, str(assets))
++        science = importlib.import_module("science")
++        recipe = science.Recipe(**json.loads((assets / "science-assets.json").read_bytes()))
++        test = args.test or locate("test.csv")
++        sample = args.sample or test.with_name("sample_submission.csv")
++        rows = science.questions(test, labelled=False)
++        index = json.loads((assets / "index.json").read_bytes())
++        values, _ = science.Reader(assets).infer(rows, index, recipe)
++        science.submission(Path("submission.csv"), sample, rows, values)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/057-kaggle-llm-science-exam/quality-gates.toml b/competitions/057-kaggle-llm-science-exam/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/057-kaggle-llm-science-exam/report.md b/competitions/057-kaggle-llm-science-exam/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..449da5d7f246254a7d5af5d6ec26b79a75e5532e
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/report.md
+@@ -0,0 +1,59 @@
++# #057 Kaggle LLM Science Exam 実験レポート
++
++## 評価設計と入力
++
++凍結した FLAN-T5-base の先頭デコーダー位置から A〜E のロジットを採る。問題文と5選択肢の枠を確保し、512トークンの残り枠に検索文を収める。開発160問を4 fold で採点し、隔離40問は選定固定後に使う。問題グループを単位にペア bootstrap を seed 42 で10,000回行う。公式公開テストは学習 CSV の答えなし鏡像で、隠しテストが独立した外部評価になる。[公式データ仕様](https://www.kaggle.com/competitions/kaggle-llm-science-exam/data?select=test.csv)
++
++OpenStax Biology 2e、Chemistry 2e、College Physics 2e の固定版から、目次が参照する本文691モジュールを取得した。目次を含む実測は27,041,795バイト。演習・解答などのブロックを除き、64トークンを48刻みで切って31,125チャンクを作った。公式問題文との完全一致で除外した段落は0件。章・段落・オフセットと原文の指紋を保存した。[Biology 2e](https://github.com/openstax/osbooks-biology-bundle/tree/a73b8c673ef69733298df7f903eef15d945519e8) · [Chemistry 2e](https://github.com/openstax/osbooks-chemistry-bundle/tree/78b742a7fed1379705c5d882cee1ebfab7f58dc9) · [College Physics 2e](https://github.com/openstax/osbooks-college-physics-bundle/tree/66fcef29596e3a32818162b837dd0c85b754cbad)
++
++## 上位解法の調査と P6 事前登録
++
++- 1位 H2O LLM Studio は複数の検索・読み取り構成を組み合わせた。公開 Notebook は検索と回答スコアリングを別工程で扱う。比較では読み取り側の変更だけを取り出す。[本人公開 Notebook](https://www.kaggle.com/code/ybabakhin/1st-place-team-h2o-llm-studio) · [チームによる解説](https://www.youtube.com/watch?v=fViGQqv2xfc)
++- 2位 lytic は Wikipedia を Lucene で検索し、選択肢ごとの関連性を DeBERTa で再順位付けし、別の読み取りモデルのスコアと組み合わせた。[本人 writeup](https://www.kaggle.com/competitions/kaggle-llm-science-exam/writeups/lytic-2nd-place-solution)
++- 3位 Podpall は記事検索を経由せずパッセージを直接検索し、文脈候補を絞って複数モデルで回答した。[本人 writeup](https://www.kaggle.com/competitions/kaggle-llm-science-exam/writeups/podpall-3rd-place-solution-update-code-links)
++
++P6 の対照は同一実行の P4 勝者。候補は、固定した文脈に対して選択肢を5通り循環配置し、元の選択肢に戻したロジットを平均する。上位解法の検索と読み取りを分離する設計を使い、配置の影響だけを測る。循環平均は今回のアブレーションであり、選択肢の順序感度には別途一次資料がある。[Pezeshkpour・Hruschka](https://arxiv.org/abs/2308.11483)
++
++## P4 検索比較
++
++| Run | Fold 0 | Fold 1 | Fold 2 | Fold 3 | OOF MAP@3 | E00 比 95%区間 | 順位 改善 / 悪化 / 不変 |
++|---|---:|---:|---:|---:|---:|---:|---:|
++| E00-r5 | 0.55000 | 0.57917 | 0.55833 | 0.57917 | 0.56667 | — | — |
++| E01-r5 | 0.48750 | 0.52500 | 0.45417 | 0.52500 | 0.49792 | [−0.11667, −0.01979] | 28 / 51 / 81 |
++| E02-r5 | 0.44583 | 0.57083 | 0.56667 | 0.51250 | 0.52396 | [−0.09167, 0.00625] | 27 / 43 / 90 |
++| E03-r5 | 0.48750 | 0.58333 | 0.51250 | 0.48333 | 0.51667 | [−0.10417, 0.00208] | 31 / 45 / 84 |
++
++P4 は E00-r5 を採用。取得0件の問題はなかったが、全候補で順位の悪化が改善を上回った。選択肢をクエリに足すと E01 比で +0.02604、37問改善・26問悪化。3チャンクに増やすと E02 比で −0.00729、26問改善・27問悪化。
++
++E02 の問題 ID 64 は、電磁気学の統一理論を問う問題で Maxwell による統合を説明するチャンク27560が入り、2位から1位に上がった。一方、問題 ID 135 は5位から1位に上がった。検索チャンク28137は光学の別人物についての文章で、正答の根拠が取れたとは判断できなかった。ID 25 は幾何学の問題に熱伝達のチャンク24930が入り、1位から4位に下がった。E01 の ID 109 は量子力学の問いに古典力学のチャンク22287が入り、1位から4位に下がった。E02 では正解選択肢だけに含まれる単語が本文に出た38問でも、順位の改善5問・悪化13問・不変20問だった。この語彙一致は正解を裏付ける根拠の代わりにはならなかった。
++
++固定分割の A〜E の件数は、隔離が 7 / 10 / 9 / 8 / 6、開発の fold 0〜3 が順に 8 / 9 / 9 / 7 / 7、8 / 9 / 9 / 8 / 6、7 / 10 / 8 / 8 / 7、7 / 10 / 9 / 7 / 7。200問すべてが別グループだった。
++
++### 試行履歴
++
++r1 は初期比較。r2 は独立した出力重みの読み込みを明示した際に入力埋め込みの別名が未設定になったため、2件を記録して中断した。r3 で原本の共有入力埋め込みを明示的に接続した。検索例を点検すると本文中に埋め込まれた視覚問題が残っていたため、除外規則を修正して r4 で比較をやり直した。r4 の export は既存の一時ディレクトリを再作成しようとして停止した。隔離集合を読む前に停止したため、修正後の選定と最終評価を r5 に統一した。
++
++## P6 選択肢配置の比較
++
++| Run | Fold 0 | Fold 1 | Fold 2 | Fold 3 | OOF MAP@3 |
++|---|---:|---:|---:|---:|---:|
++| S00-r5 | 0.55000 | 0.57917 | 0.55833 | 0.57917 | 0.56667 |
++| S01-r5 | 0.52917 | 0.56667 | 0.47917 | 0.58750 | 0.54063 |
++
++S01 の差は −0.02604、ペア bootstrap 95%区間は [−0.08125, 0.02919]。正解順位は38問改善・47問悪化・75問不変。P4 勝者は検索なしだったため、両者とも本文なしで比較した。P6 は S00-r5 を採用した。本文を使う場合の循環配置の効果は未検証。
++
++## 最終出力と検証
++
++選定を固定した後、隔離40問を1回推論し、MAP@3 は **0.51667**。開発 OOF との差は −0.05000。選択肢の循環と検索本文を使わず、P6 の対照 S00-r5 の設定を F00-r5 に引き継いだ。固定重みと索引は選定時の資産を再利用した。
++
++公開入力200行から作った提出 CSV は、保存資産を Notebook 入口から再ロードして生成した CSV と SHA-256 が一致した。提出 CSV の SHA-256 は `4562f3002f930cce0d2e3eabbb930c0ad34f5129b79614b253f6c7e2cc6b675f`。Quality Gate v2 で P4 と P6 の保存 OOF を再採点し、親 run と選定証跡、最終実行設定、入力指紋、Notebook 入口を照合した。
++
++D の原本は約1.02 GB、C 側の実験・export・Kaggle 用 ZIP は約2.09 GB。公式 ZIP、固定版コーパス、モデル、固定分割、OOF、検索 ID、採用資産、選定証跡を保持した。旧版の展開 CSV・分割・索引の一致を SHA-256 で確かめ、重複した準備ディレクトリを整理した。旧試行のマニフェストと異なる旧版索引は検証用に保持した。
++
++`dev check` は lint、整形、型検査、全体のテストを実行し、1,317件が成功、1件がスキップだった。#057 の7件ではMAP@3 の境界、重複の分割越境、検索同点順、演習除外、トークン予算と逆写像、提出 ID 順、Kaggle の展開済み資産の指紋照合を確認した。共通 Quality Gate のテストは OOF の欠落・重複も検査した。
++
++## Kaggle の外部評価
++
++定数 Notebook v1 は Public **0.375156**・Private **0.356882**。採用構成の GPU Notebook が待機したため、同じ重み・索引・推論入口を使って CPU で実行した。Kaggle が ZIP を展開してマウントするため、起動処理で展開済みファイルの指紋を照合し、封印済みの入口を呼び出した。CPU Notebook v2 は公開200行の ID と上位3順位がローカルと全件一致した。[定数 Notebook](https://www.kaggle.com/code/shion5/kumite-057-p0) · [最終 Notebook](https://www.kaggle.com/code/shion5/kumite-057-final-cpu)
++
++F00-r5 の Late 提出は **Public 0.505617、Private 0.478013**。Private は定数より +0.121131、隔離評価より −0.038654 だった。隠しテストのスコアは構成選定に使っていない。採点記録は `outputs/kaggle-r5-mount/submissions.csv` に保存した。
+diff --git a/competitions/057-kaggle-llm-science-exam/src/.gitkeep b/competitions/057-kaggle-llm-science-exam/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/057-kaggle-llm-science-exam/src/acquire.py b/competitions/057-kaggle-llm-science-exam/src/acquire.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0281e5ef299d6b7222a7944095696fb8ca319c6a
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/acquire.py
+@@ -0,0 +1,110 @@
++"""固定版 OpenStax の目次と参照本文を取得する。"""
++
++import argparse
++import hashlib
++import json
++import subprocess
++import time
++import urllib.request
++import xml.etree.ElementTree as ET
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
++
++BOOKS = {
++    "biology-2e": ("osbooks-biology-bundle", "a73b8c673ef69733298df7f903eef15d945519e8"),
++    "chemistry-2e": ("osbooks-chemistry-bundle", "78b742a7fed1379705c5d882cee1ebfab7f58dc9"),
++    "college-physics-2e": (
++        "osbooks-college-physics-bundle",
++        "66fcef29596e3a32818162b837dd0c85b754cbad",
++    ),
++}
++
++
++def acquire_book(root: Path, book: str, repo: str, revision: str) -> None:
++    result = subprocess.run(
++        ["gh", "api", f"repos/openstax/{repo}/git/trees/{revision}?recursive=1"],
++        capture_output=True,
++        check=True,
++    )
++    tree = json.loads(result.stdout)
++    if tree["truncated"]:
++        raise ValueError("Truncated corpus tree")
++    files = {item["path"]: item for item in tree["tree"] if item["type"] == "blob"}
++    manifest = {}
++
++    def fetch(name: str) -> bytes:
++        item = files[name]
++        size = item["size"]
++        if not 0 < size <= 2_000_000:
++            raise ValueError(f"Unexpected corpus file size: {name}")
++        path = root / book / name
++        url = f"https://raw.githubusercontent.com/openstax/{repo}/{revision}/{name}"
++        payload = b""
++        if path.is_file():
++            payload = path.read_bytes()
++        else:
++            for trial in range(3):
++                try:
++                    with urllib.request.urlopen(url, timeout=30) as response:
++                        payload = response.read(size + 1)
++                    break
++                except OSError:
++                    if trial == 2:
++                        raise
++                    time.sleep(trial + 1)
++        if (
++            len(payload) != size
++            or hashlib.sha1(f"blob {size}\0".encode() + payload).hexdigest() != item["sha"]
++        ):
++            raise ValueError(f"Corpus blob fingerprint differs: {name}")
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.write_bytes(payload)
++        manifest[name] = {
++            "sha256": hashlib.sha256(payload).hexdigest(),
++            "url": url,
++            "size": size,
++        }
++        return payload
++
++    collection = f"collections/{book}.collection.xml"
++    toc = ET.fromstring(fetch(collection))
++    docs = dict.fromkeys(
++        node.attrib["document"] for node in toc.iter() if "document" in node.attrib
++    )
++    if not docs:
++        raise ValueError(f"No CNXML modules in {book}")
++    paths = [f"modules/{doc}/index.cnxml" for doc in docs]
++    if sum(files[path]["size"] for path in paths) > 40_000_000:
++        raise ValueError(f"Corpus budget exceeded: {book}")
++    with ThreadPoolExecutor(max_workers=8) as executor:
++        for _ in executor.map(fetch, paths):
++            pass
++    licenses = sorted(
++        {node.attrib.get("url", "") for node in toc.iter() if node.tag.endswith("}license")}
++    )
++    (root / book / "manifest.json").write_text(
++        json.dumps(
++            {
++                "book": book,
++                "revision": revision,
++                "license_urls": licenses,
++                "collection": collection,
++                "modules": paths,
++                "files": manifest,
++            },
++            sort_keys=True,
++        ),
++        encoding="utf-8",
++    )
++    print(book, len(paths), sum(item["size"] for item in manifest.values()), licenses, flush=True)
++
++
++def acquire(root: Path) -> None:
++    for book, (repo, revision) in BOOKS.items():
++        acquire_book(root, book, repo, revision)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("output", type=Path)
++    acquire(parser.parse_args().output)
+diff --git a/competitions/057-kaggle-llm-science-exam/src/experiment.py b/competitions/057-kaggle-llm-science-exam/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c417592aeeebbade9d306c1f4f47eeaef43e2e4
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/experiment.py
+@@ -0,0 +1,362 @@
++"""凍結モデルの比較、選定、最終出力を Quality Gate v2 で実行する。"""
++
++import argparse
++import json
++import re
++import shutil
++import time
++from dataclasses import asdict, replace
++from pathlib import Path
++
++import numpy as np
++import torch
++import transformers
++from prepare import COMP, FILES, OUTPUT, SEED, SPLIT, file_hashes, provenance
++from science import (
++    MODEL_FILES,
++    PROMPT_VERSION,
++    Reader,
++    Recipe,
++    contributions,
++    questions,
++    ranks,
++    score,
++    submission,
++)
++
++from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, checked_bytes, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++P4 = {"E00": Recipe(), "E01": Recipe(1), "E02": Recipe(1, True), "E03": Recipe(3, True)}
++DETAILS = {
++    "E00": ("凍結モデルの基準順位を得る", "検索本文なし"),
++    "E01": ("関連本文で正解順位が上がる", "問題文検索の1チャンクを追加"),
++    "E02": ("選択肢の用語で検索が改善する", "検索クエリに選択肢を追加"),
++    "E03": ("複数記述を使うと根拠がそろう", "取得数を3チャンクに変更"),
++    "S00": ("P4 の予測を再認証する", "対照"),
++    "S01": ("位置依存が小さくなる", "選択肢の5循環配置を平均"),
++}
++
++
++def pair(y: np.ndarray, groups: np.ndarray, base: np.ndarray, other: np.ndarray) -> dict:
++    diff = contributions(y, other) - contributions(y, base)
++    delta = ranks(y, other) - ranks(y, base)
++    _, labels = np.unique(groups, return_inverse=True)
++    size = np.bincount(labels)
++    sums = np.bincount(labels, weights=diff)
++    keys = np.random.default_rng(SEED).integers(len(size), size=(10_000, len(size)))
++    simulated = sums[keys].sum(axis=1) / size[keys].sum(axis=1)
++    return {
++        "delta": float(diff.mean()),
++        "bootstrap95": np.quantile(simulated, [0.025, 0.975]).tolist(),
++        "rank_improved": int((delta < 0).sum()),
++        "rank_worsened": int((delta > 0).sum()),
++        "rank_unchanged": int((delta == 0).sum()),
++    }
++
++
++def main() -> None:
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("action", choices=("cv", "select", "export"))
++    cli.add_argument("--raw", type=Path, required=True)
++    cli.add_argument("--attempt", required=True)
++    cli.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    cli.add_argument("--recipe", choices=(*P4, "S00", "S01"))
++    args = cli.parse_args()
++    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.attempt):
++        cli.error("Invalid attempt")
++    if args.action == "cv" and args.recipe not in (P4 if args.stage == "p4" else ("S00", "S01")):
++        cli.error("Recipe must belong to the selected stage")
++    if args.action != "cv" and args.recipe is not None:
++        cli.error("--recipe is only for CV")
++    if args.action == "export" and args.stage != "p6":
++        cli.error("Export requires P6 selection")
++
++    def name(recipe: str) -> str:
++        return f"{recipe}-{args.attempt}"
++
++    receipts = OUTPUT / "attempts" / f"attempt-{args.attempt}"
++    p4_receipt, p6_receipt = receipts / "selection.json", receipts / "selection-p6.json"
++    if args.stage == "p6" and not p4_receipt.is_file():
++        raise FileNotFoundError(p4_receipt)
++    prepared = OUTPUT / "prepared"
++    manifest_path = prepared / "manifest.json"
++    manifest = json.loads(manifest_path.read_bytes())
++    if (
++        manifest["raw"] != provenance(args.raw)
++        or manifest["files"] != file_hashes(prepared, (*FILES, "index.json", "split.npz"))
++        or manifest["split"] != SPLIT
++        or any(
++            manifest[f"{m}_sha256"] != file_sha256(Path(__file__).with_name(f"{m}.py"))
++            for m in ("prepare", "science")
++        )
++    ):
++        raise ValueError("Prepared inputs differ from manifest")
++    digest = file_sha256(manifest_path)
++    with np.load(prepared / "split.npz", allow_pickle=False) as data:
++        roles, answers, groups = data["roles"], data["y"], data["groups"]
++    dev = np.flatnonzero(roles >= 0)
++    splits = folds_to_splits(roles[dev])
++    y = answers[dev]
++    assessment = dense_oof(y, splits, score, expected_shape=(len(dev), 5), data_hash=digest)
++    store = RunStore(COMP)
++    parent = None
++    recipes = P4
++    receipt = p4_receipt
++    settings = {
++        "prompt": PROMPT_VERSION,
++        "rank": "stable letter-order tie break",
++        "torch": str(torch.__version__),
++        "transformers": transformers.__version__,
++        "device": "cuda" if torch.cuda.is_available() else "cpu",
++        "final_fit": "reuse frozen weights and fixed retrieval index",
++    }
++
++    def contract(recipe: Recipe) -> ExecutionContract:
++        return ExecutionContract(digest, {**settings, "recipe": asdict(recipe)})
++
++    def plan_for(candidates: dict[str, Recipe], donor: str | None) -> SelectionPlan:
++        return SelectionPlan(
++            tuple(name(k) for k in candidates),
++            0.005,
++            {
++                "parent": donor,
++                "settings": settings,
++                "recipes": {name(k): asdict(v) for k, v in candidates.items()},
++            },
++        )
++
++    if args.stage == "p6":
++        parent = verify_selection(store, plan_for(P4, None), p4_receipt, assessment).winner
++        control = {name(k): v for k, v in P4.items()}[parent]
++        verify_parent_execution(store, parent, contract(control))
++        recipes = {"S00": control, "S01": replace(control, cycles=5)}
++        receipt = p6_receipt
++    plan = plan_for(recipes, parent)
++    if args.action == "select":
++        selected = select_runs(store, plan, assessment)
++        receipts.mkdir(parents=True, exist_ok=True)
++        write_selection(receipt, selected)
++        return
++
++    def source(recipe: Recipe) -> SourceSpec:
++        here = Path(__file__).parent.relative_to(REPO_ROOT).as_posix()
++        shared = (
++            "__init__",
++            "checks",
++            "crossfit",
++            "cv_run",
++            "experiments",
++            "paths",
++            "provenance",
++            "quality_gates",
++            "runs",
++            "source_audit",
++        )
++        return SourceSpec(
++            REPO_ROOT,
++            (
++                "uv.lock",
++                *(f"src/kumite/{name}.py" for name in shared),
++                *(f"{here}/{name}.py" for name in ("experiment", "science", "prepare", "acquire")),
++            ),
++            {"parent": parent, "split": SPLIT},
++            ("src", here),
++            execution=contract(recipe),
++        )
++
++    raw_model = args.raw / "model"
++    index = json.loads((prepared / "index.json").read_bytes())
++    train = questions(prepared / "train.csv", labelled=True)
++    if args.action == "cv":
++        key = args.recipe
++        assert isinstance(key, str)
++        recipe = recipes[key]
++        dependencies = (
++            store.input_hashes(parent or name("E00"), "oof.npy", "retrieval.json")
++            if (parent or key != "E00")
++            else {}
++        )
++        clock = time.perf_counter()
++        spec = source(recipe)
++        with reserve_cv(store, name(key), spec, dependencies, plan) as (reservation, evidence):
++            retrieved: list[list[int]] = [[] for _ in dev]
++            reader = None if key == "S00" else Reader(raw_model)
++            fixed_scores = None
++            parent_hits = None
++            if parent is not None:
++                hits_file = store.artifact_path(parent, "retrieval.json")
++                parent_hits = json.loads(
++                    checked_bytes(hits_file, dependencies[f"{parent}/retrieval.json"])
++                )
++                if len(parent_hits) != len(dev):
++                    raise ValueError("Parent retrieval rows differ")
++                if key == "S00":
++                    oof = store.artifact_path(parent, "oof.npy")
++                    if file_sha256(oof) != dependencies[f"{parent}/oof.npy"]:
++                        raise ValueError("Parent OOF fingerprint differs")
++                    fixed_scores = np.load(oof, allow_pickle=False)
++
++            def fold(_train: np.ndarray, valid: np.ndarray) -> FoldOutput:
++                if reader is None:
++                    assert fixed_scores is not None and parent_hits is not None
++                    values, hits = fixed_scores[valid], [parent_hits[i] for i in valid]
++                else:
++                    values, hits = reader.infer([train[dev[i]] for i in valid], index, recipe)
++                if parent_hits is not None and hits != [parent_hits[i] for i in valid]:
++                    raise ValueError("P6 changed retrieval")
++                for i, hit in zip(valid, hits, strict=True):
++                    retrieved[i] = hit
++                return FoldOutput(values, np.empty(0), {"map3": score(y[valid], values)})
++
++            result = cross_fit_splits(len(dev), splits, fold)
++            evaluation = Evaluation(
++                "057",
++                "map3",
++                True,
++                score,
++                digest,
++                SPLIT,
++                array_sha256(split_roles(len(dev), splits)),
++                SEED,
++            )
++
++            def write_cv(out: Path) -> None:
++                (out / "retrieval.json").write_text(json.dumps(retrieved), encoding="utf-8")
++                if dependencies:
++                    ref = parent or name("E00")
++                    file = store.artifact_path(ref, "oof.npy")
++                    if file_sha256(file) != dependencies[f"{ref}/oof.npy"]:
++                        raise ValueError("Comparison OOF fingerprint differs")
++                    base = np.load(file, allow_pickle=False)
++                    (out / "comparison.json").write_text(
++                        json.dumps(pair(y, groups[dev], base, result.oof)), encoding="utf-8"
++                    )
++
++            publish_cv_run(
++                store,
++                reservation,
++                evaluation,
++                Trial(
++                    *DETAILS[key],
++                    "FLAN-T5-base",
++                    "official + OpenStax",
++                    params=asdict(recipe),
++                    inputs=dependencies,
++                ),
++                y,
++                splits,
++                result,
++                time.perf_counter() - clock,
++                write_cv,
++                save_query=False,
++                gate=(spec, evidence, (len(dev), 5)),
++            )
++        return
++
++    selected = verify_selection(store, plan, receipt, assessment)
++    recipe = {name(k): v for k, v in recipes.items()}[selected.winner]
++    hold = np.flatnonzero(roles == -1)
++    test = questions(prepared / "test.csv", labelled=False)
++    receipt_sha = file_sha256(receipt)
++    notebook = Path(__file__).resolve().parents[1] / "notebooks" / "predict.py"
++
++    def held(values: np.ndarray) -> dict:
++        return {
++            "map3": score(answers[hold], values),
++            "rows": array_sha256(hold),
++            "selection": receipt_sha,
++        }
++
++    def write(out: Path, _winner: object) -> None:
++        shutil.copyfile(prepared / "index.json", out / "index.json")
++        shutil.copyfile(Path(__file__).with_name("science.py"), out / "science.py")
++        shutil.copyfile(notebook, out / "predict.py")
++        for file in MODEL_FILES:
++            shutil.copyfile(raw_model / file, out / file)
++        (out / "science-assets.json").write_text(json.dumps(asdict(recipe)), encoding="utf-8")
++        (out / "asset-provenance.json").write_text(
++            json.dumps(
++                {
++                    "revision": manifest["raw"]["revision"],
++                    "model": manifest["raw"]["model"],
++                    "corpus": manifest["raw"]["corpus"],
++                }
++            ),
++            encoding="utf-8",
++        )
++        reader = Reader(out)
++        values, hits = reader.infer([train[i] for i in hold], index, recipe)
++        np.save(out / "holdout.npy", values)
++        (out / "holdout.json").write_text(json.dumps(held(values)), encoding="utf-8")
++        prediction, test_hits = reader.infer(test, index, recipe)
++        (out / "retrieval.json").write_text(
++            json.dumps({"holdout": hits, "test": test_hits}), encoding="utf-8"
++        )
++        submission(out / "submission.csv", prepared / "sample_submission.csv", test, prediction)
++
++    def validate(out: Path) -> None:
++        if (
++            json.loads((out / "holdout.json").read_bytes())
++            != held(np.load(out / "holdout.npy", allow_pickle=False))
++            or file_sha256(receipt) != receipt_sha
++            or file_hashes(out, MODEL_FILES) != manifest["raw"]["model"]
++            or file_sha256(out / "index.json") != manifest["files"]["index.json"]
++            or file_sha256(out / "predict.py") != file_sha256(notebook)
++            or file_sha256(out / "science.py")
++            != file_sha256(Path(__file__).with_name("science.py"))
++            or json.loads((out / "science-assets.json").read_bytes()) != asdict(recipe)
++        ):
++            raise ValueError("Export evidence differs")
++        reloaded = Reader(out)
++        values, hits = reloaded.infer(test, json.loads((out / "index.json").read_bytes()), recipe)
++        if hits != json.loads((out / "retrieval.json").read_bytes())["test"]:
++            raise ValueError("Reloaded retrieval differs")
++        replay = out / "replay.csv"
++        submission(replay, prepared / "sample_submission.csv", test, values)
++        if file_sha256(replay) != file_sha256(out / "submission.csv"):
++            raise ValueError("Reloaded submission differs")
++        replay.unlink()
++
++    publish_export(
++        store,
++        name("F00"),
++        plan=plan,
++        receipt=receipt,
++        assess=assessment,
++        source=source(recipe),
++        write=write,
++        validate_outputs=validate,
++        export_files=(notebook.relative_to(REPO_ROOT).as_posix(),),
++        required_outputs=(
++            "submission.csv",
++            "holdout.json",
++            "holdout.npy",
++            "index.json",
++            "retrieval.json",
++            "science-assets.json",
++            "asset-provenance.json",
++            "science.py",
++            "predict.py",
++            *MODEL_FILES,
++        ),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/057-kaggle-llm-science-exam/src/package.py b/competitions/057-kaggle-llm-science-exam/src/package.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..05fdb36d5a27c0877bd11f8d9f974cdb6c9b2181
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/package.py
+@@ -0,0 +1,110 @@
++"""検証済み export からオフライン Kaggle 提出に使う資産を作る。"""
++
++import argparse
++import json
++from pathlib import Path
++from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
++
++from prepare import COMP
++from science import MODEL_FILES
++
++from kumite.quality_gates import verify_export
++from kumite.runs import RunStore
++
++ATTRIBUTION = """OpenStax, Biology 2e, Chemistry 2e, and College Physics 2e.
++Source URLs, revisions, and license URLs are recorded in asset-provenance.json.
++The selected OpenStax editions are licensed CC BY-NC-SA 4.0.
++The index adapts the text by filtering exercises and segmenting paragraphs.
++https://creativecommons.org/licenses/by-nc-sa/4.0/
++
++Google FLAN-T5 base model and tokenizer, Apache License 2.0.
++https://huggingface.co/google/flan-t5-base
++https://www.apache.org/licenses/LICENSE-2.0
++"""
++ASSETS = (*MODEL_FILES, "science.py", "science-assets.json", "index.json", "asset-provenance.json")
++
++
++def launcher(source: bytes, fingerprints: dict[str, str]) -> str:
++    # Kaggle expands uploaded ZIP files. Bind the mounted files to the sealed export.
++    return f"""import hashlib
++import subprocess
++import sys
++from pathlib import Path
++from tempfile import TemporaryDirectory
++
++source = {source!r}
++fingerprints = {fingerprints!r}
++matches = list(Path("/kaggle/input").rglob("science-assets.json"))
++if len(matches) != 1:
++    raise ValueError("Expected one Kaggle science asset manifest")
++assets = matches[0].parent
++for name, expected in fingerprints.items():
++    with (assets / name).open("rb") as file:
++        if hashlib.file_digest(file, "sha256").hexdigest() != expected:
++            raise ValueError(f"Asset fingerprint differs: {{name}}")
++with TemporaryDirectory() as folder:
++    entry = Path(folder) / "predict.py"
++    entry.write_bytes(source)
++    subprocess.run([sys.executable, str(entry), "--assets", str(assets)], check=True)
++"""
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--attempt", required=True)
++    parser.add_argument("--owner", required=True)
++    parser.add_argument("--output", required=True, type=Path)
++    parser.add_argument("--kernel-only", action="store_true")
++    parser.add_argument("--cpu", action="store_true")
++    args = parser.parse_args()
++    run_id = f"F00-{args.attempt}"
++    store = RunStore(COMP / "outputs" / "exports")
++    record = verify_export(store, run_id)
++    dataset = args.output / "dataset"
++    kernel = args.output / "kernel"
++    kernel.mkdir(parents=True)
++    dataset_slug = f"{args.owner}/kumite-057-assets"
++    suffix = "-cpu" if args.cpu else ""
++    kernel_slug = f"{args.owner}/kumite-057-final{suffix}"
++    if not args.kernel_only:
++        dataset.mkdir()
++        with ZipFile(dataset / "science-assets.zip", "x", compression=ZIP_DEFLATED) as archive:
++            for name in ASSETS:
++                archive.write(
++                    store.artifact_path(run_id, name),
++                    name,
++                    compress_type=ZIP_STORED if name.endswith(".safetensors") else ZIP_DEFLATED,
++                )
++            archive.writestr("ATTRIBUTION.txt", ATTRIBUTION)
++            archive.write(COMP / "notebooks" / "LICENSE-APACHE-2.0", "LICENSE-APACHE-2.0")
++        metadata = {
++            "title": "Kumite 057 frozen science exam assets",
++            "id": dataset_slug,
++            "licenses": [{"name": "other"}],
++        }
++        (dataset / "dataset-metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
++    (kernel / "predict.py").write_text(
++        launcher(
++            store.artifact_path(run_id, "predict.py").read_bytes(),
++            {name: record.artifacts[name] for name in ASSETS},
++        ),
++        encoding="utf-8",
++    )
++    kernel_meta = {
++        "id": kernel_slug,
++        "title": "Kumite 057 final CPU" if args.cpu else "Kumite 057 final",
++        "code_file": "predict.py",
++        "language": "python",
++        "kernel_type": "script",
++        "is_private": True,
++        "enable_gpu": not args.cpu,
++        "enable_internet": False,
++        "dataset_sources": [dataset_slug],
++        "competition_sources": ["kaggle-llm-science-exam"],
++        "kernel_sources": [],
++    }
++    (kernel / "kernel-metadata.json").write_text(json.dumps(kernel_meta), encoding="utf-8")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/057-kaggle-llm-science-exam/src/prepare.py b/competitions/057-kaggle-llm-science-exam/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..65038beb4c29a77bc354f8a58aca310e32f4552f
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/prepare.py
+@@ -0,0 +1,199 @@
++"""原本、グループ分割、検索インデックスを封印する。"""
++
++import argparse
++import json
++import platform
++import tempfile
++import xml.etree.ElementTree as ET
++from pathlib import Path
++from zipfile import ZipFile
++
++import numpy as np
++import sklearn
++from acquire import BOOKS
++from science import MODEL_FILES, MODEL_SHA, REVISION, build_index, normalize, questions, tokenizer
++from sklearn.model_selection import StratifiedGroupKFold
++
++from kumite.provenance import file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++SPLIT = "science-group-v1"
++SEED = 42
++FILES = ("train.csv", "test.csv", "sample_submission.csv")
++
++
++def groups(texts: list[str]) -> np.ndarray:
++    normalized = [normalize(text) for text in texts]
++    grams = [{s[i : i + 5] for i in range(len(s) - 4)} for s in normalized]
++    parents = list(range(len(texts)))
++
++    def root(i: int) -> int:
++        while i != parents[i]:
++            parents[i] = parents[parents[i]]
++            i = parents[i]
++        return i
++
++    for i, left in enumerate(grams):
++        for j in range(i):
++            right = grams[j]
++            if normalized[i] == normalized[j] or (
++                left and right and 100 * len(left & right) >= 85 * len(left | right)
++            ):
++                parents[root(i)] = root(j)
++    return np.array([root(i) for i in range(len(texts))], dtype=np.int32)
++
++
++def split(y: np.ndarray, group: np.ndarray, test_group: np.ndarray) -> np.ndarray:
++    eligible = np.flatnonzero(~np.isin(group, test_group))
++    roles = np.full(len(y), -2, dtype=np.int8)
++    outer = StratifiedGroupKFold(5, shuffle=True, random_state=SEED)
++    dev, holdout = next(outer.split(eligible, y[eligible], group[eligible]))
++    roles[eligible[holdout]] = -1
++    dev = eligible[dev]
++    inner = StratifiedGroupKFold(4, shuffle=True, random_state=SEED)
++    for k, (_, val) in enumerate(inner.split(dev, y[dev], group[dev])):
++        roles[dev[val]] = k
++    if any(set(y[roles == r]) != set(range(5)) for r in range(-1, 4)):
++        raise ValueError("Split lacks one or more answer choices")
++    return roles
++
++
++def paragraphs(element: ET.Element):
++    tag = element.tag.rsplit("}", 1)[-1]
++    kind = f"{element.get('class', '')} {element.get('type', '')}".casefold()
++    if tag in {"exercise", "solution", "answer", "problem", "question", "example"} or any(
++        k in kind
++        for k in (
++            "exercise",
++            "assessment",
++            "review-question",
++            "answer-key",
++            "visual-connection",
++            "critical-thinking",
++            "multiple-choice",
++            "short-answer",
++        )
++    ):
++        return
++    if tag == "para":
++        text = " ".join(" ".join(element.itertext()).split())
++        if text:
++            yield text
++        return
++    for node in element:
++        yield from paragraphs(node)
++
++
++def file_hashes(path: Path, names: tuple[str, ...]) -> dict[str, str]:
++    return {name: file_sha256(path / name) for name in names}
++
++
++def provenance(root: Path) -> dict:
++    result = {}
++    for book, (_, revision) in BOOKS.items():
++        base = root / "corpus" / book
++        path = base / "manifest.json"
++        doc = json.loads(path.read_bytes())
++        if (
++            doc["revision"] != revision
++            or not doc["license_urls"]
++            or not all("creativecommons.org/licenses/" in url for url in doc["license_urls"])
++        ):
++            raise ValueError(f"Unexpected corpus revision or license: {book}")
++        if any(file_sha256(base / name) != entry["sha256"] for name, entry in doc["files"].items()):
++            raise ValueError(f"Original corpus fingerprint differs: {book}")
++        result[book] = {"manifest_sha256": file_sha256(path), **doc}
++    model = file_hashes(root / "model", MODEL_FILES)
++    if model["model.safetensors"] != MODEL_SHA:
++        raise ValueError("Model weight SHA-256 differs")
++    return {
++        "official": file_sha256(root / "kaggle-llm-science-exam.zip"),
++        "corpus": result,
++        "model": model,
++        "revision": REVISION,
++    }
++
++
++def prepare(root: Path, output: Path) -> None:
++    output = output.absolute()
++    if output.exists():
++        raise FileExistsError(output)
++    output.parent.mkdir(parents=True, exist_ok=True)
++    raw = provenance(root)
++    archive = root / "kaggle-llm-science-exam.zip"
++    with tempfile.TemporaryDirectory(dir=output.parent) as tmp, ZipFile(archive) as z:
++        if (
++            sorted(z.namelist()) != sorted(FILES)
++            or sum(i.file_size for i in z.infolist()) > 1_000_000
++        ):
++            raise ValueError("Official ZIP inventory differs")
++        stage = Path(tmp) / "prepared"
++        stage.mkdir()
++        for file in FILES:
++            (stage / file).write_bytes(z.read(file))
++        train = questions(stage / "train.csv", labelled=True)
++        test = questions(stage / "test.csv", labelled=False)
++        y = np.array([q.answer for q in train], dtype=np.int8)
++        combined = groups([q.prompt for q in [*train, *test]])
++        group, test_group = combined[: len(train)], combined[len(train) :]
++        # 配布時の全件コピーは提出形式の見本。隠し採点データは Notebook 実行時に供給される。
++        public_mirror = [(q.id, q.prompt, q.options) for q in train] == [
++            (q.id, q.prompt, q.options) for q in test
++        ]
++        roles = split(y, group, np.empty(0, dtype=np.int32) if public_mirror else test_group)
++        np.savez(stage / "split.npz", roles=roles, groups=group, test_groups=test_group, y=y)
++        block = {normalize(q.prompt) for q in [*train, *test]}
++        tok = tokenizer(root / "model")
++        chunks = []
++        dropped = 0
++        for book, desc in raw["corpus"].items():
++            for module in desc["modules"]:
++                xml = ET.parse(root / "corpus" / book / module).getroot()
++                for para, text in enumerate(paragraphs(xml)):
++                    if normalize(text) in block:
++                        dropped += 1
++                        continue
++                    ids = tok.encode(text, add_special_tokens=False, verbose=False)
++                    for start in range(0, len(ids), 48):
++                        tokens = ids[start : start + 64]
++                        chunks.append(
++                            {
++                                "id": len(chunks),
++                                "book": book,
++                                "module": module,
++                                "paragraph": para,
++                                "offset": start,
++                                "tokens": tokens,
++                                "text": tok.decode(tokens, skip_special_tokens=True),
++                            }
++                        )
++                        if start + 64 >= len(ids):
++                            break
++        index = build_index(chunks)
++        (stage / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
++        paths = (*FILES, "split.npz", "index.json")
++        doc = {
++            "split": SPLIT,
++            "seed": SEED,
++            "raw": raw,
++            "files": file_hashes(stage, paths),
++            "prepare_sha256": file_sha256(Path(__file__)),
++            "science_sha256": file_sha256(Path(__file__).with_name("science.py")),
++            "runtime": {"python": platform.python_version(), "sklearn": sklearn.__version__},
++            "counts": {str(r): int((roles == r).sum()) for r in range(-2, 4)},
++            "chunks": len(chunks),
++            "public_test_is_train_mirror": public_mirror,
++            "exact_question_paragraphs_removed": dropped,
++        }
++        (stage / "manifest.json").write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
++        stage.rename(output)
++        print(doc["counts"], "chunks", len(chunks), "matched paragraphs", dropped, flush=True)
++
++
++if __name__ == "__main__":
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("--raw", required=True, type=Path)
++    cli.add_argument("--output", type=Path, default=OUTPUT / "prepared")
++    args = cli.parse_args()
++    prepare(args.raw, args.output)
+diff --git a/competitions/057-kaggle-llm-science-exam/src/science.py b/competitions/057-kaggle-llm-science-exam/src/science.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7897cc313454be1a2410b8b66cd7a232c2d7783a
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/science.py
+@@ -0,0 +1,226 @@
++"""固定コーパス検索と凍結モデルの選択肢スコアリング。"""
++
++import csv
++import math
++import re
++import unicodedata
++from collections import Counter
++from dataclasses import dataclass
++from pathlib import Path
++
++import numpy as np
++import torch
++from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
++
++LETTERS = "ABCDE"
++MODEL_FILES = (
++    "config.json",
++    "tokenizer.json",
++    "tokenizer_config.json",
++    "special_tokens_map.json",
++    "model.safetensors",
++)
++MODEL_SHA = "1dfb70afdcedceb9f9fae2f9b68e004ad934361fb35b9b2bd50b45ea90790fc8"
++REVISION = "1b3fc5a41feda76106352ffa24e8daced1d7c944"
++PROMPT_VERSION = "t5-choice-v1"
++MAX_INPUT = 512
++
++
++@dataclass(frozen=True)
++class Question:
++    id: str
++    prompt: str
++    options: tuple[str, ...]
++    answer: int | None
++
++
++@dataclass(frozen=True)
++class Recipe:
++    hits: int = 0
++    options: bool = False
++    cycles: int = 1
++
++
++def normalize(text: str) -> str:
++    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
++
++
++def questions(path: Path, *, labelled: bool) -> list[Question]:
++    with path.open(encoding="utf-8-sig", newline="") as file:
++        reader = csv.DictReader(file)
++        expected = {"id", "prompt", *LETTERS} | ({"answer"} if labelled else set())
++        if (
++            reader.fieldnames is None
++            or len(reader.fieldnames) != len(expected)
++            or set(reader.fieldnames) != expected
++        ):
++            raise ValueError("Unexpected question columns")
++        result = []
++        for row in reader:
++            raw = [row["id"], row["prompt"], *(row[c] for c in LETTERS)]
++            if None in row or any(not isinstance(v, str) or not v.strip() for v in raw):
++                raise ValueError("Incomplete question")
++            answer = None
++            if labelled:
++                value = row["answer"]
++                if value not in list(LETTERS):
++                    raise ValueError("Invalid answer")
++                answer = LETTERS.index(value)
++            result.append(Question(raw[0], raw[1], tuple(raw[2:]), answer))
++    if not result or len(result) != len({q.id for q in result}):
++        raise ValueError("Empty file or repeated question ID")
++    return result
++
++
++def ranks(y: np.ndarray, values: np.ndarray) -> np.ndarray:
++    if values.shape != (len(y), 5) or not np.isfinite(values).all():
++        raise ValueError("Invalid option scores")
++    if y.shape != (len(y),) or y.dtype.kind not in "iu" or ((y < 0) | (y >= 5)).any():
++        raise ValueError("Invalid answer positions")
++    order = np.argsort(-values, axis=1, kind="stable")
++    return np.argmax(order == y[:, None], axis=1) + 1
++
++
++def contributions(y: np.ndarray, values: np.ndarray) -> np.ndarray:
++    rank = ranks(y, values)
++    return np.where(rank <= 3, 1.0 / rank, 0.0)
++
++
++def score(y: np.ndarray, values: np.ndarray) -> float:
++    return float(contributions(y, values).mean())
++
++
++def prediction_rows(ids: list[str], scores: np.ndarray) -> list[tuple[str, str]]:
++    if len(ids) != len(set(ids)) or scores.shape != (len(ids), 5) or not np.isfinite(scores).all():
++        raise ValueError("Invalid submission scores or IDs")
++    return [
++        (row, " ".join(LETTERS[i] for i in order[:3]))
++        for row, order in zip(ids, np.argsort(-scores, axis=1, kind="stable"), strict=True)
++    ]
++
++
++def submission(path: Path, sample: Path, rows: list[Question], values: np.ndarray) -> None:
++    scored = dict(prediction_rows([q.id for q in rows], values))
++    with sample.open(encoding="utf-8-sig", newline="") as file:
++        reader = csv.DictReader(file)
++        if reader.fieldnames != ["id", "prediction"]:
++            raise ValueError("Invalid sample columns")
++        ids = [row["id"] for row in reader]
++    if len(ids) != len(scored) or set(ids) != set(scored):
++        raise ValueError("Sample and question IDs differ")
++    with path.open("x", encoding="utf-8", newline="") as file:
++        writer = csv.writer(file, lineterminator="\n")
++        writer.writerow(("id", "prediction"))
++        writer.writerows((key, scored[key]) for key in ids)
++
++
++def words(text: str) -> list[str]:
++    return re.findall(r"[a-z0-9]+", text.lower())
++
++
++def build_index(chunks: list[dict]) -> dict:
++    postings: dict[str, list[list[int]]] = {}
++    lengths = []
++    for i, chunk in enumerate(chunks):
++        tokens = words(chunk["text"])
++        lengths.append(len(tokens))
++        for token, freq in Counter(tokens).items():
++            postings.setdefault(token, []).append([i, freq])
++    if not lengths or sum(lengths) == 0:
++        raise ValueError("Empty corpus")
++    return {"chunks": chunks, "lengths": lengths, "postings": postings}
++
++
++def search(index: dict, query: str, count: int) -> list[int]:
++    lengths = index["lengths"]
++    average = sum(lengths) / len(lengths)
++    scores: dict[int, float] = {}
++    if count == 0:
++        return []
++    for token, query_count in sorted(Counter(words(query)).items()):
++        hits = index["postings"].get(token, [])
++        idf = math.log1p((len(lengths) - len(hits) + 0.5) / (len(hits) + 0.5))
++        for i, freq in hits:
++            base = 1.2 * (0.25 + 0.75 * lengths[i] / average)
++            scores[i] = scores.get(i, 0.0) + query_count * idf * freq * 2.2 / (freq + base)
++    return sorted(scores, key=lambda i: (-scores[i], i))[:count]
++
++
++def tokenizer(path: Path):
++    return AutoTokenizer.from_pretrained(str(path), local_files_only=True, use_fast=True)
++
++
++def prompt_ids(
++    tok, q: Question, context: list[list[int]], shift: int
++) -> tuple[list[int], list[int]]:
++    def encode(text: str) -> list[int]:
++        return tok.encode(text, add_special_tokens=False)
++
++    order = [(i + shift) % 5 for i in range(5)]
++    fields = [encode(q.prompt), *(encode(text) for text in q.options)]
++    prefix = encode("Choose the correct answer from A, B, C, D, E.\nQuestion:")
++    labels = [encode(f"\n{letter}:") for letter in LETTERS]
++    suffix = [*encode("\nAnswer:"), tok.eos_token_id]
++    limit = 320 - len(prefix) - sum(map(len, labels)) - len(suffix)
++    while sum(map(len, fields)) > limit:
++        max(fields, key=len).pop()
++    prompt = prefix + fields[0]
++    for label, i in zip(labels, order, strict=True):
++        prompt += label + fields[i + 1]
++    if context:
++        body = encode("\nContext:") + [token for chunk in context for token in chunk]
++        prompt += body[: MAX_INPUT - len(prompt) - len(suffix)]
++    return prompt + suffix, order
++
++
++class Reader:
++    def __init__(self, path: Path) -> None:
++        self.tok = tokenizer(path)
++        codes = [self.tok.encode(letter, add_special_tokens=False) for letter in LETTERS]
++        if any(len(code) != 1 for code in codes) or len({code[0] for code in codes}) != 5:
++            raise ValueError("A–E must be distinct single tokens")
++        self.codes = [code[0] for code in codes]
++        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
++        model, loading = AutoModelForSeq2SeqLM.from_pretrained(
++            str(path),
++            local_files_only=True,
++            use_safetensors=True,
++            tie_word_embeddings=False,
++            output_loading_info=True,
++        )
++        # The checkpoint stores shared input embeddings and a distinct output head.
++        aliases = {"encoder.embed_tokens.weight", "decoder.embed_tokens.weight"}
++        if set(loading["missing_keys"]) - aliases or loading["mismatched_keys"]:
++            raise ValueError("Missing or mismatched frozen FLAN-T5 weights")
++        model.set_input_embeddings(model.get_input_embeddings())
++        self.model = model.to(self.device).eval()
++        self.start = self.model.config.decoder_start_token_id
++
++    @torch.inference_mode()
++    def infer(
++        self, rows: list[Question], index: dict, recipe: Recipe
++    ) -> tuple[np.ndarray, list[list[int]]]:
++        predictions = np.zeros((len(rows), 5), dtype=np.float64)
++        evidence = []
++        tasks = []
++        for i, row in enumerate(rows):
++            query = " ".join([row.prompt, *row.options]) if recipe.options else row.prompt
++            hits = search(index, query, recipe.hits)
++            evidence.append(hits)
++            context = [index["chunks"][hit]["tokens"] for hit in hits]
++            for shift in range(recipe.cycles):
++                ids, order = prompt_ids(self.tok, row, context, shift)
++                tasks.append((i, ids, order))
++        for start in range(0, len(tasks), 16):
++            batch = tasks[start : start + 16]
++            encoded = self.tok.pad({"input_ids": [p for _, p, _ in batch]}, return_tensors="pt")
++            encoded = {k: v.to(self.device) for k, v in encoded.items()}
++            decoder = torch.full((len(batch), 1), self.start, device=self.device, dtype=torch.long)
++            output = self.model(**encoded, decoder_input_ids=decoder)
++            logits = output.logits[:, 0, self.codes].float().cpu().numpy()
++            for (i, _, order), row_scores in zip(batch, logits, strict=True):
++                predictions[i, order] += row_scores
++        predictions /= recipe.cycles
++        if not np.isfinite(predictions).all():
++            raise ValueError("Nonfinite decoder scores")
++        return predictions, evidence
+diff --git a/competitions/057-kaggle-llm-science-exam/src/test_science.py b/competitions/057-kaggle-llm-science-exam/src/test_science.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..4af91b6df27b0c5aae0b8e35872667b0940611aa
+--- /dev/null
++++ b/competitions/057-kaggle-llm-science-exam/src/test_science.py
+@@ -0,0 +1,112 @@
++import hashlib
++import subprocess
++import sys
++from pathlib import Path
++from xml.etree import ElementTree
++
++import numpy as np
++import pytest
++from package import launcher
++from prepare import groups, paragraphs, split
++from science import Question, build_index, contributions, prompt_ids, search, submission
++
++
++def test_map_at_three_and_invalid_scores() -> None:
++    values = np.ones((5, 5))
++    np.testing.assert_allclose(contributions(np.arange(5), values), [1.0, 0.5, 1 / 3, 0.0, 0.0])
++    with pytest.raises(ValueError, match="option scores"):
++        contributions(np.arange(5), values[:-1])
++    values[0, 0] = np.nan
++    with pytest.raises(ValueError, match="option scores"):
++        contributions(np.arange(5), values)
++
++
++def test_grouped_split_and_test_exclusion() -> None:
++    stems = [" A VERY LONG IDENTICAL SCIENCE QUESTION ", "a very long identical science question"]
++    stems.extend(["a very long identical science questions", "distinct test question"])
++    group_ids = groups(stems)
++    assert group_ids[0] == group_ids[1] == group_ids[2] != group_ids[3]
++    ids = np.repeat(np.arange(100), 2)
++    labels = ids % 5
++    roles = split(labels, ids, np.array([0]))
++    assert (roles[:2] == -2).all()
++    for group in np.unique(ids):
++        assert len(np.unique(roles[ids == group])) == 1
++    for role in range(-1, 4):
++        assert set(labels[roles == role]) == set(range(5))
++
++
++def test_bm25_ties_and_empty_hits() -> None:
++    index = build_index([{"text": "common ion"}, {"text": "Common ION"}, {"text": "atom"}])
++    assert search(index, "ION", 2) == [0, 1]
++    assert search(index, "unseen", 3) == []
++    assert search(index, "ion", 0) == []
++
++
++def test_corpus_skips_inline_and_section_exercises() -> None:
++    xml = ElementTree.fromstring(
++        "<content><para>Scientific exposition.</para>"
++        '<note class="visual-connection"><para>Inline exercise.</para></note>'
++        '<section class="multiple-choice"><para>Review exercise.</para></section>'
++        "<exercise><problem><para>Exercise and answer.</para></problem></exercise>"
++        "</content>"
++    )
++    assert list(paragraphs(xml)) == ["Scientific exposition."]
++
++
++class FakeTokenizer:
++    eos_token_id = 0
++
++    def encode(self, text: str, *, add_special_tokens: bool) -> list[int]:
++        assert not add_special_tokens
++        return [ord(word[0]) for word in text.split()]
++
++
++def test_prompt_budget_and_rotation() -> None:
++    row = Question("x", "Q " * 600, tuple(c * 70 for c in "vwxyz"), None)
++    for shift in range(5):
++        ids, order = prompt_ids(FakeTokenizer(), row, [[1] * 400], shift)
++        assert len(ids) == 512
++        assert ids[-1] == 0
++        assert [chr(i) for i in ids if i in map(ord, "vwxyz")] == ["vwxyz"[i] for i in order]
++        restored = np.empty(5, dtype=np.int64)
++        restored[order] = np.array(order)
++        np.testing.assert_array_equal(restored, np.arange(5))
++
++
++def test_submission_order_and_distinct_letters(tmp_path: Path) -> None:
++    sample = tmp_path / "sample.csv"
++    sample.write_text("id,prediction\nb,A B C\na,A B C\n", encoding="utf-8")
++    rows = [Question(key, "q", tuple("abcde"), None) for key in ["a", "b"]]
++    pred = np.array([[5, 4, 3, 2, 1], [1, 2, 3, 4, 5]])
++    out = tmp_path / "submission.csv"
++    submission(out, sample, rows, pred)
++    assert out.read_text(encoding="utf-8").splitlines() == ["id,prediction", "b,E D C", "a,A B C"]
++    with pytest.raises(ValueError, match="IDs"):
++        submission(out, sample, rows[::-1][:1] * 2, pred)
++    sample.write_text("id,prediction\na,A B C\na,A B C\n", encoding="utf-8")
++    with pytest.raises(ValueError, match="IDs"):
++        submission(out, sample, rows, pred)
++
++
++def test_kaggle_launcher_verifies_flat_mount(tmp_path: Path) -> None:
++    assets = tmp_path / "input" / "asset-dataset"
++    assets.mkdir(parents=True)
++    manifest = assets / "science-assets.json"
++    payload = b"{}"
++    manifest.write_bytes(payload)
++    entry = tmp_path / "launcher.py"
++    source = (
++        b"import sys\nfrom pathlib import Path\n"
++        b"print((Path(sys.argv[2]) / 'science-assets.json').read_text())\n"
++    )
++    script = launcher(source, {manifest.name: hashlib.sha256(payload).hexdigest()})
++    mount = (tmp_path / "input").as_posix()
++    entry.write_text(script.replace('"/kaggle/input"', repr(mount)), encoding="utf-8")
++    result = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True)
++    assert result.returncode == 0
++    assert result.stdout.strip() == "{}"
++    manifest.write_bytes(b"bad")
++    result = subprocess.run([sys.executable, str(entry)], capture_output=True, text=True)
++    assert result.returncode != 0
++    assert "Asset fingerprint differs" in result.stderr
+diff --git a/knowledge/K072-retrieved-evidence-and-answer-ranking.md b/knowledge/K072-retrieved-evidence-and-answer-ranking.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..04c5c1b1cec563b1393f0eb44ff92949a6e22c7b
+--- /dev/null
++++ b/knowledge/K072-retrieved-evidence-and-answer-ranking.md
+@@ -0,0 +1,26 @@
++# K072: 検索文書の語彙一致と回答順位を分けて測る
++
++- 状態: 仮説
++- 分類: 検索・言語モデル
++
++## 仮説
++
++検索本文を凍結モデルへの追加情報として使う場合、検索ヒットや正解選択肢との語彙一致だけでは回答順位の改善を判断できない。検索なしの対照を同じ問題に適用すると、根拠が弱い文書を渡したときの悪化を測れる。
++
++## 観測
++
++#057 の開発160問で、検索なしの MAP@3 は0.56667。OpenStax を問題文だけで BM25 検索し1チャンクを足すと0.49792で、正解順位は28問改善、51問悪化、81問不変だった。選択肢をクエリに足すと0.52396、取得数を3へ増やすと0.51667だった。選択肢込みで検索した文書に正解選択肢固有の語が出た38問でも、改善は5問、悪化は13問だった。電磁気学の統一理論を直接説明した本文で2位から1位になった例があった。幾何学の問いに熱伝達の文章を渡した例では正解が1位から4位になった。
++
++## 適用条件
++
++検索なし・ありで同じ読み取りモデル、問題、選択肢を使う。手元の結果は3教科の教科書、語彙ベース検索、64トークンのチャンク、凍結 FLAN-T5-base の組み合わせに基づく。検索チャンク ID と正解順位を保存すると、改善と悪化の両方を本文までさかのぼれる。
++
++## 未検証
++
++根拠の関連性を独立に採点する方法、関連性が低いときに本文を渡さない方法、より広いコーパスや異なる読み取りモデルへの一般化。
++
++## 証跡
++
++| コンペ | Run | 結果 |
++|---|---|---|
++| [#057](../competitions/057-kaggle-llm-science-exam/report.md) | E00-r5〜E03-r5 | 検索候補はいずれも検索なしを下回った |
+diff --git a/knowledge/README.md b/knowledge/README.md
+index eba20fef7d18ed2054d64298c4a7b6cb83a56568..0816450e469148380a2e7bab8540588678cc2169 100644
+--- a/knowledge/README.md
++++ b/knowledge/README.md
+@@ -106,3 +106,4 @@
+ | [K069](K069-cross-fold-auc-pairs.md) | 仮説 | #088 で fold 内と fold 間の正負ペアを分解すると順位性能の差が見えた |
+ | [K070](K070-fixed-steps-recording-exposure.md) | 仮説 | #088 では固定1,000更新で短い録音の8.08%を抽出した |
+ | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
++| [K072](K072-retrieved-evidence-and-answer-ranking.md) | 仮説 | #057 では BM25 の教科書本文1件で OOF MAP@3 が0.56667から0.49792に低下。正答固有語の一致だけでは改善を判断できなかった |

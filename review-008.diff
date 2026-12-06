@@ -1,0 +1,1057 @@
+diff --git a/knowledge/K013-categorical-splits-vs-numeric.md b/knowledge/K013-categorical-splits-vs-numeric.md
+index 288a0228e05af6e1de6a6ad2728ab0aebfefb8f1..463673b58336120af05187d4bae351b7d189264a 100644
+--- a/knowledge/K013-categorical-splits-vs-numeric.md
++++ b/knowledge/K013-categorical-splits-vs-numeric.md
+@@ -11,6 +11,8 @@
+ 
+ Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold平均Giniが3 seedすべて改善。E04−E01は+0.015781 / +0.017050 / +0.015331、平均+0.016054。自力の事前予想（数値扱いで悪化）と逆だった。
+ 
++#008 の LightGBM ではカテゴリ分割を使った基準に対し、頻度追加で fold 平均 AUC が −0.00081、希少既知値の集約で +0.00011、未知値数の追加で +0.00010 だった。定義ファイルの版を進める3分割で測り、後者2つは事前登録した同点幅 0.0005 に収まった。分割に使った版列を除く7列に未知値がある行では、基準の pooled AUC が 0.71587、未知値がない行では 0.72497 だった。辞書・頻度は各 fold の抽出学習行から作り、版番号を端末の取得順の代理として使った。
++
+ ## 適用条件
+ 
+ 匿名テーブル57特徴、陽性率3.64%、層化5分割、31葉、learning_rate=0.05、AUC early stoppingという今回の設定。カテゴリ方式以外を固定した。カテゴリ辞書は学習fold内だけで作った。
+@@ -28,3 +30,4 @@ Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold
+ | コンペ | run | 結果 |
+ |---|---|---|
+ | [002 Porto Seguro](../competitions/002-porto-seguro-safe-driver-prediction/README.md) | E01/E04、各-s43/-s44 | fold平均Gini差の3 seed平均+0.016054 |
++| [008 Microsoft Malware Prediction](../competitions/008-microsoft-malware-prediction/report.md) | E00–E03、S00/S01 | 頻度追加 −0.00081、希少値集約 +0.00011、未知値数 +0.00010 |
+diff --git a/competitions/008-microsoft-malware-prediction/README.md b/competitions/008-microsoft-malware-prediction/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d904c0c74d9d3cf67acf78c6d340098ec8b3df1
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/README.md
+@@ -0,0 +1,35 @@
++# #008 Microsoft Malware Prediction
++
++深さは **Standard**。端末テレメトリからマルウェア検出の有無を予測し、定義ファイルの版が進んだときにカテゴリ処理の効果が残るかを調べる。[公式データ](https://www.kaggle.com/competitions/microsoft-malware-prediction/data)
++
++## 評価設計
++
++`signature-forward-v1` は AvSigVersion の4成分を整数順で比較する。版別累積行数の40・53・66・80%に最も近い境界を選び、同距離なら古い境界を使う。初期学習区分と順次検証3区分、隔離1区分を作り、各 fold は検証より古い区分から学習する。定義ファイルの版順は代理指標で、端末の実際の取得時刻は観測できない。
++
++ROC AUC を使う。CPU LightGBM は seed 42、300ラウンド、学習率0.05、31葉、最大255ビン。元行番号の固定ハッシュ順で各適格集合から最大200万行を選び、抽出学習行だけでカテゴリ辞書と頻度を作る。初期学習区分で異なる非欠損値が1,000以上の列を高カーディナリティとして固定する。
++
++| Run | 変更 | 仮説 |
++|---|---|---|
++| E00 | 数値と LightGBM のカテゴリ分割 | 端末属性と製品状態が識別に寄与する |
++| E01 | 高カーディナリティ列に学習内 log1p 頻度を追加 | 値の出現しやすさが識別に寄与する |
++| E02 | 対象列の20件未満の既知値を共通カテゴリにする | 希少値への過適合が減る |
++| E03 | E00 から AvSigVersion・EngineVersion・AppVersion・OsVer を外す | 新しい版で性能が安定する |
++
++選定は3 fold AUC の単純平均。許容差 0.0005、P4 は表の順で優先する。P5 調査は P4 選定後に行い、P6 は P4 の対照と高カーディナリティ列の未知値数を加えた候補を比較する。同点幅内では対照を採用する。
++
++## 再現
++
++~~~powershell
++$comp = 'competitions/008-microsoft-malware-prediction'
++$archive = 'D:/KaggleKumiteStorage/008-microsoft-malware-prediction/microsoft-malware-prediction.zip'
++uv run python "$comp/src/prepare.py" $archive
++foreach ($run in 'E00','E01','E02','E03') {
++    uv run python "$comp/src/experiment.py" cv --run $run --archive $archive
++    if ($LASTEXITCODE) { throw "$run failed" }
++}
++uv run python "$comp/src/experiment.py" select --archive $archive
++~~~
++
++P4 採用 ID を p6-parent.txt に固定し、CV と select に --stage p6 を付けて S00、S01、select の順に実行する。export --stage p6 --run F00 で隔離評価、全適格学習行を抽出対象にした再学習、公式順の提出を生成する。
++
++固定分割と準備時の指紋を `outputs/fixed-split` に保管した。準備キャッシュを再生成するときは既定条件で `prepare.py` を実行し、生成ファイルのハッシュを保管済みの `preparation-manifest.json` と照合する。[実験結果](report.md)
+diff --git a/competitions/008-microsoft-malware-prediction/experiments.jsonl b/competitions/008-microsoft-malware-prediction/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c8b746156e2e568874b492dd78d0ceae467c884
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "008", "run_id": "E00", "created_at": "2026-12-05T04:34:05+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "端末・製品状態で識別できる", "changed_one_thing": "数値とカテゴリ分割", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": false, "rare": false, "versions": true, "unknown": false}}, "fold_scores": [0.7566746451894268, 0.7238218067487037, 0.6926197454264711], "oof_score": 0.7248339905554767, "late_score": null, "runtime_sec": 201.19871359999524, "peak_memory_mb": 12506.48046875, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+d758e6bec825", "inputs": {}, "artifacts": {"cohorts.json": "4e6e2835bdb9770a5662dbbec10bdf0757ec3083cd12d18dc23ffba65fa099be", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "458da4a2db01ca94fb63890283d4c2062a60665aa9bfd6e294e67a68b3c14b43", "oof.npy": "0cf27f7ecdb502ccac0bcedf1edbd6829ccc5d71133214e2ebe1bbe0493b9306", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "7241792d7e047d1059e9158f70ef3821905efcdebd79b179e4f62da45420d814"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "008", "run_id": "E01", "created_at": "2026-12-05T04:34:21+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "頻度が識別に寄与する", "changed_one_thing": "学習内 log1p 頻度", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": true, "rare": false, "versions": true, "unknown": false}}, "fold_scores": [0.756459023855945, 0.7227466429066053, 0.6914709357239801], "oof_score": 0.7224470700004657, "late_score": null, "runtime_sec": 218.34523320000153, "peak_memory_mb": 12543.47265625, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+ff002afc661f", "inputs": {}, "artifacts": {"cohorts.json": "f464ade40e5f86e4bb6529752899425e56006164fd3927bb5ff682628cb052fc", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "b56728a96b46fc2ae76b2b103831a4208a164ce7d7bf2a6bef11bdb68f6598ef", "oof.npy": "18cbef35c0489bef93946b0a898ca4999ac1a5f1d1824886603027cbc9bcdf6d", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "e595ae283f1243f9b2c19142d16332693778aa10efbeab13690fb3739c36a225"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "008", "run_id": "E02", "created_at": "2026-12-05T04:38:29+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "希少値の集約で新しい版に汎化する", "changed_one_thing": "20件未満の既知値を統合", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": false, "rare": true, "versions": true, "unknown": false}}, "fold_scores": [0.7568105543103419, 0.7241684225118614, 0.6924655071740213], "oof_score": 0.724940755263932, "late_score": null, "runtime_sec": 242.91507789999014, "peak_memory_mb": 12515.53515625, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+485c8f800e33", "inputs": {}, "artifacts": {"cohorts.json": "437ebcc78852368c1b4be1a9bd11f58dd74feac99f3212889c415efe65ea4470", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "c9e8925743f5facf738337af3094db8957f3826a60b00949986c736f6a48d78c", "oof.npy": "437e51a80634bfe6cb3056b113ba7cde5f87244900241061703f07277769b161", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "37e43ca03b1d9ede13a3b638178e3febc534a385e7c52e5dbce3e4a09cb2b4de"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "008", "run_id": "E03", "created_at": "2026-12-05T04:38:55+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "製品バージョンへの依存を抑えると汎化する", "changed_one_thing": "4つのバージョン列を除外", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": false, "rare": false, "versions": false, "unknown": false}}, "fold_scores": [0.7487271056862436, 0.7200364973796776, 0.689648534733202], "oof_score": 0.7181417715392465, "late_score": null, "runtime_sec": 249.90708070000983, "peak_memory_mb": 12501.78515625, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+6c50e884b4c5", "inputs": {}, "artifacts": {"cohorts.json": "80695b97ba2567de572cfd5f64facece99e5ff3b50e1c5bdd374c0b60a2b2b98", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "abbed8ef0e2655ee7927e23c652613655e4935af6449f112d6f4f1dff2a5f37b", "oof.npy": "5e87a304e384f7c8aefd41944910992962c6854f133b71491b165a1fe2a6abb3", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "53fb763016ed9a3b930bb085c5a1f205c3f80e72ce30a18d767cf57ec2d185f6"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "008", "run_id": "S00", "created_at": "2026-12-05T04:41:06+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "P4 採用構成の保存 OOF を再認証できる", "changed_one_thing": "P4 対照", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": false, "rare": false, "versions": true, "unknown": false}}, "fold_scores": [0.7566746451894268, 0.7238218067487037, 0.6926197454264711], "oof_score": 0.7248339905554767, "late_score": null, "runtime_sec": 1.5772052999818698, "peak_memory_mb": 7371.95703125, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+dc10caf1e393", "inputs": {"E00/oof.npy": "0cf27f7ecdb502ccac0bcedf1edbd6829ccc5d71133214e2ebe1bbe0493b9306", "E00/unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "E00/fold_info.json": "458da4a2db01ca94fb63890283d4c2062a60665aa9bfd6e294e67a68b3c14b43", "E00/dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105"}, "artifacts": {"cohorts.json": "4e6e2835bdb9770a5662dbbec10bdf0757ec3083cd12d18dc23ffba65fa099be", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "458da4a2db01ca94fb63890283d4c2062a60665aa9bfd6e294e67a68b3c14b43", "oof.npy": "0cf27f7ecdb502ccac0bcedf1edbd6829ccc5d71133214e2ebe1bbe0493b9306", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "97172794137a36ecdbc502810159a45468874e936f3a279d0bb669e50bb7bd1d"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "008", "run_id": "S01", "created_at": "2026-12-05T04:43:20+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8a9992d98ad1acad4e04ba3b03ffd6abcc010f81e36d451a60b13dfc0ed18506", "split_version": "signature-forward-v1", "split_hash": "06a30ff83234b2eaacfcb02473b12e144162a0c1df7b669e279de0197479170e", "seed": 42, "hypothesis": "未知カテゴリの数が識別に寄与する", "changed_one_thing": "高カーディナリティ列の未知値数", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "max_bin": 255, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 2000000, "fit_ids": ["5a179a4538e91c8964f8c5f4d5aea7bf4441418d0eb7889cc4996e42f8bc770a", "adca1af810c5a3de9576bef3e67be9ae0df027dd320783de246f11b5897895a8", "bc9595d7d94f3eb39a115639bf23582851dad4b3c6f314489c4cf7c6ba11d549"], "high": ["AvSigVersion", "DefaultBrowsersIdentifier", "AVProductStatesIdentifier", "CityIdentifier", "Census_OEMNameIdentifier", "Census_OEMModelIdentifier", "Census_ProcessorModelIdentifier", "Census_FirmwareVersionIdentifier"], "refit": "all eligible signature rows, hash-sampled using the same cap", "recipe": {"frequency": false, "rare": false, "versions": true, "unknown": true}, "unknown_training": "strictly earlier sampled signature versions"}, "fold_scores": [0.7567781578975362, 0.7236844192042821, 0.6929386486555352], "oof_score": 0.7249487973516853, "late_score": null, "runtime_sec": 136.19693410000764, "peak_memory_mb": 12542.015625, "code_version": "2556591340b1d5319cb81fa48055c7980bf6f0eb+9879af669939", "inputs": {"E00/oof.npy": "0cf27f7ecdb502ccac0bcedf1edbd6829ccc5d71133214e2ebe1bbe0493b9306", "E00/unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "E00/fold_info.json": "458da4a2db01ca94fb63890283d4c2062a60665aa9bfd6e294e67a68b3c14b43", "E00/dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105"}, "artifacts": {"cohorts.json": "5cc8bbb429641bf7a30b7b095bdc43417835bae8c385e7e988abeb324f3d1cc8", "dictionaries.json": "66dbc0ef18844277a4959dbb7c054fcdc1fefda00aacb08090be493b20542105", "fit-0.npy": "3cadad64b197ea565b36dac3180740d677956b0638cf0d041fb74460f6a2b0d4", "fit-1.npy": "ba3259acae384367775648985d97a24a248c1983faee7c4d5694228e74d9a81e", "fit-2.npy": "02a4cb6ddc9f949628d064a69d6808f7fab950ec3d978deac0c947adcad5d617", "fold_info.json": "19e28b84590c47f8d12173fdaec55977b7e80543824b8eb3913dfa6eaddeb2f0", "oof.npy": "c60bd1074a227349be816a29c43ec7b8f0e75852e49ab2a2a4f8480a6d884f9e", "unknown.npy": "4736e7f5ac7f1a12bad8e463b4751f5131972a78d7f48b0cc5f357204d83766e", "cv_evidence.json": "3423ab20aa87e1cdefae84e174f05bafb2a2006105f7c58ca39120a6794ce2f0"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/008-microsoft-malware-prediction/notebooks/.gitkeep b/competitions/008-microsoft-malware-prediction/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/008-microsoft-malware-prediction/p6-parent.txt b/competitions/008-microsoft-malware-prediction/p6-parent.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..87fad693f8b057eefba8ae58db291212381d4e9b
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/p6-parent.txt
+@@ -0,0 +1 @@
++E00
+diff --git a/competitions/008-microsoft-malware-prediction/quality-gates.toml b/competitions/008-microsoft-malware-prediction/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/008-microsoft-malware-prediction/report.md b/competitions/008-microsoft-malware-prediction/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d347269c86c2c1dfe6930a7220bba5b6aec3c88
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/report.md
+@@ -0,0 +1,77 @@
++# #008 Microsoft Malware Prediction
++
++## P0–P2
++
++公式3 CSV の非圧縮サイズは計8.47 GB。公式 ZIP は約1.65 GB。公開 HEAD が HTTP 404 を返したため、取得前の容量見積もりには認証済みの公式一覧を用い、展開前に ZIP 内の各サイズを照合した。[公式データ](https://www.kaggle.com/competitions/microsoft-malware-prediction/data)
++
++公式指標は ROC AUC。提出見本の定数 ZIP は Public・Private ともに 0.50000 と採点された。版順の分割は端末の取得時刻を表す近似として使う。[公式評価仕様](https://www.kaggle.com/competitions/microsoft-malware-prediction/overview/evaluation)
++
++版境界は古い順に 1.273.1326.0、1.273.1749.0、1.275.450.0、1.275.1003.0。解析不能な学習1行を除外した。公式テストの版は全行を解析できた。
++
++| 区分 | 行数 | 陽性 | 異なる版 |
++|---|---:|---:|---:|
++| 初期学習 | 3,571,818 | 1,696,436 | 7,881 |
++| 開発 fold 0 | 1,167,615 | 692,739 | 117 |
++| 開発 fold 1 | 1,145,216 | 615,722 | 141 |
++| 開発 fold 2 | 1,247,196 | 617,957 | 199 |
++| 隔離 | 1,789,637 | 836,037 | 192 |
++
++数値33列、カテゴリ48列。高カーディナリティは AvSigVersion、DefaultBrowsersIdentifier、AVProductStatesIdentifier、CityIdentifier、Census_OEMNameIdentifier、Census_OEMModelIdentifier、Census_ProcessorModelIdentifier、Census_FirmwareVersionIdentifier の8列。版順の分割では AvSigVersion が全検証行で未知になるため、予定どおり8列を集計したうえで、診断用に AvSigVersion を除いた7列でも集計する。
++
++## P3–P4 開発評価
++
++| Run | Fold 0 | Fold 1 | Fold 2 | 単純平均 | Pooled OOF |
++|---|---:|---:|---:|---:|---:|
++| E00 | 0.75667 | 0.72382 | 0.69262 | 0.72437 | 0.72483 |
++| E01 | 0.75646 | 0.72275 | 0.69147 | 0.72356 | 0.72245 |
++| E02 | 0.75681 | 0.72417 | 0.69247 | 0.72448 | 0.72494 |
++| E03 | 0.74873 | 0.72004 | 0.68965 | 0.71947 | 0.71814 |
++
++E00 は最初の fold から最新の開発 fold までに 0.06405 下がった。製品バージョン4列を除いた E03 は下がり幅が 0.05908 で、各 fold の AUC は E00 を下回った。頻度を加えた E01 は平均で −0.00081。希少値をまとめた E02 の差は +0.00011 だった。
++
++全8列で判定すると、開発3,560,027行のすべてで未知値があった（陽性率54.11%）。次の表は AvSigVersion を除いた7列での pooled AUC。未知値のある147,703行の陽性率は49.38%、ない3,412,324行は54.32%。
++
++| Run | 未知値なし | 未知値あり |
++|---|---:|---:|
++| E00 | 0.72497 | 0.71587 |
++| E01 | 0.72256 | 0.71384 |
++| E02 | 0.72505 | 0.71661 |
++| E03 | 0.71833 | 0.70785 |
++
++## P5–P6 上位解法と比較の登録
++
++保存 OOF の再採点で E00 を採用した。E02 は平均で +0.00011 と実質同点幅内だった。
++
++- 6位のチームはバージョンの整数化・分解と頻度特徴を使い、層化分割と時系列分割の両方で評価した。版順の検証と低頻度値の扱いを参照した。[著者の解法](https://www.kaggle.com/competitions/microsoft-malware-prediction/writeups/thunderbyte-our-solution-cpmp-view)
++- 25位のチームは識別子の頻度表現を含む LightGBM を比較し、最終的にニューラルネットと FTRL を積み重ねた。識別子の情報を値そのものと頻度に分ける着眼点を確認した。[著者の解法](https://www.kaggle.com/competitions/microsoft-malware-prediction/writeups/finally-overfitting-25th-solution-by-finally-overf)
++
++S00 は E00 の保存 OOF を再認証する対照。S01 は高カーディナリティ列の未知値数を追加する。学習時は各行の版より古い抽出学習行で未観測の値を数え、外側検証・提出では対応する学習辞書を使う。元の欠損は未知値の数から除く。同点幅内では S00 を採用する。
++
++| Run | Fold 0 | Fold 1 | Fold 2 | 単純平均 | Pooled OOF |
++|---|---:|---:|---:|---:|---:|
++| S00 | 0.75667 | 0.72382 | 0.69262 | 0.72437 | 0.72483 |
++| S01 | 0.75678 | 0.72368 | 0.69294 | 0.72447 | 0.72495 |
++
++未知値数を加えた差は平均で +0.00010 と同点幅内だったため S00 を採用した。AvSigVersion を除いた未知値ありの区分では、S01 の pooled AUC は 0.71619、S00 は 0.71587。
++
++## P7 隔離評価
++
++最終採用 S00 を、隔離版より古い適格行から抽出した200万行で学習した。隔離1,789,637行（陽性836,037行）の AUC は **0.67921**。開発3 fold 平均との差は −0.04517、最新の開発 fold との差は −0.01341。固定した検証順で性能低下が続いた。定義ファイルの版順は時点の代理であり、端末の実際の取得時刻による評価は未検証。
++
++## 最終提出と保管
++
++全適格学習行を候補に固定ハッシュ順の200万行で再学習した。保存モデルと辞書から全7,853,253行の予測を再生成し、提出見本との ID 順と確率範囲を照合した。
++
++| 評価 | AUC |
++|---|---:|
++| 開発3 fold 平均 | 0.72437 |
++| 隔離ホールドアウト | 0.67921 |
++| Kaggle Public | 0.66817 |
++| Kaggle Private | 0.60866 |
++
++隔離評価から Kaggle Public への差は −0.01104、Private への差は −0.07055。テスト正解の区分別内訳は未観測で、差の原因は特定していない。
++
++- 提出名とメッセージは `F00-submission.zip`、`kumite-008 F00 S00 signature-forward-v1`。
++- 提出 CSV の SHA-256 は `f126e144e410a884e11dad7995e3890ee27c5456c09a4505cb0925774dd38956`。
++- 公式 ZIP 1.65 GB を D に保持した。C には固定分割、抽出 ID、6 run の OOF・辞書、採用モデル、選定・提出証跡を保持した。再生成した全データファイルのハッシュ一致を確認し、準備キャッシュ2組の計2.23 GBを整理した。整理直後の C の成果物は1.59 GB。
++- `dev check` と合成データの準備・CV・選定・export スモークが通過した。保存 OOF の再採点と、整理後の固定分割・6 run の OOF・F00 の指紋照合も完了した。
+diff --git a/competitions/008-microsoft-malware-prediction/src/.gitkeep b/competitions/008-microsoft-malware-prediction/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/008-microsoft-malware-prediction/src/experiment.py b/competitions/008-microsoft-malware-prediction/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8056e9cb8c2e41f14b08cdd5fcdec6f6ae5b61f8
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/src/experiment.py
+@@ -0,0 +1,385 @@
++"""版順 CV と最終 export を Quality Gate v2 で検証する。"""
++
++import argparse
++import json
++import time
++from dataclasses import asdict, replace
++from pathlib import Path
++from typing import cast
++
++import lightgbm as lgb
++import numpy as np
++import polars as pl
++from model import CAP, PARAMS, ROUNDS, SEED, Recipe, choose_rows, design, fit
++from prepare import COMP, ID, OUTPUT, SPLIT, TARGET, runtime
++from sklearn.metrics import roc_auc_score
++
++from kumite.crossfit import FoldOutput, cross_fit_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++P4 = {
++    "E00": Recipe(),
++    "E01": Recipe(frequency=True),
++    "E02": Recipe(rare=True),
++    "E03": Recipe(versions=False),
++}
++DETAILS = {
++    "E00": ("端末・製品状態で識別できる", "数値とカテゴリ分割"),
++    "E01": ("頻度が識別に寄与する", "学習内 log1p 頻度"),
++    "E02": ("希少値の集約で新しい版に汎化する", "20件未満の既知値を統合"),
++    "E03": ("製品バージョンへの依存を抑えると汎化する", "4つのバージョン列を除外"),
++    "S00": ("P4 採用構成の保存 OOF を再認証できる", "P4 対照"),
++    "S01": ("未知カテゴリの数が識別に寄与する", "高カーディナリティ列の未知値数"),
++}
++
++
++def probabilities(values: np.ndarray, count: int) -> None:
++    if (
++        values.shape != (count,)
++        or not np.isfinite(values).all()
++        or ((values < 0) | (values > 1)).any()
++    ):
++        raise ValueError("Invalid predicted probabilities")
++
++
++def score(y: np.ndarray, values: np.ndarray) -> float:
++    probabilities(values, len(y))
++    return float(roc_auc_score(y, values))
++
++
++def audit(y: np.ndarray, values: np.ndarray, unknown: np.ndarray) -> dict[str, object]:
++    result: dict[str, object] = {"auc": score(y, values)}
++    for name, mask in (("known", ~unknown), ("unknown", unknown)):
++        target = y[mask]
++        positives = int(target.sum())
++        result[name] = {
++            "rows": len(target),
++            "positives": positives,
++            "positive_rate": positives / len(target) if len(target) else None,
++            "auc": score(target, values[mask]) if 0 < positives < len(target) else None,
++        }
++    return result
++
++
++def execution_inputs(path: Path, archive: Path) -> dict:
++    manifest = json.loads((path / "manifest.json").read_bytes())
++    if (
++        manifest["archive"] != file_sha256(archive)
++        or manifest["split"] != SPLIT
++        or manifest["runtime"] != runtime()
++        or manifest["generator"] != file_sha256(Path(__file__).with_name("prepare.py"))
++        or any(file_sha256(path / name) != sha for name, sha in manifest["files"].items())
++    ):
++        raise ValueError("Preparation fingerprint differs")
++    return manifest
++
++
++def submission(sample: pl.DataFrame, test: pl.DataFrame, values: np.ndarray) -> pl.DataFrame:
++    probabilities(values, test.height)
++    scored = test.select(ID).with_columns(pl.Series(TARGET, values))
++    aligned = sample.select(ID).join(
++        scored, on=ID, how="left", validate="1:1", maintain_order="left"
++    )
++    if aligned.height != test.height or aligned[TARGET].null_count():
++        raise ValueError("Submission IDs differ")
++    return aligned
++
++
++def main() -> None:
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("action", choices=("cv", "select", "export"))
++    cli.add_argument("--archive", required=True, type=Path)
++    cli.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    cli.add_argument("--run")
++    args = cli.parse_args()
++    if args.action == "export" and (args.run != "F00" or args.stage != "p6"):
++        cli.error("Only F00 evaluates the isolated holdout")
++    if args.action == "cv" and not args.run:
++        cli.error("CV requires --run")
++    path = OUTPUT / "prepared"
++    manifest = execution_inputs(path, args.archive)
++    digest = file_sha256(path / "manifest.json")
++    numbers, cats, high = (manifest[name] for name in ("numbers", "cats", "high"))
++    frames = [pl.read_parquet(path / f"role-{i}.parquet") for i in range(4)]
++    ids = [frame["row"].to_numpy() for frame in frames]
++    y = np.concatenate([frame[TARGET].to_numpy() for frame in frames])
++    offsets = np.r_[0, np.cumsum([len(index) for index in ids])]
++    splits = [(np.arange(offsets[k]), np.arange(offsets[k], offsets[k + 1])) for k in range(1, 4)]
++    training = [choose_rows(np.concatenate(ids[:k])) for k in range(1, 4)]
++    assess = dense_oof(y, splits, score, expected_shape=y.shape, data_hash=digest)
++    fixed = {
++        "params": PARAMS,
++        "rounds": ROUNDS,
++        "lightgbm": lgb.__version__,
++        "cap": CAP,
++        "fit_ids": [array_sha256(a) for a in training],
++        "high": high,
++        "refit": "all eligible signature rows, hash-sampled using the same cap",
++    }
++
++    def settings(recipe: Recipe) -> dict[str, object]:
++        result: dict[str, object] = {**fixed, "recipe": asdict(recipe)}
++        if recipe.unknown:
++            result["unknown_training"] = "strictly earlier sampled signature versions"
++        return result
++
++    def contract(recipe: Recipe) -> ExecutionContract:
++        return ExecutionContract(digest, settings(recipe))
++
++    def plan_for(recipes: dict[str, Recipe], parent: str | None) -> SelectionPlan:
++        return SelectionPlan(
++            tuple(recipes),
++            0.0005,
++            {"parent": parent, "recipes": {k: settings(v) for k, v in recipes.items()}},
++            score_basis="mean_fold",
++        )
++
++    store = RunStore(COMP)
++    receipt = OUTPUT / "selection.json"
++    parent = None
++    recipes = P4
++    if args.stage == "p6":
++        parent = (COMP / "p6-parent.txt").read_text(encoding="utf-8").strip()
++        prior = verify_selection(store, plan_for(P4, None), receipt, assess)
++        if prior.winner != parent:
++            raise ValueError("P6 parent differs from P4 selection")
++        verify_parent_execution(store, parent, contract(P4[parent]))
++        recipes = {"S00": P4[parent], "S01": replace(P4[parent], unknown=True)}
++        receipt = OUTPUT / "selection-p6.json"
++    plan = plan_for(recipes, parent)
++    if args.action == "select":
++        write_selection(receipt, select_runs(store, plan, assess))
++        return
++
++    def source(recipe: Recipe) -> SourceSpec:
++        local = Path(__file__).resolve().parent.relative_to(REPO_ROOT).as_posix()
++        shared = (
++            "__init__",
++            "checks",
++            "crossfit",
++            "cv_run",
++            "experiments",
++            "paths",
++            "provenance",
++            "quality_gates",
++            "runs",
++            "source_audit",
++        )
++        return SourceSpec(
++            REPO_ROOT,
++            (
++                "uv.lock",
++                *(f"src/kumite/{name}.py" for name in shared),
++                *(f"{local}/{name}.py" for name in ("prepare", "model", "experiment")),
++            ),
++            {"parent": parent, "split": SPLIT},
++            ("src", local),
++            execution=contract(recipe),
++        )
++
++    def train(eligible: list[pl.DataFrame], selected: np.ndarray, recipe: Recipe):
++        frame = (
++            pl.concat(eligible)
++            .filter(pl.col("row").is_in(pl.Series(selected).implode()))
++            .sort("row")
++        )
++        if not np.array_equal(frame["row"].to_numpy(), selected):
++            raise ValueError("Sampled rows differ from the contract")
++        return fit(frame, numbers, cats, high, recipe)
++
++    def infer(model: lgb.Booster, frame: pl.DataFrame, mapping: dict, recipe: Recipe):
++        matrix, names, unknown, stats = design(frame, numbers, cats, high, mapping, recipe)
++        if names != model.feature_name():
++            raise ValueError("Prediction feature names differ from training")
++        values = np.asarray(model.predict(matrix, num_threads=12))
++        probabilities(values, frame.height)
++        return values, unknown, stats
++
++    if args.action == "cv":
++        run = cast(str, args.run)
++        recipe = recipes[run]
++        spec = source(recipe)
++        dependencies = (
++            store.input_hashes(
++                parent, "oof.npy", "unknown.npy", "fold_info.json", "dictionaries.json"
++            )
++            if parent
++            else {}
++        )
++        started = time.perf_counter()
++        with reserve_cv(store, run, spec, dependencies, plan) as (reservation, evidence):
++            control = None
++            info = []
++            mappings = []
++            unfamiliar = np.zeros(len(y), dtype=bool)
++            if run == "S00" and parent is not None:
++
++                def artifact(name: str) -> Path:
++                    file = store.artifact_path(parent, name)
++                    if file_sha256(file) != dependencies[f"{parent}/{name}"]:
++                        raise ValueError("P4 artifact fingerprint differs")
++                    return file
++
++                control = np.load(artifact("oof.npy"), allow_pickle=False)
++                unfamiliar[:] = np.load(artifact("unknown.npy"), allow_pickle=False)
++                info = json.loads(artifact("fold_info.json").read_bytes())
++                mappings = json.loads(artifact("dictionaries.json").read_bytes())
++            by_start = {int(valid[0]): k for k, (_, valid) in enumerate(splits)}
++
++            def fold(_train: np.ndarray, valid: np.ndarray) -> FoldOutput:
++                k = by_start[int(valid[0])]
++                if control is not None:
++                    return FoldOutput(control[valid], np.empty(0), info[k])
++                print(f"{run} fold {k}: fit {len(training[k]):,}", flush=True)
++                model, mapping = train(frames[: k + 1], training[k], recipe)
++                values, unknown, stats = infer(model, frames[k + 1], mapping, recipe)
++                unfamiliar[valid] = unknown
++                mappings.append(mapping)
++                return FoldOutput(
++                    values, np.empty(0), {**audit(y[valid], values, unknown), "categorical": stats}
++                )
++
++            result = cross_fit_splits(len(y), splits, fold)
++            evaluation = Evaluation(
++                "008",
++                "roc_auc",
++                True,
++                score,
++                digest,
++                SPLIT,
++                array_sha256(split_roles(len(y), splits)),
++                SEED,
++            )
++
++            def write_cv(dest: Path) -> None:
++                np.save(dest / "unknown.npy", unfamiliar)
++                (dest / "dictionaries.json").write_text(json.dumps(mappings), encoding="utf-8")
++                for i, selected in enumerate(training):
++                    np.save(dest / f"fit-{i}.npy", selected)
++                start = offsets[1]
++                (dest / "cohorts.json").write_text(
++                    json.dumps(audit(y[start:], result.oof[start:], unfamiliar[start:])),
++                    encoding="utf-8",
++                )
++
++            publish_cv_run(
++                store,
++                reservation,
++                evaluation,
++                Trial(
++                    *DETAILS[run],
++                    "LightGBM",
++                    "official",
++                    params=settings(recipe),
++                    inputs=dependencies,
++                ),
++                y,
++                splits,
++                result,
++                time.perf_counter() - started,
++                write_cv,
++                save_query=False,
++                gate=(spec, evidence, y.shape),
++            )
++        return
++
++    selected = verify_selection(store, plan, receipt, assess)
++    recipe = recipes[selected.winner]
++    holdout = pl.read_parquet(path / "role-4.parquet")
++    hold_y = holdout[TARGET].to_numpy()
++    hold_ids = holdout["row"].to_numpy()
++    dev_fit = choose_rows(np.concatenate(ids))
++    final_ids = choose_rows(np.concatenate([*ids, hold_ids]))
++    test = pl.read_parquet(path / "test.parquet")
++    sample = pl.read_parquet(path / "sample.parquet")
++    selection_sha = file_sha256(receipt)
++
++    def predict_submission(model: lgb.Booster, mapping: dict) -> pl.DataFrame:
++        values = np.concatenate(
++            [infer(model, batch, mapping, recipe)[0] for batch in test.iter_slices(400_000)]
++        )
++        return submission(sample, test, values)
++
++    def holdout_evidence(values: np.ndarray, unknown: np.ndarray) -> dict:
++        return {
++            "rows": array_sha256(hold_ids),
++            "selection": selection_sha,
++            "audit": audit(hold_y, values, unknown),
++        }
++
++    def write(dest: Path, _winner: object) -> None:
++        model, mapping = train(frames, dev_fit, recipe)
++        values, unknown, stats = infer(model, holdout, mapping, recipe)
++        np.savez(dest / "holdout.npz", prediction=values, unknown=unknown)
++        (dest / "holdout.json").write_text(
++            json.dumps(
++                {
++                    **holdout_evidence(values, unknown),
++                    "categorical": stats,
++                }
++            ),
++            encoding="utf-8",
++        )
++        final, mapping = train([*frames, holdout], final_ids, recipe)
++        final.save_model(str(dest / "model.txt"))
++        (dest / "dictionary.json").write_text(json.dumps(mapping), encoding="utf-8")
++        np.save(dest / "fit-ids.npy", final_ids)
++        predict_submission(final, mapping).write_csv(dest / "submission.csv")
++
++    def validate(dest: Path) -> None:
++        with np.load(dest / "holdout.npz", allow_pickle=False) as saved:
++            actual = holdout_evidence(saved["prediction"], saved["unknown"])
++        recorded = json.loads((dest / "holdout.json").read_bytes())
++        if (
++            file_sha256(receipt) != selection_sha
++            or any(recorded[k] != v for k, v in actual.items())
++            or not np.array_equal(np.load(dest / "fit-ids.npy", allow_pickle=False), final_ids)
++        ):
++            raise ValueError("Saved holdout or refit evidence differs")
++        model = lgb.Booster(model_file=str(dest / "model.txt"))
++        mapping = json.loads((dest / "dictionary.json").read_bytes())
++        replay = predict_submission(model, mapping)
++        stored = pl.read_csv(dest / "submission.csv", schema_overrides={ID: pl.String})
++        if not replay[ID].equals(stored[ID]):
++            raise ValueError("Saved submission IDs differ")
++        np.testing.assert_allclose(
++            replay[TARGET].to_numpy(), stored[TARGET].to_numpy(), rtol=0, atol=1e-15
++        )
++
++    publish_export(
++        store,
++        "F00",
++        plan=plan,
++        receipt=receipt,
++        assess=assess,
++        source=source(recipe),
++        write=write,
++        validate_outputs=validate,
++        required_outputs=(
++            "model.txt",
++            "dictionary.json",
++            "fit-ids.npy",
++            "holdout.json",
++            "holdout.npz",
++            "submission.csv",
++        ),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/008-microsoft-malware-prediction/src/model.py b/competitions/008-microsoft-malware-prediction/src/model.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3caa11798a98ad929cd566824ab3947de78952f4
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/src/model.py
+@@ -0,0 +1,140 @@
++"""学習行内のカテゴリ辞書と LightGBM。"""
++
++from dataclasses import dataclass
++
++import lightgbm as lgb
++import numpy as np
++import polars as pl
++from prepare import TARGET, signature_key
++
++CAP = 2_000_000
++SEED = 42
++ROUNDS = 300
++PARAMS = {
++    "objective": "binary",
++    "learning_rate": 0.05,
++    "num_leaves": 31,
++    "max_bin": 255,
++    "seed": SEED,
++    "num_threads": 12,
++    "deterministic": True,
++    "force_col_wise": True,
++    "verbosity": -1,
++}
++VERSION_COLUMNS = {"AvSigVersion", "EngineVersion", "AppVersion", "OsVer"}
++
++
++@dataclass(frozen=True)
++class Recipe:
++    frequency: bool = False
++    rare: bool = False
++    versions: bool = True
++    unknown: bool = False
++
++
++def choose_rows(ids: np.ndarray) -> np.ndarray:
++    keys = ids.astype(np.uint64) + np.uint64(SEED + 0x9E3779B97F4A7C15)
++    keys = (keys ^ (keys >> 30)) * np.uint64(0xBF58476D1CE4E5B9)
++    keys = (keys ^ (keys >> 27)) * np.uint64(0x94D049BB133111EB)
++    keys ^= keys >> 31
++    index = np.argpartition(keys, CAP - 1)[:CAP] if len(ids) > CAP else np.arange(len(ids))
++    return np.sort(ids[index])
++
++
++def dictionaries(frame: pl.DataFrame, cats: list[str]) -> dict[str, dict[str, int]]:
++    return {
++        name: dict(frame[name].drop_nulls().value_counts().sort(name).iter_rows()) for name in cats
++    }
++
++
++def earlier_unknown(frame: pl.DataFrame, high: list[str], recipe: Recipe) -> np.ndarray:
++    """学習時も同版のカテゴリを参照せず、古い版だけを辞書に入れた値を得る。"""
++    columns = [name for name in high if recipe.versions or name not in VERSION_COLUMNS]
++    if not columns:
++        return np.zeros(frame.height, dtype=np.uint8)
++    keyed = frame.select(*columns, signature_key().alias("signature"))
++    sig = pl.col("signature")
++    return (
++        keyed.select(
++            pl.sum_horizontal(
++                [
++                    (pl.col(name).is_not_null() & (sig == sig.min().over(name))).cast(pl.UInt8)
++                    for name in columns
++                ]
++            )
++        )
++        .to_series()
++        .to_numpy()
++    )
++
++
++def design(
++    frame: pl.DataFrame,
++    numbers: list[str],
++    cats: list[str],
++    high: list[str],
++    dictionary: dict[str, dict[str, int]],
++    recipe: Recipe,
++) -> tuple[np.ndarray, list[str], np.ndarray, dict[str, list[int]]]:
++    active = [name for name in cats if recipe.versions or name not in VERSION_COLUMNS]
++    extra = [name for name in high if name in active] if recipe.frequency else []
++    names = [*numbers, *active, *[f"freq_{name}" for name in extra]]
++    if recipe.unknown:
++        names.append("unknown_high_count")
++    matrix = np.empty((frame.height, len(names)), dtype=np.float32, order="F")
++    index = {name: i for i, name in enumerate(names)}
++    any_unknown = np.zeros(frame.height, dtype=bool)
++    active_unknown = np.zeros(frame.height, dtype=np.uint8)
++    stats: dict[str, list[int]] = {}
++    for name in numbers:
++        matrix[:, index[name]] = frame[name].to_numpy()
++    for name in cats:
++        if name not in active and name not in high:
++            continue
++        values = frame[name]
++        counts = dictionary[name]
++        codes = (
++            values.replace_strict(
++                list(counts), list(range(1, len(counts) + 1)), default=0, return_dtype=pl.Int32
++            ).to_numpy()
++            if counts
++            else np.zeros(frame.height, dtype=np.int32)
++        )
++        missing = values.is_null().to_numpy()
++        unknown = (codes == 0) & ~missing
++        stats[name] = [int(missing.sum()), int(unknown.sum())]
++        if name in high:
++            any_unknown |= unknown
++            if name in active and recipe.unknown:
++                active_unknown += unknown
++        if name not in active:
++            continue
++        mapped = matrix[:, index[name]]
++        mapped[:] = codes
++        if recipe.rare and name in high:
++            rare = np.array([False, *(count < 20 for count in counts.values())])
++            mapped[rare[codes]] = 0
++        mapped[missing | unknown] = np.nan
++        if name in extra:
++            lookup = np.log1p(np.array([0, *counts.values()], dtype=np.float32))
++            matrix[:, index[f"freq_{name}"]] = lookup[codes]
++            matrix[missing, index[f"freq_{name}"]] = np.nan
++    if recipe.unknown:
++        matrix[:, index["unknown_high_count"]] = active_unknown
++    return matrix, names, any_unknown, stats
++
++
++def fit(
++    frame: pl.DataFrame, numbers: list[str], cats: list[str], high: list[str], recipe: Recipe
++) -> tuple[lgb.Booster, dict[str, dict[str, int]]]:
++    dictionary = dictionaries(frame, cats)
++    matrix, names, _, _ = design(frame, numbers, cats, high, dictionary, recipe)
++    if recipe.unknown:
++        matrix[:, names.index("unknown_high_count")] = earlier_unknown(frame, high, recipe)
++    dataset = lgb.Dataset(
++        matrix,
++        label=frame[TARGET].to_numpy(),
++        feature_name=names,
++        categorical_feature=[name for name in cats if name in names],
++    )
++    return lgb.train(PARAMS, dataset, num_boost_round=ROUNDS), dictionary
+diff --git a/competitions/008-microsoft-malware-prediction/src/prepare.py b/competitions/008-microsoft-malware-prediction/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e55c5e731efe8782f1465ffcd2541ebec29dd47a
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/src/prepare.py
+@@ -0,0 +1,223 @@
++"""公式入力を型付き Parquet と定義ファイル版順の分割に変換する。"""
++
++import argparse
++import csv
++import io
++import json
++import platform
++import shutil
++import tempfile
++from pathlib import Path
++from zipfile import ZipFile
++
++import polars as pl
++
++from kumite.provenance import file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++ID = "MachineIdentifier"
++TARGET = "HasDetections"
++VERSION = "AvSigVersion"
++SPLIT = "signature-forward-v1"
++NUMERIC = {
++    "Census_ProcessorCoreCount",
++    "Census_PrimaryDiskTotalCapacity",
++    "Census_SystemVolumeTotalCapacity",
++    "Census_TotalPhysicalRAM",
++    "Census_InternalPrimaryDiagonalDisplaySizeInInches",
++    "Census_InternalPrimaryDisplayResolutionHorizontal",
++    "Census_InternalPrimaryDisplayResolutionVertical",
++    "Census_InternalBatteryNumberOfCharges",
++    "Census_NumberOfLogicalCores",
++    "Census_OSBuildNumber",
++    "Census_OSBuildRevision",
++    "OsBuild",
++    "OsSuite",
++    "Census_OSUILocaleIdentifier",
++}
++BINARY = {
++    "IsBeta",
++    "IsSxsPassiveMode",
++    "HasTpm",
++    "IsProtected",
++    "AutoSampleOptIn",
++    "SMode",
++    "Firewall",
++    "UacLuaenable",
++    "Census_HasOpticalDiskDrive",
++    "Census_IsPortableOperatingSystem",
++    "Census_IsFlightingInternal",
++    "Census_IsFlightsDisabled",
++    "Census_ThresholdOptIn",
++    "Census_IsSecureBootEnabled",
++    "Census_IsWIMBootEnabled",
++    "Census_IsVirtualDevice",
++    "Census_IsTouchEnabled",
++    "Census_IsPenCapable",
++    "Census_IsAlwaysOnAlwaysConnectedCapable",
++    "Wdft_IsGamer",
++}
++
++
++def signature_key(column: str = VERSION) -> pl.Expr:
++    text = pl.col(column)
++    fields = text.str.split_exact(".", 3)
++    parts = [fields.struct.field(f"field_{i}").cast(pl.UInt64, strict=False) for i in range(4)]
++    valid = text.str.contains(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$")
++    for part in parts:
++        valid &= part < 65536
++    return (
++        pl.when(valid)
++        .then(parts[0] * 2**48 + parts[1] * 2**32 + parts[2] * 2**16 + parts[3])
++        .otherwise(None)
++    )
++
++
++def boundaries(counts: pl.DataFrame) -> list[int]:
++    counts = counts.sort("signature")
++    cumulative = counts["len"].cum_sum().to_list()
++    versions = counts["signature"].to_list()
++    total = cumulative[-1] if cumulative else 0
++    if len(versions) < 5:
++        raise ValueError("Need at least five signature versions")
++    indices = [
++        min(range(len(versions) - 1), key=lambda i: (abs(100 * cumulative[i] - target * total), i))
++        for target in (40, 53, 66, 80)
++    ]
++    if len(set(indices)) != 4:
++        raise ValueError("Signature boundaries coincide")
++    return [int(versions[i]) for i in indices]
++
++
++def role_for(cuts: list[int]) -> pl.Expr:
++    signature = pl.col("signature")
++    return (
++        pl.when(signature.is_null())
++        .then(-1)
++        .otherwise(pl.sum_horizontal([(signature > v).cast(pl.Int8) for v in cuts]))
++        .cast(pl.Int8)
++    )
++
++
++def runtime() -> dict[str, str]:
++    return {"python": platform.python_version(), "polars": pl.__version__}
++
++
++def prepare(archive: Path, output: Path) -> None:
++    if output.exists() or archive.stat().st_size > 10_000_000_000:
++        raise ValueError("Existing output or raw archive exceeds budget")
++    output.parent.mkdir(parents=True, exist_ok=True)
++    with ZipFile(archive) as z, tempfile.TemporaryDirectory(dir=output.parent) as folder:
++        names = ("train.csv", "test.csv", "sample_submission.csv")
++        if any(z.namelist().count(name) != 1 for name in names):
++            raise ValueError("Official archive inventory differs")
++        inventory = {name: z.getinfo(name).file_size for name in names}
++        if sum(inventory.values()) > 10_000_000_000:
++            raise ValueError("CSV inventory exceeds allocated size")
++        tmp = Path(folder)
++        stage = tmp / "prepared"
++        stage.mkdir()
++        with z.open(names[0]) as train:
++            header = next(csv.reader(io.StringIO(train.readline().decode("utf-8-sig"))))
++        cats = [name for name in header if name not in NUMERIC | BINARY | {ID, TARGET}]
++        numbers = [name for name in header if name in NUMERIC | BINARY]
++        schema: dict[str, type[pl.DataType]] = {name: pl.String for name in [ID, *cats]}
++        schema.update({name: pl.Float32 for name in numbers})
++
++        def load(name: str, relevant: dict) -> pl.DataFrame:
++            path = tmp / name
++            with z.open(name) as source, path.open("wb") as target:
++                shutil.copyfileobj(source, target, length=8 << 20)
++            frame = pl.read_csv(path, schema_overrides=relevant, row_index_name="row")
++            path.unlink()
++            if not {ID, *relevant}.issubset(frame.columns) or (
++                frame[ID].null_count() or frame[ID].n_unique() != frame.height
++            ):
++                raise ValueError(f"Invalid columns or device IDs: {name}")
++            return frame
++
++        train = load(names[0], {**schema, TARGET: pl.Int8})
++        if train[TARGET].null_count() or set(train[TARGET].unique().to_list()) != {0, 1}:
++            raise ValueError("Invalid target")
++        train = train.with_columns(signature_key().alias("signature"))
++        cuts = boundaries(
++            train.filter(pl.col("signature").is_not_null()).group_by("signature").len()
++        )
++        train = train.with_columns(role_for(cuts).alias("role"))
++        unusable = train.filter(pl.col("role") == -1).height
++        rows = train.select("row", ID, "signature", "role", TARGET)
++        rows.write_parquet(stage / "split.parquet")
++        train_ids = train[ID]
++        audits = []
++        stats = {}
++        high: list[str] = []
++        for role in range(5):
++            block = train.filter(pl.col("role") == role)
++            positives = int(block[TARGET].sum() or 0)
++            if not 0 < positives < block.height:
++                raise ValueError(f"Degenerate split {role}")
++            block.drop(ID, "role", "signature").write_parquet(stage / f"role-{role}.parquet")
++            stats[str(role)] = [block.height, positives, block["signature"].n_unique()]
++            if role == 0:
++                distinct = block.select(pl.col(cats).drop_nulls().n_unique()).row(0, named=True)
++                high = [name for name in cats if distinct[name] >= 1000]
++            audits.append(
++                {
++                    "role": role,
++                    "missing": dict(
++                        zip(header, block.select(header).null_count().row(0), strict=True)
++                    ),
++                    "distinct": block.select(pl.col(cats).drop_nulls().n_unique()).row(
++                        0, named=True
++                    ),
++                }
++            )
++            print(role, stats[str(role)], flush=True)
++        del train
++        test = load(names[1], schema)
++        if test[ID].is_in(train_ids.implode()).any():
++            raise ValueError("Train and test device IDs overlap")
++        sample = load(names[2], {ID: pl.String})
++        if test.height != sample.height or not sample[ID].is_in(test[ID].implode()).all():
++            raise ValueError("Sample and test ID sets differ")
++        invalid = test.select(signature_key().is_null().alias("invalid"))["invalid"]
++        test = test.with_columns(
++            pl.when(pl.Series(invalid)).then(None).otherwise(pl.col(VERSION)).alias(VERSION)
++        )
++        test.write_parquet(stage / "test.parquet")
++        sample.select(ID).write_parquet(stage / "sample.parquet")
++        audits.append(
++            {
++                "role": "test",
++                "missing": test.null_count().row(0, named=True),
++                "distinct": test.select(pl.col(cats).drop_nulls().n_unique()).row(0, named=True),
++            }
++        )
++        files = {p.name: file_sha256(p) for p in sorted(stage.iterdir())}
++        manifest = {
++            "archive": file_sha256(archive),
++            "files": files,
++            "split": SPLIT,
++            "generator": file_sha256(Path(__file__)),
++            "runtime": runtime(),
++            "inventory": inventory,
++            "cats": cats,
++            "numbers": numbers,
++            "high": high,
++            "boundaries": cuts,
++            "roles": stats,
++            "excluded_train": unusable,
++            "invalid_test_version": int(invalid.sum()),
++            "audit": audits,
++        }
++        (stage / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
++        stage.rename(output)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("archive", type=Path)
++    parser.add_argument("--output", type=Path, default=OUTPUT / "prepared")
++    args = parser.parse_args()
++    prepare(args.archive, args.output)
+diff --git a/competitions/008-microsoft-malware-prediction/src/test_pipeline.py b/competitions/008-microsoft-malware-prediction/src/test_pipeline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..4df78df97a2b3c547d4c8fcc45a95b3663a4dc48
+--- /dev/null
++++ b/competitions/008-microsoft-malware-prediction/src/test_pipeline.py
+@@ -0,0 +1,110 @@
++from pathlib import Path
++from zipfile import ZipFile
++
++import numpy as np
++import polars as pl
++import pytest
++from experiment import execution_inputs, submission
++from model import Recipe, design, dictionaries, earlier_unknown
++from prepare import ID, TARGET, VERSION, boundaries, prepare, role_for, signature_key
++
++
++def test_signature_numeric_order_and_tie_boundary():
++    frame = pl.DataFrame(
++        {
++            VERSION: [
++                "1.2.99.0",
++                "1.10.1.0",
++                "1.2.99.0",
++                "1.2.1.0",
++                "1.1.1.0",
++                "1.3.1.0",
++                "1.9.1.0",
++                "1.1.2.0",
++                "1.1.3.0",
++                "1.1.4.0",
++                "broken",
++                "1.2.3.4.5",
++            ]
++        }
++    )
++    keyed = frame.with_columns(signature_key().alias("signature"))
++    ordered = keyed.filter(pl.col("signature").is_not_null()).sort("signature")
++    assert ordered[VERSION].to_list()[-1] == "1.10.1.0"
++    counts = ordered.group_by("signature").len()
++    cuts = boundaries(counts)
++    assigned = keyed.with_columns(role_for(cuts).alias("role"))
++    assert assigned.filter(pl.col(VERSION) == "1.2.99.0")["role"].n_unique() == 1
++    assert assigned.filter(pl.col("signature").is_null())["role"].to_list() == [-1, -1]
++    equal = pl.DataFrame({"signature": range(1, 11), "len": [1] * 10})
++    assert boundaries(equal) == [4, 5, 7, 8]
++
++
++def test_fold_dictionary_keeps_rare_unknown_and_missing_distinct():
++    train = pl.DataFrame({"cat": ["common"] * 20 + ["rare", None]})
++    test = pl.DataFrame({"cat": ["rare", "common", "new", None]})
++    mapping = dictionaries(train, ["cat"])
++    matrix, _, unknown, counts = design(
++        test, [], ["cat"], ["cat"], mapping, Recipe(rare=True, frequency=True, unknown=True)
++    )
++    np.testing.assert_allclose(matrix[:, 0], [0, 1, np.nan, np.nan], equal_nan=True)
++    np.testing.assert_allclose(
++        matrix[:, 1], [np.log1p(1), np.log1p(20), 0, np.nan], rtol=1e-6, equal_nan=True
++    )
++    np.testing.assert_array_equal(matrix[:, 2], [0, 0, 1, 0])
++    assert counts["cat"] == [1, 1]
++    assert unknown.tolist() == [False, False, True, False]
++    assert dictionaries(pl.concat([train, test]).head(train.height), ["cat"]) == mapping
++
++
++def test_submission_checks_order_ids_and_probabilities():
++    test = pl.DataFrame({ID: ["x", "y"]})
++    sample = pl.DataFrame({ID: ["y", "x"]})
++    assert submission(sample, test, np.array([0.1, 0.2]))[TARGET].to_list() == [0.2, 0.1]
++    with pytest.raises(ValueError, match="IDs"):
++        submission(pl.DataFrame({ID: ["y", "z"]}), test, np.array([0.1, 0.2]))
++    with pytest.raises(ValueError, match="probabilities"):
++        submission(sample, test, np.array([0.1, 1.2]))
++
++
++def test_unknown_count_only_uses_strictly_older_versions():
++    train = pl.DataFrame(
++        {
++            VERSION: ["1.10.0.0", "1.2.0.0", "1.2.0.0", "1.3.0.0", "1.3.0.0"],
++            "cat": ["b", "a", "a", "b", None],
++        }
++    )
++    recipe = Recipe(unknown=True)
++    count = earlier_unknown(train, ["cat"], recipe)
++    np.testing.assert_array_equal(count, [0, 1, 1, 1, 0])
++    future = pl.DataFrame({VERSION: ["1.11.0.0"], "cat": ["d"]})
++    np.testing.assert_array_equal(
++        earlier_unknown(pl.concat([train, future]), ["cat"], recipe)[:-1], count
++    )
++
++
++def make_archive(path: Path) -> None:
++    fields = f"{ID},{VERSION},Census_TotalPhysicalRAM,ProductName"
++    with ZipFile(path, "w") as archive:
++        archive.writestr(
++            "train.csv",
++            f"{fields},{TARGET}\n"
++            + "\n".join(
++                f"device{i:04},{1}.{i // 100}.1.0,{i % 140},product-{i},{i % 2}"
++                for i in range(1200)
++            ),
++        )
++        archive.writestr("test.csv", fields + "\ntest1,bad,30,p1\ntest2,1.20.1.0,80,p2\n")
++        archive.writestr("sample_submission.csv", f"{ID},{TARGET}\ntest2,0.5\ntest1,0.5\n")
++
++
++def test_prepare_creates_output_and_rejects_changed_cache(tmp_path):
++    archive = tmp_path / "official.zip"
++    make_archive(archive)
++    output = tmp_path / "outputs" / "prepared"
++    prepare(archive, output)
++    assert execution_inputs(output, archive)["invalid_test_version"] == 1
++    with (output / "role-0.parquet").open("ab") as file:
++        file.write(b"tampered")
++    with pytest.raises(ValueError, match="fingerprint"):
++        execution_inputs(output, archive)

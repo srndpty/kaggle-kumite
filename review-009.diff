@@ -1,0 +1,1095 @@
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/README.md b/competitions/009-talkingdata-adtracking-fraud-detection/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a173f745a72103e218fe1431e9b4fe5dd729f856
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/README.md
+@@ -0,0 +1,42 @@
++# #009 TalkingData AdTracking Fraud Detection Challenge
++
++深さは Standard。分岐元は dd2e633、作業ブランチは codex/comp-009-talkingdata-adtracking-fraud-detection。
++
++## P0–P2 データと検証
++
++公式ファイル一覧で照合した使用対象は train.csv、test.csv、sample_submission.csv の3本、計8.60 GB。D に公式原本用12 GB、C に展開・特徴量・OOF・モデル用45 GBを割り当てた。定数0.5の提出は Public / Private ともに0.50000で採点された。[公式データ](https://www.kaggle.com/competitions/talkingdata-adtracking-fraud-detection/data)
++
++開発は最終 UTC 日の前日09:00–11:00と最終日04:00–06:00、隔離ホールドアウトは最終日13:00–15:00。検証開始の24時間前までに観測したクリックを教師候補とし、24時間以内の帰属を陽性とする。評価は公式 is_attributed を使う。学習陰性は元行番号のハッシュ順で上限500万件、抽出率の逆数で重み付けする。履歴は抽出前のクリックを使い、同時刻を除く厳密な過去だけを集計する。
++
++## P3–P4 事前登録
++
++| Run | 変更 | 事前仮説 |
++|---|---|---|
++| E00 | 広告・端末属性と時分、LightGBM | 配信と端末の属性だけでも識別力が出る |
++| E01 | E00 に IP の過去件数を追加 | 過去のクリック頻度が識別に寄与する |
++| E02 | E01 に IP の直前クリック間隔を追加 | 短時間の集中が件数と独立に有用 |
++| E03 | E01 に IP とアプリの過去件数を追加 | アプリ単位の繰り返しが IP の頻度を補う |
++
++300反復、seed 42。選定は開発2 fold の ROC AUC の単純平均、実質同点幅0.0005。P4 の優先順は E00、E01、E02、E03。P6 は対照を優先する。
++
++## 再現
++
++公式3ファイルは Kaggle CLI の `competitions download -c talkingdata-adtracking-fraud-detection -f <ファイル名> -p <Dの原本ディレクトリ>` で個別に取得する。この配布では拡張子が .csv の ZIP が返る。原本を保管し、以下は保存済み run と重ならない作業コピーで実行する。
++
++```powershell
++$c = 'competitions/009-talkingdata-adtracking-fraud-detection'
++$d = 'D:/KaggleKumiteStorage/009-talkingdata-adtracking-fraud-detection'
++$env:POLARS_MAX_THREADS = '12'
++function Run-Python {
++    uv run python @args
++    if ($LASTEXITCODE) { throw "Python failed ($LASTEXITCODE)" }
++}
++Run-Python "$c/src/prepare.py" $d
++foreach ($run in 'E00','E01','E02','E03') { Run-Python "$c/src/experiment.py" cv --raw $d --run $run }
++Run-Python "$c/src/experiment.py" select --raw $d
++foreach ($run in 'S00','S01') { Run-Python "$c/src/experiment.py" cv --raw $d --stage p6 --run $run }
++Run-Python "$c/src/experiment.py" select --raw $d --stage p6
++Run-Python "$c/src/experiment.py" export --raw $d --stage p6 --run F00
++```
++
++履歴 run を再採点する場合は、保存済みの分割・抽出ファイルと準備マニフェストを使う。採点後に型付けを整備したため、履歴 run 用の作業コピーでは outputs/sealed-source の2ファイルを src に復元する。キャッシュ整理後は `prepare.py --output <別の出力先>` で再生成し、同じハッシュのキャッシュを復元する。Kaggle 最終提出は F00 のエクスポート済み CSV を用いる。[実験報告](report.md)
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/experiments.jsonl b/competitions/009-talkingdata-adtracking-fraud-detection/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9779f7878cb55269c849f107cd798e34de967c5
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "009", "run_id": "E00", "created_at": "2026-12-04T02:12:06+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "E00", "changed_one_thing": "app, device, os, channel, hour, minute", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute"]}, "fold_scores": [0.8416240268363329, 0.8116793574219224], "oof_score": 0.825192048920453, "late_score": null, "runtime_sec": 107.4105658000044, "peak_memory_mb": 4746.828125, "code_version": "dd2e6339f18d855b43cfdb67816621e24cbd2c8a+ac0c531a55b6", "inputs": {}, "artifacts": {"fold_info.json": "1030b18736f121d8054b2739cae46b8f3c8f22d8bc1404b952f94fe5c21b31b0", "oof.npy": "4f96b7dcf6d3f3af2593fa6ad492860cf2eb0b0471e16fa2ba0aa825ab56bb1a", "cv_evidence.json": "b68da656e948d9479f0c2aceeadfa9940b3183f53f0df9dfa2efccae592998f2"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "009", "run_id": "E01", "created_at": "2026-12-04T02:20:07+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "E01", "changed_one_thing": "app, device, os, channel, hour, minute, ip_count", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute", "ip_count"]}, "fold_scores": [0.8720993047958148, 0.4817356823412135], "oof_score": 0.6591607728314897, "late_score": null, "runtime_sec": 214.94297869999718, "peak_memory_mb": 4595.37109375, "code_version": "f4addcf5a1c53014cb00cf57ccece0f62698318a+47417a8a0ec4", "inputs": {}, "artifacts": {"fold_info.json": "8de35059f8e8b0603fa79d0f369a9537ac44db3e66dce9827991fd98fdc4ada0", "oof.npy": "2fd4367f5b4d8a13df74e5075f363a57bd8d20b357695da8cff93ac8d464bef8", "cv_evidence.json": "0a17ecffaedea78a7224dabd8f50c58a30722e76e2be87c00fece77962dec66a"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "009", "run_id": "E03", "created_at": "2026-12-04T02:22:17+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "E03", "changed_one_thing": "app, device, os, channel, hour, minute, ip_count, ip_app_count", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute", "ip_count", "ip_app_count"]}, "fold_scores": [0.8314240801582902, 0.8386877433823405], "oof_score": 0.8360961417462975, "late_score": null, "runtime_sec": 95.28805950000242, "peak_memory_mb": 4541.0703125, "code_version": "f4addcf5a1c53014cb00cf57ccece0f62698318a+a6dc7017542e", "inputs": {}, "artifacts": {"fold_info.json": "0a73b81a2b1eddf82b8fbfa279ec16345de6ee02da901dbb6b388da28c107d88", "oof.npy": "2ac9a91cc7002df72ee4eb3e60af116b202a60d31da78cab6901e3fcea667c21", "cv_evidence.json": "91e29aa1ce077f4b97cc684d4e2ca27d00ba883765cdc12c147bf6128ac6d90a"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "009", "run_id": "E02", "created_at": "2026-12-04T02:23:11+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "E02", "changed_one_thing": "app, device, os, channel, hour, minute, ip_count, gap", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute", "ip_count", "gap"]}, "fold_scores": [0.6966205304786358, 0.6836348796536311], "oof_score": 0.6890028304398998, "late_score": null, "runtime_sec": 92.12005929999577, "peak_memory_mb": 4564.68359375, "code_version": "f4addcf5a1c53014cb00cf57ccece0f62698318a+7dd4050ce589", "inputs": {}, "artifacts": {"fold_info.json": "f40df6744dd27d8dd1b9c0efb0310ff261b6d82f36e0bfc3a3226015bdc324ee", "oof.npy": "973b242462de5af4400df2eab28e870d1219c47eaad864d9d65d5455f66f477f", "cv_evidence.json": "16a625ec5e01ff6225aa165e462fc9e1f09d26cb6793ec3a69d6f81bfa27a36b"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "009", "run_id": "S00", "created_at": "2026-12-04T02:28:20+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "S00", "changed_one_thing": "app, device, os, channel, hour, minute, ip_count, ip_app_count", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute", "ip_count", "ip_app_count"]}, "fold_scores": [0.8314240801582902, 0.8386877433823405], "oof_score": 0.8360961417462975, "late_score": null, "runtime_sec": 42.365204400004586, "peak_memory_mb": 4681.3203125, "code_version": "e1f964a9623c34a460e06f30581102215a8dfe2a+01ab67e03a22", "inputs": {"E03/oof.npy": "2ac9a91cc7002df72ee4eb3e60af116b202a60d31da78cab6901e3fcea667c21"}, "artifacts": {"fold_info.json": "0a73b81a2b1eddf82b8fbfa279ec16345de6ee02da901dbb6b388da28c107d88", "oof.npy": "2ac9a91cc7002df72ee4eb3e60af116b202a60d31da78cab6901e3fcea667c21", "cv_evidence.json": "9b08888aa5e2019dc6d645e517beb21b3946a177ab125538891814f6f008c26f"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "009", "run_id": "S01", "created_at": "2026-12-04T02:28:58+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "8cc45ede7eb5577a23d91fbf37b12dc986951e7361c8293f5f54d888f9e92ccc", "split_version": "click-time-v1", "split_hash": "7695ca2d1fe77fbc8f3089fa7d50101b6be0bf33201558ea5266de2928402d38", "seed": 42, "hypothesis": "S01", "changed_one_thing": "app, device, os, channel, hour, minute, ip_count, ip_app_count, ip_hour", "model": "LightGBM", "params": {"columns": ["app", "device", "os", "channel", "hour", "minute", "ip_count", "ip_app_count", "ip_hour"]}, "fold_scores": [0.7704285651063938, 0.6519338185260242], "oof_score": 0.7023711991426137, "late_score": null, "runtime_sec": 79.69388320000144, "peak_memory_mb": 4703.85546875, "code_version": "e1f964a9623c34a460e06f30581102215a8dfe2a+c641b28151b0", "inputs": {"E03/oof.npy": "2ac9a91cc7002df72ee4eb3e60af116b202a60d31da78cab6901e3fcea667c21"}, "artifacts": {"fold_info.json": "ea2b67184f72e59d6b13326259b8b99adb8ea116d28ffe083e929ad7a456c289", "oof.npy": "2af85fbf8c36b4b722581c1b0c3b16015507d599e29b7614b077bf0c9713c66b", "cv_evidence.json": "345e69593289ff1dff53b86c84f1b4400a650419596d3495085fb1298f0132e8"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/notebooks/.gitkeep b/competitions/009-talkingdata-adtracking-fraud-detection/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/quality-gates.toml b/competitions/009-talkingdata-adtracking-fraud-detection/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/report.md b/competitions/009-talkingdata-adtracking-fraud-detection/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd0edf19a4fc3469710992c26812e4bd019e3c6a
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/report.md
+@@ -0,0 +1,57 @@
++# #009 TalkingData AdTracking Fraud Detection Challenge
++
++## P0–P2 公式データと時系列分割
++
++公式原本3本の転送量は計1,551,438,180 bytes。展開前にファイル名と非圧縮サイズを照合した。学習は184,903,890件、公式陽性は456,846件（0.2471%）。学習の最終日は2017-11-09 UTC、テストは翌日04:00 UTC開始。秒単位の重複を保持し、同一 IP・秒の重複分は train・test 合算で53,079,773件だった。
++
++公式陽性の帰属遅延は中央値293秒、最大86,110秒。24時間超は0件で、24時間教師と公式陽性は一致した。陰性の24時間経過を教師の利用開始と仮定した。配布ログ外で起きた帰属や、本番でのラベル確定時点は観測できない。
++
++| 区間（UTC） | 役割 | 検証件数 | 抽出後の学習件数 |
++|---|---|---:|---:|
++| 2017-11-08 09:00–11:00 | 開発 fold 0 | 6,445,400 | 5,097,330 |
++| 2017-11-09 04:00–06:00 | 開発 fold 1 | 7,704,432 | 5,204,741 |
++| 2017-11-09 13:00–15:00 | 隔離ホールドアウト | 6,900,806 | 5,284,012 |
++
++定数提出は Kaggle Public / Private ともに0.50000。時刻帯別の件数と陽性数、原本・日別 Parquet・特徴量のハッシュは準備マニフェストに保存した。[P0 の提出履歴](outputs/p0-kaggle.csv) · [準備マニフェスト](outputs/prepared/manifest.json)
++
++## キャッシュ再生成の照合
++
++公式原本から独立に再生成したキャッシュを照合した。日別 Parquet、特徴量全32パーティション、検証行と提出 ID のファイルは SHA-256 が一致した。スレッド数を変えた再生成では、学習抽出4ファイルの Parquet バイト列に差があった。読み戻した全行・順序・ウェイトは一致し、封印した実行で使った学習抽出ファイルを保管した。[再生成マニフェスト](outputs/reproduced-manifest.json)
++
++## P3–P4 自力比較
++
++| Run | fold 0 ROC AUC | fold 1 ROC AUC | fold 平均 | pooled OOF AUC |
++|---|---:|---:|---:|---:|
++| E00 | 0.841624 | 0.811679 | 0.826652 | 0.825192 |
++| E01 | 0.872099 | 0.481736 | 0.676917 | 0.659161 |
++| E02 | 0.696621 | 0.683635 | 0.690128 | 0.689003 |
++| E03 | 0.831424 | 0.838688 | 0.835056 | 0.836096 |
++
++fold 0 の陽性は15,329件、fold 1 は18,513件。未観測 IP の比率は0.0816%と0.1122%、未観測の IP・アプリ組は1.0607%と1.0957%。累積 IP 件数だけでは期間をまたいで改善が続かなかった。IP・アプリ組の累積件数を加えた E03 が最良で、固定した選定規則で採用した。[P4 選定証跡](outputs/selection.json)
++
++## P5 上位解法と P6 事前登録
++
++- 1位の flowlight / komaki は、カテゴリとその組み合わせの前後クリック間隔や、今後1時間の頻度を使った。ほかにカテゴリ共起の埋め込みと負例抽出を用いた。[本人の発表資料](https://www.slideshare.net/slideshow/talkingdata-adtracking-fraud-detection-challenge-1st-place-solution/96888927)
++- 2位の PPP は抽出後のデータで頻度・時差・ユニーク数などを組み合わせ、LightGBM とカテゴリの内積層を持つ NN を平均した。[本人の writeup](https://www.kaggle.com/competitions/talkingdata-adtracking-fraud-detection/writeups/ppp-is-already-in-use-2nd-place-solution-from-ppp)
++- 18位のチームでは日ごとに集計する LightGBM のほか、過去期間の統計量に SVD を適用するモデルや、XGBoost などの異種モデルを混合した。[本人の writeup](https://www.kaggle.com/competitions/talkingdata-adtracking-fraud-detection/writeups/lake-side-18th-place-brief-solution-overview)
++
++S00 は E03 の保存 OOF を同じ行順で再認証する。S01 は1位資料の1時間の頻度を、予測時刻を含まない過去1時間 [t−3600, t) の同一 IP 件数に置き換えて加える。ほかの設定と行は固定し、差0.0005以内は S00 を選ぶ。
++
++## P6 過去1時間の頻度
++
++| Run | fold 0 ROC AUC | fold 1 ROC AUC | fold 平均 | pooled OOF AUC |
++|---|---:|---:|---:|---:|
++| S00 | 0.831424 | 0.838688 | 0.835056 | 0.836096 |
++| S01 | 0.770429 | 0.651934 | 0.711181 | 0.702371 |
++
++S00 の OOF は E03 と SHA-256 が一致した。過去1時間の同一 IP 件数を足した S01 は両 fold で悪化し、採用基準を満たさなかった。今回の比較は単一の1時間窓と固定のモデル設定に限る。公式テストの観測時刻には空白があり、窓内の観測量は連続したクリックの期間と変わり得る。[P6 選定証跡](outputs/selection-p6.json)
++
++## P7–P8 隔離ホールドアウトと最終モデル
++
++S00 を固定した後、2017-11-09 13:00–15:00 UTC の隔離ホールドアウト6,900,806件を一度採点した。陽性は16,821件、ROC AUC は **0.677553**。開発の fold 平均から0.157503低下した。未観測 IP は0.0797%、未観測 IP・アプリ組は1.1156%で、開発時と同程度だった。この比較では、午後への時間帯移行と学習時点の違いを切り分けていない。
++
++公式テスト初回クリックの24時間前までを対象に、抽出後の5,355,882件で再学習した。モデルを保存・再ロードして18,790,469件の提出 ID、順序、確率、および再予測値を照合した。提出 CSV の SHA-256 は `4fd95686f6affe3aa02ba52d2b6297398a937c605d5bf01766146ab9e246aaf0`。[ホールドアウト](outputs/exports/outputs/runs/F00/holdout.json) · [最終 export 証跡](outputs/exports/outputs/runs/F00/export_evidence.json)
++
++Kaggle の最終提出は **Public 0.79106 / Private 0.76467** で採点された。Private は開発 fold 平均より0.07039低かった。ホールドアウトの午後2時間と、Kaggle の非公開採点対象では検証分布が異なる。[最終提出履歴](outputs/final-kaggle.csv)
++
++`dev check` と保存 OOF の再採点を通過した。公式原本、準備マニフェスト、抽出と分割、6 run の OOF、F00 の重み・ホールドアウト予測・提出証跡を保持した。再生成時に SHA-256 が一致した日別 Parquet と特徴量キャッシュを整理した。採点後の型付け整備に伴い、F00 の証跡と一致する採点時点のソース2本を outputs/sealed-source に保管した。[実験ログ](experiments.jsonl) · [K061](../../knowledge/K061-label-availability-in-temporal-validation.md)
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/selection-p6.toml b/competitions/009-talkingdata-adtracking-fraud-detection/selection-p6.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e33996ca3e65bdbf915f1d4d4730e702dab3f00
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/selection-p6.toml
+@@ -0,0 +1,7 @@
++candidates = ["S00", "S01"]
++parent = "E03"
++hypothesis = "過去1時間の同一IPの件数は累積件数で見えない直近の集中を補う"
++
++[variants]
++S00 = "E03"
++S01 = "E03+hour"
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/selection.toml b/competitions/009-talkingdata-adtracking-fraud-detection/selection.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..20b05d296cb205c261a2b6666c42505c9e9c7ee9
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/selection.toml
+@@ -0,0 +1,7 @@
++candidates = ["E00", "E01", "E02", "E03"]
++
++[variants]
++E00 = "E00"
++E01 = "E01"
++E02 = "E02"
++E03 = "E03"
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/src/.gitkeep b/competitions/009-talkingdata-adtracking-fraud-detection/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/src/experiment.py b/competitions/009-talkingdata-adtracking-fraud-detection/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8326b81ef58a3e5c645d540caa48320136018cdd
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/src/experiment.py
+@@ -0,0 +1,418 @@
++"""固定時系列 CV、選定、全量再学習と提出を Quality Gate v2 で実行する。"""
++
++import argparse
++import json
++import time
++import tomllib
++from dataclasses import dataclass
++from io import BytesIO
++from pathlib import Path
++from typing import TypedDict
++
++import lightgbm as lgb
++import numpy as np
++import polars as pl
++from prepare import BASE, CAP, DAY, SEED
++from sklearn.metrics import roc_auc_score
++
++from kumite.checks import check_label_independence
++from kumite.crossfit import FoldOutput, Split, cross_fit_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, checked_bytes, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++P4 = COMP / "selection.toml"
++P6 = COMP / "selection-p6.toml"
++VERSION = "click-time-v1"
++
++
++class LightGBMParams(TypedDict):
++    objective: str
++    n_estimators: int
++    learning_rate: float
++    num_leaves: int
++    min_child_samples: int
++    random_state: int
++    n_jobs: int
++    deterministic: bool
++    force_col_wise: bool
++    verbosity: int
++
++
++PARAMS: LightGBMParams = {
++    "objective": "binary",
++    "n_estimators": 300,
++    "learning_rate": 0.1,
++    "num_leaves": 31,
++    "min_child_samples": 100,
++    "random_state": SEED,
++    "n_jobs": 12,
++    "deterministic": True,
++    "force_col_wise": True,
++    "verbosity": -1,
++}
++EXTRAS = {
++    "E00": [],
++    "E01": ["ip_count"],
++    "E02": ["ip_count", "gap"],
++    "E03": ["ip_count", "ip_app_count"],
++}
++COLUMNS = [*BASE, "ip_count", "gap", "ip_app_count", "ip_hour"]
++
++
++def probabilities(values: np.ndarray, size: int) -> None:
++    if (
++        values.shape != (size,)
++        or not np.isfinite(values).all()
++        or (values < 0).any()
++        or (values > 1).any()
++    ):
++        raise ValueError("Invalid probability vector")
++
++
++def score(y: np.ndarray, pred: np.ndarray) -> float:
++    probabilities(pred, len(y))
++    return float(roc_auc_score(y, pred))
++
++
++@dataclass(frozen=True)
++class Prepared:
++    path: Path
++    digest: str
++    files: dict[str, str]
++    features: pl.DataFrame
++
++    def read(self, name: str) -> pl.DataFrame:
++        return pl.read_parquet(BytesIO(checked_bytes(self.path / name, self.files[name])))
++
++    def join(self, rows: pl.DataFrame) -> pl.DataFrame:
++        features = rows.join(self.features, on="row", validate="1:1", maintain_order="left")
++        if features.height != rows.height:
++            raise ValueError("Missing cached feature row")
++        return features
++
++
++def read_prepared(path: Path, raw: Path) -> Prepared:
++    manifest = (path / "manifest.json").read_bytes()
++    from hashlib import sha256
++
++    data = json.loads(manifest)
++    if data["generator"] != file_sha256(Path(__file__).with_name("prepare.py")):
++        raise ValueError("Feature generator differs from sealed cache")
++    if data["polars"] != pl.__version__:
++        raise ValueError("Polars version differs from sealed cache")
++    for name, digest in data["official"].items():
++        if file_sha256(raw / name) != digest:
++            raise ValueError(f"Official input differs: {name}")
++    files = data["files"]
++    feature_files = sorted(name for name in files if name.startswith("features-"))
++    features = pl.concat(
++        [
++            pl.read_parquet(BytesIO(checked_bytes(path / name, files[name])))
++            for name in feature_files
++        ]
++    )
++    return Prepared(path, sha256(manifest).hexdigest(), files, features)
++
++
++@dataclass(frozen=True)
++class CV:
++    y: np.ndarray
++    splits: list[Split]
++    train: list[pl.DataFrame]
++    valid: list[pl.DataFrame]
++
++
++def cv_data(data: Prepared) -> CV:
++    train = [data.join(data.read(f"fit-{k}.parquet")) for k in range(2)]
++    valid = [data.join(data.read(f"valid-{k}.parquet")) for k in range(2)]
++    universe = np.unique(np.concatenate([frame["row"].to_numpy() for frame in (*train, *valid)]))
++    splits = [
++        (
++            np.searchsorted(universe, a["row"].to_numpy()),
++            np.searchsorted(universe, b["row"].to_numpy()),
++        )
++        for a, b in zip(train, valid, strict=True)
++    ]
++    labels = np.zeros(len(universe), dtype=np.uint8)
++    for (_, idx), frame in zip(splits, valid, strict=True):
++        labels[idx] = frame["official"].to_numpy()
++    return CV(labels, splits, train, valid)
++
++
++def plan_for(path: Path) -> tuple[SelectionPlan, dict[str, list[str]], str | None]:
++    payload = tomllib.loads(path.read_text(encoding="utf-8"))
++    parent = payload.get("parent")
++    columns = {
++        run: [
++            *BASE,
++            *EXTRAS[recipe.removesuffix("+hour")],
++            *(["ip_hour"] if recipe.endswith("+hour") else []),
++        ]
++        for run, recipe in payload["variants"].items()
++    }
++    configuration = {
++        **payload,
++        "features": columns,
++        "estimator": PARAMS,
++        "horizon_seconds": DAY,
++        "negative_cap": CAP,
++        "split": VERSION,
++    }
++    plan = SelectionPlan(tuple(payload["candidates"]), 0.0005, configuration, "mean_fold")
++    if set(plan.candidates) != set(columns):
++        raise ValueError("Selection plan and variants differ")
++    if parent and (
++        columns.get("S00") != [*BASE, *EXTRAS[parent]]
++        or columns.get("S01") != [*columns["S00"], "ip_hour"]
++    ):
++        raise ValueError("P6 recipe differs from preregistered parent experiment")
++    return plan, columns, parent
++
++
++def contract(data: Prepared, columns: list[str]) -> ExecutionContract:
++    return ExecutionContract(
++        data.digest,
++        {
++            "columns": columns,
++            "categorical": BASE[:4],
++            "estimator": PARAMS,
++            "lightgbm": lgb.__version__,
++            "strict_history": True,
++            "label_horizon_seconds": DAY,
++            "negative_cap": CAP,
++            "final_fit": "fit-test.parquet, click <= first test click minus horizon",
++        },
++    )
++
++
++def source(data: Prepared, columns: list[str], parent: str | None) -> SourceSpec:
++    current = Path(__file__).resolve().parent.relative_to(REPO_ROOT).as_posix()
++    shared = (
++        "__init__",
++        "checks",
++        "crossfit",
++        "cv_run",
++        "experiments",
++        "paths",
++        "provenance",
++        "quality_gates",
++        "runs",
++        "source_audit",
++    )
++    return SourceSpec(
++        REPO_ROOT,
++        (
++            "uv.lock",
++            *(f"src/kumite/{name}.py" for name in shared),
++            f"{current}/experiment.py",
++            f"{current}/prepare.py",
++        ),
++        {"parent": parent, "split": VERSION},
++        ("src", current),
++        execution=contract(data, columns),
++    )
++
++
++def matrix(frame: pl.DataFrame, columns: list[str]) -> np.ndarray:
++    return frame.select(columns).cast(pl.Float32).to_numpy()
++
++
++def fit(frame: pl.DataFrame, columns: list[str]) -> lgb.Booster:
++    estimator = lgb.LGBMClassifier(**PARAMS)
++    estimator.fit(
++        matrix(frame, columns),
++        frame["target"].to_numpy(),
++        sample_weight=frame["weight"].to_numpy(),
++        feature_name=columns,
++        categorical_feature=BASE[:4],
++    )
++    return estimator.booster_
++
++
++def predict(model: lgb.Booster, frame: pl.DataFrame, columns: list[str]) -> np.ndarray:
++    values = np.asarray(model.predict(matrix(frame, columns), num_threads=12))
++    probabilities(values, frame.height)
++    return values
++
++
++def audit(frame: pl.DataFrame, values: np.ndarray) -> dict[str, object]:
++    y = frame["official"].to_numpy()
++    return {
++        "rows": frame.height,
++        "positives": int(y.sum()),
++        "after_24h": frame.filter((pl.col("official") == 1) & (pl.col("target") == 0)).height,
++        "unseen_ip_rate": frame.select((pl.col("ip_count") == 0).mean()).item(),
++        "unseen_ip_app_rate": frame.select((pl.col("ip_app_count") == 0).mean()).item(),
++        "auc": score(y, values),
++    }
++
++
++def submission(data: Prepared, model: lgb.Booster, columns: list[str]) -> pl.DataFrame:
++    rows = data.join(data.read("test-ids.parquet"))
++    predictions = rows.select("click_id").with_columns(
++        pl.Series("is_attributed", predict(model, rows, columns))
++    )
++    sample = data.read("sample.parquet")
++    result = sample.join(predictions, on="click_id", validate="1:1", maintain_order="left")
++    if result.height != sample.height or result.height != predictions.height:
++        raise ValueError("Test and sample IDs differ")
++    probabilities(result["is_attributed"].to_numpy(), sample.height)
++    return result
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("action", choices=("cv", "select", "export"))
++    parser.add_argument("--raw", required=True, type=Path)
++    parser.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    parser.add_argument("--run")
++    args = parser.parse_args()
++    if args.action != "select" and not args.run:
++        parser.error("--run is required")
++    path, receipt = (
++        (P4, OUTPUT / "selection.json")
++        if args.stage == "p4"
++        else (P6, OUTPUT / "selection-p6.json")
++    )
++    plan, recipes, parent = plan_for(path)
++    data = read_prepared(OUTPUT / "prepared", args.raw)
++    cv = cv_data(data)
++    assess = dense_oof(cv.y, cv.splits, score, expected_shape=cv.y.shape, data_hash=data.digest)
++    store = RunStore(COMP)
++    if parent:
++        p4, columns, _ = plan_for(P4)
++        previous = verify_selection(store, p4, OUTPUT / "selection.json", assess)
++        if previous.winner != parent:
++            raise ValueError("P6 parent differs from P4 winner")
++        verify_parent_execution(store, parent, contract(data, columns[parent]))
++
++    if args.action == "select":
++        write_selection(receipt, select_runs(store, plan, assess))
++        return
++    if args.action == "cv":
++        columns = recipes[args.run]
++        spec = source(data, columns, parent)
++        inputs = store.input_hashes(parent, "oof.npy") if parent else {}
++        started = time.perf_counter()
++        with reserve_cv(store, args.run, spec, inputs, plan) as (reservation, evidence):
++            control = (
++                np.load(
++                    BytesIO(
++                        checked_bytes(
++                            store.artifact_path(parent, "oof.npy"), inputs[f"{parent}/oof.npy"]
++                        )
++                    ),
++                    allow_pickle=False,
++                )
++                if parent and args.run == "S00"
++                else None
++            )
++            by_first_validation_row = {
++                int(idx[0]): (tr, va)
++                for (_, idx), tr, va in zip(cv.splits, cv.train, cv.valid, strict=True)
++            }
++
++            def fold(train_idx: np.ndarray, valid_idx: np.ndarray) -> FoldOutput:
++                train, valid = by_first_validation_row[int(valid_idx[0])]
++                changed = cv.y.copy()
++                changed[valid_idx] = 1 - changed[valid_idx]
++                check_label_independence(lambda y: (y[train_idx],), cv.y, changed)
++                values = (
++                    control[valid_idx]
++                    if control is not None
++                    else predict(fit(train, columns), valid, columns)
++                )
++                return FoldOutput(values, np.empty(0), audit(valid, values))
++
++            result = cross_fit_splits(len(cv.y), cv.splits, fold)
++            evaluation = Evaluation(
++                "009",
++                "roc_auc",
++                True,
++                score,
++                data.digest,
++                VERSION,
++                array_sha256(split_roles(len(cv.y), cv.splits)),
++                SEED,
++            )
++            publish_cv_run(
++                store,
++                reservation,
++                evaluation,
++                Trial(
++                    args.run,
++                    ", ".join(columns),
++                    "LightGBM",
++                    "official",
++                    params={"columns": columns},
++                    inputs=inputs,
++                ),
++                cv.y,
++                cv.splits,
++                result,
++                time.perf_counter() - started,
++                lambda _: None,
++                save_query=False,
++                gate=(spec, evidence, cv.y.shape),
++            )
++        return
++
++    selected = verify_selection(store, plan, receipt, assess)
++    columns = recipes[selected.winner]
++
++    def write(path: Path, _winner: object) -> None:
++        holdout = data.join(data.read("valid-2.parquet"))
++        model = fit(data.join(data.read("fit-2.parquet")), columns)
++        values = predict(model, holdout, columns)
++        (path / "holdout.json").write_text(json.dumps(audit(holdout, values)), encoding="utf-8")
++        np.save(path / "holdout.npy", values)
++        final = fit(data.join(data.read("fit-test.parquet")), columns)
++        final.save_model(str(path / "model.txt"))
++        submission(data, final, columns).write_csv(path / "submission.csv")
++
++    def validate(path: Path) -> None:
++        actual = pl.read_csv(path / "submission.csv", schema_overrides={"click_id": pl.UInt32})
++        if actual.columns != ["click_id", "is_attributed"]:
++            raise ValueError("Submission columns differ")
++        replay = submission(data, lgb.Booster(model_file=str(path / "model.txt")), columns)
++        if not actual["click_id"].equals(replay["click_id"]):
++            raise ValueError("Submission IDs differ from the official order")
++        probabilities(actual["is_attributed"].to_numpy(), replay.height)
++        np.testing.assert_allclose(
++            actual["is_attributed"].to_numpy(),
++            replay["is_attributed"].to_numpy(),
++            rtol=0,
++            atol=1e-15,
++        )
++
++    publish_export(
++        store,
++        args.run,
++        plan=plan,
++        receipt=receipt,
++        assess=assess,
++        source=source(data, columns, parent),
++        write=write,
++        validate_outputs=validate,
++        required_outputs=("holdout.json", "holdout.npy", "model.txt", "submission.csv"),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/src/prepare.py b/competitions/009-talkingdata-adtracking-fraud-detection/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..70afa1a8621aafa622b097335868d9bd7d0d8575
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/src/prepare.py
+@@ -0,0 +1,247 @@
++"""公式データを検証し、日別入力・学習行・過去限定特徴量を作る。"""
++
++import argparse
++import json
++import shutil
++import tempfile
++from pathlib import Path
++from zipfile import ZipFile
++
++import polars as pl
++
++from kumite.provenance import file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++SIZES = {"train.csv": 7_537_649_302, "test.csv": 863_271_911, "sample_submission.csv": 195_584_072}
++SEED = 42
++DAY = 86400
++CAP = 5_000_000
++BUCKETS = 32
++BASE = ["app", "device", "os", "channel", "hour", "minute"]
++KEYS = {"ip": pl.UInt32, **dict.fromkeys(BASE[:4], pl.UInt16)}
++
++
++def unpack(raw: Path, names: tuple[str, ...], output: Path) -> dict[str, str]:
++    output.mkdir(parents=True, exist_ok=True)
++    fingerprints = {}
++    for name in names:
++        original = raw / name
++        fingerprint = file_sha256(original)
++        with ZipFile(original) as archive:
++            if archive.namelist() != [name] or archive.getinfo(name).file_size != SIZES[name]:
++                raise ValueError(f"Unexpected archive inventory: {name}")
++            with archive.open(name) as source, (output / name).open("xb") as target:
++                shutil.copyfileobj(source, target, 1 << 20)
++        if fingerprint != file_sha256(original):
++            raise ValueError(f"Official input changed: {name}")
++        fingerprints[name] = fingerprint
++    return fingerprints
++
++
++def read_clicks(path: Path, *, test: bool) -> pl.DataFrame:
++    extra = {"click_id": pl.UInt32} if test else {"is_attributed": pl.UInt8}
++    times = ["click_time"] if test else ["click_time", "attributed_time"]
++    frame = pl.read_csv(
++        path, schema_overrides={**KEYS, **extra, **dict.fromkeys(times, pl.String)}
++    ).with_columns(pl.col(times).str.to_datetime("%Y-%m-%d %H:%M:%S"))
++    return frame.with_columns(
++        pl.col("click_time").dt.epoch("s").cast(pl.Int32).alias("t"),
++        pl.col("click_time").dt.hour().alias("hour"),
++        pl.col("click_time").dt.minute().alias("minute"),
++    ).drop("click_time")
++
++
++def sample_fit(labels: pl.DataFrame, cutoff: int) -> pl.DataFrame:
++    eligible = labels.filter(pl.col("t") <= cutoff - DAY)
++    positive = eligible.filter(pl.col("target") == 1)
++    negative = eligible.filter(pl.col("target") == 0)
++    if not positive.height or not negative.height:
++        raise ValueError("Training period requires both classes")
++    chosen = negative
++    if negative.height > CAP:
++        chosen = (
++            negative.with_columns(pl.col("row").hash(seed=SEED).alias("draw"))
++            .bottom_k(CAP, by=["draw", "row"])
++            .drop("draw")
++        )
++    return pl.concat(
++        [
++            positive.with_columns(pl.lit(1.0).alias("weight")),
++            chosen.with_columns(pl.lit(negative.height / chosen.height).alias("weight")),
++        ]
++    ).sort("row")
++
++
++def intervals(last: int) -> list[tuple[int, int]]:
++    return [
++        (last - DAY + 9 * 3600, last - DAY + 11 * 3600),
++        (last + 4 * 3600, last + 6 * 3600),
++        (last + 13 * 3600, last + 15 * 3600),
++    ]
++
++
++def history(clicks: pl.DataFrame) -> pl.DataFrame:
++    """各秒の集約を先に作り、同じ秒のすべての行に同じ過去を結合する。"""
++    per_ip = (
++        clicks.group_by("ip", "t")
++        .len()
++        .sort("t")
++        .with_columns(
++            pl.col("len").cum_sum().over("ip").alias("inclusive"),
++            (pl.col("t") - pl.col("t").shift(1).over("ip")).alias("gap"),
++        )
++    )
++    recent = (
++        per_ip.with_columns((pl.col("t") - 3600).alias("start"))
++        .join_asof(
++            per_ip.select("ip", "t", pl.col("inclusive").alias("older")),
++            left_on="start",
++            right_on="t",
++            by="ip",
++            allow_exact_matches=False,
++            check_sortedness=False,
++        )
++        .with_columns(
++            (pl.col("inclusive") - pl.col("len")).alias("ip_count"),
++            (pl.col("inclusive") - pl.col("len") - pl.col("older").fill_null(0)).alias("ip_hour"),
++        )
++    )
++    per_app = (
++        clicks.group_by("ip", "app", "t")
++        .len()
++        .sort("t")
++        .with_columns(
++            (pl.col("len").cum_sum().over("ip", "app") - pl.col("len")).alias("ip_app_count")
++        )
++    )
++    return clicks.join(
++        recent.select("ip", "t", "ip_count", "ip_hour", "gap"), on=["ip", "t"], validate="m:1"
++    ).join(per_app.select("ip", "app", "t", "ip_app_count"), on=["ip", "app", "t"], validate="m:1")
++
++
++def prepare(raw: Path, output: Path) -> None:
++    if output.exists():
++        raise FileExistsError(output)
++    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
++        temp = Path(temp)
++        ready = temp / "ready"
++        ready.mkdir()
++        csv = temp / "csv"
++        originals = unpack(raw, tuple(SIZES), csv)
++        train = read_clicks(csv / "train.csv", test=False).with_row_index("row")
++        test = read_clicks(csv / "test.csv", test=True).with_row_index("row", offset=train.height)
++        sample = pl.read_csv(
++            csv / "sample_submission.csv", schema_overrides={"click_id": pl.UInt32}
++        )
++        first, last, test_start = train["t"].min(), train["t"].max(), test["t"].min()
++        if (
++            not isinstance(first, int)
++            or not isinstance(last, int)
++            or not isinstance(test_start, int)
++        ):
++            raise ValueError("Official inputs require nonempty integer epoch timestamps")
++        if not (
++            test["click_id"].n_unique() == test.height == sample.height
++            and sample["click_id"].sort().equals(test["click_id"].sort())
++            and test_start > last
++        ):
++            raise ValueError("Official test IDs or time ordering differ")
++        ranges = intervals(last // DAY * DAY)
++        test_hours = set(test["hour"].unique())
++        audit: dict[str, object] = {"train_range": [first, last], "test_start": test_start}
++        lag = pl.col("attributed_time").dt.epoch("s") - pl.col("t")
++        labels = train.select(
++            "row",
++            "t",
++            pl.col("is_attributed").alias("official"),
++            ((lag >= 0) & (lag <= DAY)).fill_null(False).cast(pl.UInt8).alias("target"),
++        )
++        invalid = train.select(
++            ((pl.col("is_attributed") == 1) != pl.col("attributed_time").is_not_null()).any(),
++            (lag < 0).any().alias("negative_lag"),
++        ).row(0)
++        if any(invalid):
++            raise ValueError("Invalid official label or attribution timestamp")
++        audit["hours"] = (
++            train.group_by("hour")
++            .agg(pl.len().alias("n"), pl.col("is_attributed").sum())
++            .sort("hour")
++            .to_dicts()
++        )
++        audit["test_hours"] = sorted(test_hours)
++        audit["delays"] = (
++            train.filter(pl.col("is_attributed") == 1)
++            .select(
++                lag.min().alias("min"),
++                lag.median().alias("median"),
++                lag.max().alias("max"),
++                (lag > DAY).sum().alias("after_24h"),
++            )
++            .row(0, named=True)
++        )
++        for k, (lo, hi) in enumerate(ranges):
++            valid = labels.filter((pl.col("t") >= lo) & (pl.col("t") < hi))
++            if not (
++                first <= lo - DAY <= hi - 1 <= last
++                and valid["official"].n_unique() == 2
++                and set(range(lo % DAY // 3600, hi % DAY // 3600)) <= test_hours
++                and valid["t"].min() == lo
++                and valid["t"].max() == hi - 1
++            ):
++                raise ValueError(f"Invalid validation window {lo}–{hi}; test hours {test_hours}")
++            valid.write_parquet(ready / f"valid-{k}.parquet")
++            fitted = sample_fit(labels, lo)
++            fitted.select("row", "target", "weight").write_parquet(ready / f"fit-{k}.parquet")
++            audit[f"window_{k}"] = {"rows": valid.height, "fit": fitted.height}
++        sample_fit(labels, test_start).select("row", "target", "weight").write_parquet(
++            ready / "fit-test.parquet"
++        )
++        sample.select("click_id").write_parquet(ready / "sample.parquet")
++        test.select("row", "click_id").write_parquet(ready / "test-ids.parquet")
++        columns = ["row", "t", "ip", *BASE]
++        clicks = pl.concat([train.select(columns), test.select(columns)])
++        del train, test, labels
++        for day, frame in (
++            clicks.with_columns((pl.col("t") // DAY).alias("day"))
++            .partition_by("day", as_dict=True, include_key=False)
++            .items()
++        ):
++            frame.write_parquet(ready / f"day-{day[0]}.parquet")
++        audit["same_second_extra_rows"] = (
++            clicks.height - clicks.select(pl.col("t").n_unique()).item()
++        )
++        audit["same_ip_second_extra_rows"] = (
++            clicks.height - clicks.select(pl.struct("ip", "t").n_unique()).item()
++        )
++        # 学習・検証・提出で必要な行だけを特徴量キャッシュへ公開する。
++        required = pl.concat(
++            [pl.read_parquet(path, columns=["row"]) for path in ready.glob("fit-*.parquet")]
++            + [pl.read_parquet(path, columns=["row"]) for path in ready.glob("valid-*.parquet")]
++            + [pl.read_parquet(ready / "test-ids.parquet", columns=["row"])]
++        ).unique()
++        partitions = clicks.with_columns(
++            (pl.col("ip").hash(seed=SEED) % BUCKETS).cast(pl.UInt8).alias("bucket")
++        ).partition_by("bucket", as_dict=True, include_key=False)
++        del clicks
++        for (part,), partition in partitions.items():
++            features = history(partition).join(required, on="row", how="semi")
++            features.drop("ip", "t").sort("row").write_parquet(ready / f"features-{part}.parquet")
++            print(f"Cache partition {part}: {features.height:,} rows", flush=True)
++        manifest = {
++            "official": originals,
++            "files": {path.name: file_sha256(path) for path in sorted(ready.glob("*.parquet"))},
++            "generator": file_sha256(Path(__file__)),
++            "polars": pl.__version__,
++            "ranges": ranges,
++            "audit": audit,
++        }
++        (ready / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
++        ready.rename(output)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("raw", type=Path)
++    parser.add_argument("--output", type=Path, default=COMP / "outputs" / "prepared")
++    args = parser.parse_args()
++    prepare(args.raw, args.output)
+diff --git a/competitions/009-talkingdata-adtracking-fraud-detection/src/test_pipeline.py b/competitions/009-talkingdata-adtracking-fraud-detection/src/test_pipeline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..86a17b35869afcfb2ce2617a6726b397f53bc74c
+--- /dev/null
++++ b/competitions/009-talkingdata-adtracking-fraud-detection/src/test_pipeline.py
+@@ -0,0 +1,99 @@
++"""厳密な過去限定特徴と最終提出の回帰テスト。"""
++
++import json
++import sys
++from pathlib import Path
++
++import numpy as np
++import polars as pl
++import pytest
++from experiment import probabilities
++from prepare import DAY, history, sample_fit
++
++from kumite.provenance import file_sha256
++
++
++def test_history_same_second_and_future_changes() -> None:
++    rows = pl.DataFrame(
++        {
++            "row": [1, 2, 3, 4, 5, 6],
++            "ip": [1, 1, 1, 1, 1, 2],
++            "app": [1, 2, 1, 1, 1, 1],
++            "t": [0, 0, 1, 3600, 3601, 0],
++        }
++    )
++    observed = history(rows).sort("row")
++    assert observed["ip_count"].to_list() == [0, 0, 2, 3, 4, 0]
++    assert observed["ip_app_count"].to_list() == [0, 0, 1, 2, 3, 0]
++    assert observed["ip_hour"].to_list() == [0, 0, 2, 3, 2, 0]
++    assert observed["gap"].to_list() == [None, None, 1, 3599, 1, None]
++    early = rows.filter(pl.col("t") <= 1)
++    assert history(early).sort("row").equals(observed.filter(pl.col("t") <= 1))
++    labels = rows.with_columns(pl.lit(1).alias("is_attributed"))
++    assert history(labels).drop("is_attributed").sort("row").equals(observed)
++
++
++def test_maturity_boundary_and_probabilities() -> None:
++    labels = pl.DataFrame({"row": [0, 1, 2], "t": [3, 4, 5], "target": [0, 1, 1]})
++    assert sample_fit(labels, DAY + 4)["row"].to_list() == [0, 1]
++    with pytest.raises(ValueError, match="Invalid probability"):
++        probabilities(np.array([np.nan, 1.2]), 2)
++
++
++def test_quality_gate_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
++    import experiment
++
++    output = tmp_path / "outputs"
++    prepared = output / "prepared"
++    prepared.mkdir(parents=True)
++    (tmp_path / "quality-gates.toml").write_text("version = 2")
++    train = pl.DataFrame({"row": [0, 1, 2, 3], "target": [0, 1, 0, 1], "weight": [1.0] * 4})
++    for k, offset in enumerate((0, 4, 8)):
++        train.write_parquet(prepared / f"fit-{k}.parquet")
++        pl.DataFrame(
++            {"row": [offset + 12, offset + 13], "official": [0, 1], "target": [0, 1]}
++        ).write_parquet(prepared / f"valid-{k}.parquet")
++    train.write_parquet(prepared / "fit-test.parquet")
++    pl.DataFrame({"row": [22, 23], "click_id": [9, 2]}).write_parquet(prepared / "test-ids.parquet")
++    pl.DataFrame({"click_id": [2, 9]}).write_parquet(prepared / "sample.parquet")
++    pl.DataFrame(
++        {"row": list(range(24)), **{name: np.arange(24) % 2 for name in experiment.COLUMNS}}
++    ).write_parquet(prepared / "features-0.parquet")
++    manifest = {
++        "official": {},
++        "generator": file_sha256(Path(__file__).with_name("prepare.py")),
++        "polars": pl.__version__,
++        "files": {p.name: file_sha256(p) for p in prepared.glob("*.parquet")},
++    }
++    (prepared / "manifest.json").write_text(json.dumps(manifest))
++    p4 = tmp_path / "selection.toml"
++    p4.write_text('candidates = ["E00"]\n[variants]\nE00 = "E00"\n')
++    p6 = tmp_path / "selection-p6.toml"
++    p6.write_text(
++        'candidates = ["S00", "S01"]\nparent = "E00"\n[variants]\nS00 = "E00"\nS01 = "E00+hour"\n'
++    )
++    monkeypatch.setattr(experiment, "COMP", tmp_path)
++    monkeypatch.setattr(experiment, "OUTPUT", output)
++    monkeypatch.setattr(experiment, "P4", p4)
++    monkeypatch.setattr(experiment, "P6", p6)
++
++    def call(action: str, stage: str, run_id: str | None = None) -> None:
++        args = ["experiment", action, "--raw", str(tmp_path), "--stage", stage]
++        if run_id:
++            args.extend(["--run", run_id])
++        monkeypatch.setattr(sys, "argv", args)
++        experiment.main()
++
++    call("cv", "p4", "E00")
++    call("select", "p4")
++    call("cv", "p6", "S00")
++    call("cv", "p6", "S01")
++    call("select", "p6")
++    call("export", "p6", "F00")
++    export = output / "exports/outputs/runs/F00"
++    assert pl.read_csv(export / "submission.csv")["click_id"].to_list() == [2, 9]
++    assert json.loads((export / "holdout.json").read_text())["rows"] == 2
++    with (prepared / "features-0.parquet").open("ab") as stream:
++        stream.write(b"changed")
++    with pytest.raises(ValueError, match="fingerprint"):
++        call("select", "p6")
+diff --git a/docs/agent/experiment-quality-gates.md b/docs/agent/experiment-quality-gates.md
+index 9482a622903525c230c2b317555e6f9aff243990..456fbeb6d0a6c8f702c003f18ae5adbf55aa2655 100644
+--- a/docs/agent/experiment-quality-gates.md
++++ b/docs/agent/experiment-quality-gates.md
+@@ -24,7 +24,7 @@
+ 
+ 1. 利用する依存を `RunStore.input_hashes(parent, *names)` で `{"run_id/ファイル名": ハッシュ}` にする。依存の読み出しには `artifact_path` または `load_array` を使う。
+ 2. `SourceSpec(root, files, settings)` に、CV と export で共有するコードのファイル一覧と実効設定を渡す。モデル、特徴量、前処理、評価・閾値・推論のコードと、使用する共有モジュール、設定ファイル、依存ロックファイルを対象にする。パスは root 相対の POSIX 形式。設定は JSON にできる値とし、学習と export が同じ設定オブジェクトを参照する。CV と全量学習で異なる処理は共有ソースに両方の入口を置き、ラウンド数などの変換規則を設定またはコードに固定する。
+-3. `with reserve_cv(store, run_id, source, inputs, plan) as (reservation, start):` の中で学習する。予約後に親のログと実ファイル、推移的な依存と循環を検査し、ファイルの SHA-256 と実効設定を採取する。`plan` には比較実験の前に commit した `SelectionPlan` を渡す。学習開始時の計画ハッシュは CV 証跡に封入する。
++3. `with reserve_cv(store, run_id, source, inputs, plan) as (reservation, start):` の中で学習する。予約後に親のログと実ファイル、推移的な依存と循環を検査し、ファイルの SHA-256 と実効設定を採取する。`plan` には比較実験の前に commit した `SelectionPlan` を渡す。学習開始時の計画ハッシュは CV 証跡に封入する。 選定は既定で全検証行の OOF 指標を使う。fold 指標の単純平均を使う場合は score_basis="mean_fold" を事前計画に指定する。いずれも保存 OOF から再計算する。
+ 4. 同じ予約の中で `publish_gated_cv(store, reservation, record, write, source=source, before_training=start, assess=assess)` を呼ぶ。保存用一時ディレクトリから OOF を再採点し、fold 別・全体のスコアを絶対誤差 1e-12 で照合する。依存宣言と実ファイル、学習前後のソース・設定も照合する。成功時は実験ログの不変項目、成果物一覧とハッシュ、ソースと設定を `cv_evidence.json` に封入する。確定処理は `RunStore` を使う。
+ 5. 行順 OOF で既存の `publish_cv_run` を使う場合は `gate=(source, start, expected_oof_shape)` を渡す。分割ハッシュに `array_sha256(split_roles(n_rows, splits))` を使う。期待形状は評価仕様から決める。クエリ予測の形状、確率の範囲・和、提出ファイルの行 ID と順序はコンペ側で検査する。
+ 
+diff --git a/knowledge/K061-label-availability-in-temporal-validation.md b/knowledge/K061-label-availability-in-temporal-validation.md
+index 38f091f8c30d879a498b3aec23487b14c28365ec..65de37a0066bc649227d7a5dd4504909d8cae74c 100644
+--- a/knowledge/K061-label-availability-in-temporal-validation.md
++++ b/knowledge/K061-label-availability-in-temporal-validation.md
+@@ -11,6 +11,8 @@
+ 
+ #036 の解約ラベルは契約満了後30日までの再契約を観測する。２月末満了分の観測は３月30日まで及び、３月特徴量の締切である２月28日を過ぎる。配布済み２月ラベルで学習した３月 LogLoss は月間移行のオフライン評価として記録した。
+ 
++#009 では各検証開始の24時間前までのクリックで学習し、クリック後24時間以内に帰属したかを教師にした。公式陽性456,846件の帰属遅延は最大86,110秒で、24時間教師と公式陽性は一致した。教師の成熟待ちと、クリック時点より前の特徴履歴を別々に制御した。配布外の帰属や本番での陰性確定時刻は観測できず、24時間の待ち時間の効果は比較していない。
++
+ ## 未検証
+ 
+ 締切時点で利用可能だったラベルに学習行を限定した場合のスコア差。必要な観測期間に加え、実運用ではラベル処理の遅延も確認する。
+@@ -18,3 +20,5 @@
+ ## 証跡
+ 
+ [#036 の時点設計](../competitions/036-kkbox-churn-prediction-challenge/README.md)
++
++[#009 の時系列分割と帰属遅延監査](../competitions/009-talkingdata-adtracking-fraud-detection/report.md)
+diff --git a/src/kumite/quality_gates.py b/src/kumite/quality_gates.py
+index 0303e4b2058947bdc5be92e118b8474a7bdde6f0..bec1d45d5c2a2b42c99b75f4c39f9bbba2d125b8 100644
+--- a/src/kumite/quality_gates.py
++++ b/src/kumite/quality_gates.py
+@@ -10,7 +10,7 @@ from contextlib import contextmanager
+ from dataclasses import asdict, dataclass, replace
+ from io import BytesIO
+ from pathlib import Path
+-from typing import cast
++from typing import Literal, cast
+ 
+ import numpy as np
+ 
+@@ -186,6 +186,7 @@ class SelectionPlan:
+     candidates: tuple[str, ...]
+     tolerance: float = 0.0
+     configuration: Mapping[str, object] | None = None
++    score_basis: Literal["pooled", "mean_fold"] = "pooled"
+ 
+ 
+ def _plan_document(plan: SelectionPlan) -> dict[str, object]:
+@@ -195,6 +196,8 @@ def _plan_document(plan: SelectionPlan) -> dict[str, object]:
+     }
+     if plan.configuration is not None:
+         document["configuration"] = dict(plan.configuration)
++    if plan.score_basis != "pooled":
++        document["score_basis"] = plan.score_basis
+     return document
+ 
+ 
+@@ -212,6 +215,8 @@ def selection_plan_hash(plan: SelectionPlan) -> str:
+         raise ValueError("選定候補は重複なく 1 件以上必要です")
+     if not math.isfinite(plan.tolerance) or plan.tolerance < 0:
+         raise ValueError("選定の許容差は有限の非負値が必要です")
++    if plan.score_basis not in ("pooled", "mean_fold"):
++        raise ValueError("選定指標が不正です")
+     canonical = _json(_plan_document(plan))
+     return hashlib.sha256(canonical.encode()).hexdigest()
+ 
+@@ -301,7 +306,7 @@ def verify_cv_run(store: RunStore, run_id: str, assess: AssessOOF) -> Experiment
+ 
+ def _verify_cv_run(
+     store: RunStore, run_id: str, assess: AssessOOF
+-) -> tuple[ExperimentRecord, float, str | None]:
++) -> tuple[ExperimentRecord, Scores, str | None]:
+     validate_run_id(run_id)
+     record = store.record(run_id)
+     evidence, _, sealed_plan = _read_evidence(store, record)
+@@ -313,7 +318,7 @@ def _verify_cv_run(
+     verify_dependencies(store, record.inputs, run_id=run_id)
+     scores = assess(paths.__getitem__, record)
+     _verify_scores(record, scores)
+-    return record, scores[1], sealed_plan
++    return record, scores, sealed_plan
+ 
+ 
+ def dense_oof(
+@@ -375,7 +380,10 @@ def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Sele
+     records = [record for record, _, _ in verified]
+     for record in records[1:]:
+         compare_runs(records[0], record)
+-    scores = {record.run_id: score for record, score, _ in verified}
++    scores = {
++        record.run_id: math.fsum(folds) / len(folds) if plan.score_basis == "mean_fold" else score
++        for record, (folds, score), _ in verified
++    }
+     direction = 1 if records[0].greater_is_better else -1
+     best = max(direction * value for value in scores.values())
+     winner = next(
+diff --git a/tests/test_quality_gates.py b/tests/test_quality_gates.py
+index 4356084284655d32404bee959dc3ccd15d3cefcb..e33f907008dd4e7b5e0a25988eabfa7fcea22986 100644
+--- a/tests/test_quality_gates.py
++++ b/tests/test_quality_gates.py
+@@ -467,3 +467,44 @@ def test_v2_seals_input_training_and_candidate_mapping(tmp_path: Path, source: S
+             required_outputs=("submission.csv",),
+             validate_outputs=lambda _: None,
+         )
++
++
++def test_mean_fold_selection_reuses_verified_fold_scores(
++    tmp_path: Path, source: SourceSpec
++) -> None:
++    store = RunStore(tmp_path)
++    y = np.zeros(4)
++    splits = [(np.array([0]), np.array([1])), (np.array([0]), np.array([2, 3]))]
++    assess = dense_oof(
++        y,
++        splits,
++        lambda actual, pred: float(np.abs(actual - pred).mean()),
++        expected_shape=y.shape,
++        data_hash="train",
++    )
++    plan = SelectionPlan(("E00", "E01"), score_basis="mean_fold")
++    assert selection_plan_hash(plan) != selection_plan_hash(SelectionPlan(plan.candidates))
++    for run, pred, fold_scores, pooled in (
++        ("E00", [np.nan, 0, 3, 3], [0.0, 3.0], 2.0),
++        ("E01", [np.nan, 2, 1, 1], [2.0, 1.0], 4.0 / 3),
++    ):
++        record = replace(
++            _record(run),
++            fold_scores=fold_scores,
++            oof_score=pooled,
++            split_hash=array_sha256(split_roles(len(y), splits)),
++        )
++        with reserve_cv(store, run, source, {}, plan) as (reservation, snapshot):
++            publish_gated_cv(
++                store,
++                reservation,
++                record,
++                lambda path, pred=pred: np.save(path / "oof.npy", pred),
++                source=source,
++                before_training=snapshot,
++                assess=assess,
++            )
++    assert select_runs(store, plan, assess).winner == "E00"
++    assert select_runs(store, plan, assess).scores == {"E00": 1.5, "E01": 1.5}
++    with pytest.raises(ValueError, match="登録"):
++        select_runs(store, SelectionPlan(plan.candidates), assess)

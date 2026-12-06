@@ -1,0 +1,1520 @@
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/README.md b/competitions/043-jigsaw-multilingual-toxic-comment-classification/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5a1c23baec0ba4cd6c675ae965211008585917d
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/README.md
+@@ -0,0 +1,55 @@
++# #043 Jigsaw Multilingual Toxic Comment Classification
++
++深さは Standard。英語から他言語への毒性分類の転移を、公式の開発集合で比較する。分岐元は c261b24、作業ブランチは codex/comp-043-jigsaw-multilingual-toxic-comment-classification。
++
++## P0〜P2 評価とデータ
++
++2026-12-03 に [定数 Notebook](https://www.kaggle.com/code/shion5/kumite-043-dummy) で Kaggle の採点を確認した。ROC AUC は Public 0.5000、Private 0.5000。提出は id,toxic。公式テストラベルは D の原本側に隔離し、学習・選定の入力に含めない。[公式データ](https://www.kaggle.com/c/jigsaw-multilingual-toxic-comment-classification/data)
++
++公式生 CSV 6本の取得サイズは計約360.3 MB。原本は D:/KaggleKumiteStorage/043-jigsaw-multilingual-toxic-comment-classification、非テストラベルの展開は C の data に行った。生 CSV 6本の公式一覧は計約0.99 GB。モデル・中間物を含め D 2 GB、C 33 GB の予算を使う。
++
++英語 Wikipedia は223,549件、Civil Comments は1,902,194件。Civil Comments の連続ラベルは0.5以上を陽性とする。開発は es 2,500、it 2,500、tr 3,000件。テストは es、it、tr、fr、pt、ru の63,812件。正規化本文の完全一致と、順方向・逆方向の辞書順で近い長文候補を照合した。近似チェックの Civil Comments は各クラス最大10万件の候補プール。テストと同一グループまたは空の開発行354件を除き、7,646件を使用した。公式テストは全行保持した。この近似検索の再現率は未計測。
++
++seed 42 の lang-text-group-v1 は本文グループを固定し、言語×ラベルで層化した3分割。全 fold に3言語それぞれの陽性と陰性がある。128トークンを超えた開発コメントは es 398件、it 436件、tr 671件だった。原本・整形済み行順・分割・サンプル選択とキャッシュをマニフェストで照合する。XLM-R は e73636d4f797dec63c3081bb6ed5c7b0bb3f2089 を固定した。
++
++## P3〜P4 事前登録
++
++| Run | 構成 | 事前仮説 |
++|---|---|---|
++| E00 | 英語 Wikipedia 10万件、凍結 XLM-R、平均埋め込みと L2 ロジスティック回帰 | 比較基準 |
++| E01 | 同じ英語で文字3–5 gram TF-IDF とロジスティック回帰 | 表記を共有する言語では識別できるが、全体 AUC は E00 より低い |
++| E02 | 英語の半分を Civil Comments に置換し、件数と陽性数を固定 | 一部言語は改善しうるが、全体の差は小さい |
++| E03 | E00 に外側学習 fold の対象言語ラベルを追加、両ドメインの重み総和は1:1 | 全体 AUC は上がるが言語別の効果は異なる |
++
++全体 OOF ROC AUC を主指標とし、実質同点幅0.001、優先順は E01、E00、E02、E03。P6 は P4 選定対照を優先する。
++
++## 再実行
++
++独立 worktree の空の data・outputs に復元する。外部公開ラベルは D に保持する。XLM-R の固定 revision から config、model.safetensors、tokenizer.json、tokenizer_config.json、sentencepiece.bpe.model を data/encoder に置き、revision.txt に SHA を記録する。固定 revision とファイル指紋は保存した embedding-cache/manifest.json に記録している。
++
++```powershell
++$ErrorActionPreference = 'Stop'
++$c = 'competitions/043-jigsaw-multilingual-toxic-comment-classification'
++$d = 'D:/KaggleKumiteStorage/043-jigsaw-multilingual-toxic-comment-classification'
++function Run-Python {
++    uv run python @args
++    if ($LASTEXITCODE -ne 0) { throw "Python failed ($LASTEXITCODE)" }
++}
++Run-Python "$c/src/restore_raw.py" $d "$c/data"
++Run-Python "$c/src/prepare.py" "$c/data" "$c/outputs/prepared"
++Run-Python "$c/src/embeddings.py" "$c/outputs/prepared" "$c/data/encoder" "$c/outputs/embedding-cache"
++foreach ($run in 'E00','E01','E02','E03') { Run-Python "$c/src/experiment.py" cv --run $run }
++Run-Python "$c/src/experiment.py" select
++$p6 = @('--plan', "$c/selection-p6.toml", '--receipt', "$c/outputs/selection-p6.json")
++foreach ($run in 'S00','S01') { Run-Python "$c/src/experiment.py" cv --run $run @p6 }
++Run-Python "$c/src/experiment.py" select @p6
++Run-Python "$c/src/experiment.py" export --run F00 @p6
++Run-Python "$c/src/analyze.py" dev E00 E03
++Run-Python "$c/src/analyze.py" test F00 "$d/test_labels.csv"
++```
++
++既存の証跡を再採点する場合は、保存ログを保全し、埋め込みを別パスへ再生成して保存済みマニフェストと照合する。照合した配列を作業コピーの embedding-cache に置いて分析を実行する。Kaggle 推論用の Dataset と Notebook のパッケージは stage_kaggle.py が確定済み export から生成する。Kaggle CLI の Dataset 作成はパッケージディレクトリを作業ディレクトリにして実行し、Windows の Notebook push は PYTHONUTF8=1 を指定する。
++
++## 結果
++
++P4・P6 の選定、F00 と言語別診断は [実験報告](report.md) に記録した。
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/experiments.jsonl b/competitions/043-jigsaw-multilingual-toxic-comment-classification/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..adc02c839fea81a75bc6a7156dd7dc56fe6e4b4a
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "043", "run_id": "E00", "created_at": "2026-12-03T20:28:07+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E00", "changed_one_thing": "E00", "model": "E00", "params": {"components": ["E00"], "parent": null, "split": "lang-text-group-v1"}, "fold_scores": [0.8897595074065662, 0.8914095382146936, 0.9008361965475846], "oof_score": 0.8939415251464897, "late_score": null, "runtime_sec": 11.595844900002703, "peak_memory_mb": 1726.1171875, "code_version": "dafc6636d8c9d156de80ead72a7efc8af09e2db1", "inputs": {}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "7b0ee3fd39bf2279ccd3cb6df5418c1416e7ef28527fdd81074ddd184b768585", "cv_evidence.json": "ce121c63e09f5ee68bb7c3e781e514184f573be76218d748fbbd9116e0a32196"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "043", "run_id": "E01", "created_at": "2026-12-03T20:29:44+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E01", "changed_one_thing": "E01", "model": "E01", "params": {"components": ["E01"], "parent": null, "split": "lang-text-group-v1"}, "fold_scores": [0.7054349995526465, 0.6975328081576171, 0.7154252505599941], "oof_score": 0.7061074504567164, "late_score": null, "runtime_sec": 84.95182380000188, "peak_memory_mb": 3694.71484375, "code_version": "dafc6636d8c9d156de80ead72a7efc8af09e2db1+8d97f0f89630", "inputs": {}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "5974ff513836b27fa623d1f0d4c21ced7ea434eb4a66138ce7208ea1922905ce", "cv_evidence.json": "c17421e57944c334a2927abdbbfa6c172c80102abaf3aa8cfba5e28d82e8886d"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "043", "run_id": "E02", "created_at": "2026-12-03T20:30:08+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E02", "changed_one_thing": "E02", "model": "E02", "params": {"components": ["E02"], "parent": null, "split": "lang-text-group-v1"}, "fold_scores": [0.8894819188936836, 0.8993676283650055, 0.9037787528804624], "oof_score": 0.8974202991302713, "late_score": null, "runtime_sec": 12.14923959999578, "peak_memory_mb": 1726.4609375, "code_version": "dafc6636d8c9d156de80ead72a7efc8af09e2db1+6ed878246e72", "inputs": {}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "5817edfa5796e009f5af82d68d3ae626228cf0e5841e02643c5ec45d47f0ca20", "cv_evidence.json": "e6a0225dd3e2b4c7099f638d894fad6b89d600181b5bc83f2174f295972ce931"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "043", "run_id": "E03", "created_at": "2026-12-03T20:30:56+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E03", "changed_one_thing": "E03", "model": "E03", "params": {"components": ["E03"], "parent": null, "split": "lang-text-group-v1"}, "fold_scores": [0.8992571639630463, 0.9092531762250331, 0.9161078224393205], "oof_score": 0.908150130071901, "late_score": null, "runtime_sec": 36.53596959999413, "peak_memory_mb": 2047.6171875, "code_version": "dafc6636d8c9d156de80ead72a7efc8af09e2db1+f07664b60b9b", "inputs": {}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "c1e280b4b198b1fe80e6bc0bdf20ef20e9e9cfd3e3c79ea3ca0dacebc9d08425", "cv_evidence.json": "eeba77e68c11d572a1f1d7b809f493d034a1fc4aad5298e076361fb101dc79bf"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "043", "run_id": "S00", "created_at": "2026-12-03T20:32:18+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E03", "changed_one_thing": "E03", "model": "E03", "params": {"components": ["E03"], "parent": "E03", "split": "lang-text-group-v1"}, "fold_scores": [0.8992571639630463, 0.9092531762250331, 0.9161078224393205], "oof_score": 0.908150130071901, "late_score": null, "runtime_sec": 0.2434361999912653, "peak_memory_mb": 1646.4765625, "code_version": "3242b4eab072bfd55a017d8f7d61660d39618c58", "inputs": {"E03/oof.npy": "c1e280b4b198b1fe80e6bc0bdf20ef20e9e9cfd3e3c79ea3ca0dacebc9d08425"}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "c1e280b4b198b1fe80e6bc0bdf20ef20e9e9cfd3e3c79ea3ca0dacebc9d08425", "cv_evidence.json": "9e69255f6d4567e6b115bbb6966c3e480bc8e1f4a9581e92882858b5d34d4d38"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "043", "run_id": "S01", "created_at": "2026-12-03T20:32:31+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "87c042093f0c414c69f7e9ad3ee896c39f41b9731bef63c1b899133dd00929c5", "split_version": "lang-text-group-v1", "split_hash": "3e6a4ca52335a03a222b262acc34c3ef532d06c71eb4fa354e5a67db56c08dd9", "seed": 42, "hypothesis": "E03+E02", "changed_one_thing": "E03+E02", "model": "E03+E02", "params": {"components": ["E03", "E02"], "parent": "E03", "split": "lang-text-group-v1"}, "fold_scores": [0.9006703418468124, 0.9104140183757864, 0.9164044928316154], "oof_score": 0.909101178337441, "late_score": null, "runtime_sec": 0.17604399999254383, "peak_memory_mb": 1647.625, "code_version": "3242b4eab072bfd55a017d8f7d61660d39618c58+835d50e490be", "inputs": {"E03/oof.npy": "c1e280b4b198b1fe80e6bc0bdf20ef20e9e9cfd3e3c79ea3ca0dacebc9d08425", "E02/oof.npy": "5817edfa5796e009f5af82d68d3ae626228cf0e5841e02643c5ec45d47f0ca20"}, "artifacts": {"fold_info.json": "964b423a0eb0a0d5eb2662c1671bed9f090681192b58e3243f42e560575ea572", "oof.npy": "7a32295c1a16362b7f74c070523b66ea21d81e6a9abd97df13c4a950be64eed9", "cv_evidence.json": "5b7f042fd6311dbdae77f2707f4a4ca89f511d2539f42760fef14c78a252c4bb"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/notebooks/.gitkeep b/competitions/043-jigsaw-multilingual-toxic-comment-classification/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/notebooks/kaggle_predict.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/notebooks/kaggle_predict.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf834b34b3b9afc62403c6ff49f3778901e37f86
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/notebooks/kaggle_predict.py
+@@ -0,0 +1,97 @@
++"""公式テストの本文から Kaggle 上で提出確率を生成する。"""
++
++import hashlib
++import json
++import re
++import unicodedata
++from pathlib import Path
++
++import joblib
++import numpy as np
++import pandas as pd
++import torch
++from transformers import AutoModel, AutoTokenizer
++
++
++def unique_file(name: str) -> Path:
++    candidates = list(Path("/kaggle/input").rglob(name))
++    if len(candidates) != 1:
++        raise ValueError(f"Expected one input {name}, found {len(candidates)}")
++    return candidates[0]
++
++
++def digest(path: Path) -> str:
++    with path.open("rb") as stream:
++        return hashlib.file_digest(stream, "sha256").hexdigest()
++
++
++def normalized(text: str) -> str:
++    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
++
++
++def embed(texts: list[str], directory: Path) -> np.ndarray:
++    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
++    tokenizer = AutoTokenizer.from_pretrained(directory, local_files_only=True)
++    model = AutoModel.from_pretrained(directory, local_files_only=True).eval().to(device)
++    result = np.empty((len(texts), model.config.hidden_size), dtype=np.float32)
++    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
++    bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
++    print(f"Inference device={device}; bf16={bf16}", flush=True)
++    with torch.inference_mode():
++        for start in range(0, len(order), 128):
++            rows = order[start : start + 128]
++            tokens = tokenizer(
++                [texts[i] for i in rows],
++                return_tensors="pt",
++                truncation=True,
++                max_length=128,
++                padding=True,
++                pad_to_multiple_of=8,
++            ).to(device)
++            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=bf16):
++                values = model(**tokens).last_hidden_state.float()
++            mask = tokens["attention_mask"].unsqueeze(-1)
++            result[rows] = ((values * mask).sum(dim=1) / mask.sum(dim=1)).cpu().numpy()
++    if not np.isfinite(result).all():
++        raise ValueError("Non-finite embeddings")
++    return result
++
++
++def main() -> None:
++    package = unique_file("jigsaw043-package.json")
++    manifest = json.loads(package.read_bytes())
++    directory = package.parent
++    for name, sha in manifest["files"].items():
++        if digest(directory / name) != sha:
++            raise ValueError(f"Published model file changed: {name}")
++    model = joblib.load(directory / "model.joblib")
++    if list(model["components"]) != manifest["components"]:
++        raise ValueError("Published model recipe differs")
++    sample = pd.read_csv(unique_file("sample_submission.csv"), dtype={"id": str})
++    test = pd.read_csv(unique_file("test.csv"), dtype={"id": str})
++    if (
++        list(sample.columns) != ["id", "toxic"]
++        or not sample["id"].is_unique
++        or not test["id"].is_unique
++        or set(sample["id"]) != set(test["id"])
++    ):
++        raise ValueError("Invalid official test IDs")
++    ordered = test.set_index("id").loc[sample["id"]]
++    texts = ordered["content"].fillna("").map(normalized).tolist()
++    encoded = embed(texts, directory) if any(v != "E01" for v in model["components"]) else None
++    scores = [
++        estimator.predict_proba(texts if variant == "E01" else encoded)[:, 1]
++        for variant, estimator in zip(model["components"], model["models"], strict=True)
++    ]
++    probability = scores[0] if len(scores) == 1 else 0.8 * scores[0] + 0.2 * scores[1]
++    if (
++        probability.shape != (len(sample),)
++        or not np.isfinite(probability).all()
++        or not ((probability >= 0) & (probability <= 1)).all()
++    ):
++        raise ValueError("Invalid submission probabilities")
++    sample.assign(toxic=probability).to_csv("submission.csv", index=False)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/quality-gates.toml b/competitions/043-jigsaw-multilingual-toxic-comment-classification/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/report.md b/competitions/043-jigsaw-multilingual-toxic-comment-classification/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..70d9cb6d3a0298f95201085c2c4fc047391c049b
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/report.md
+@@ -0,0 +1,63 @@
++# #043 の実験報告
++
++実験設計と P0 の採点疎通は [README](README.md) に記録した。
++
++## P3–P4 固定3分割の結果
++
++| Run | OOF ROC AUC | E00との差 |
++|---|---:|---:|
++| E00 凍結 XLM-R、英語 Wikipedia | 0.893942 | 0 |
++| E01 文字 TF-IDF | 0.706107 | −0.187834 |
++| E02 英語ソースの半分を Civil Comments に交換 | 0.897420 | +0.003479 |
++| E03 外側学習 fold の対象言語ラベルで適応 | 0.908150 | +0.014209 |
++
++保存 OOF の再採点で E03 を選定した。埋め込み分類器で LBFGS の上限300反復到達を観測したため、結果は固定した反復予算での比較として扱う。
++
++## P5 上位解法
++
++- 1位の公開実装には、Transformer 系と FastText を使った BiGRU などの異なる分類器がある。[本人の公開コード](https://github.com/leecming82/jigsaw-multilingual)
++- 3位は複数の翻訳コーパスから XLM-R のマスク言語モデルを追加学習し、単言語モデルなどと組み合わせた。原文を重くした翻訳ビューの平均も実装している。[本人の公開コードと概要](https://github.com/moizsaifee/kaggle-jigsaw-multilingual-toxic-comment-classification-3rd-place-solution)
++- 10位は原言語の予測を重くする8:2の混合を報告している。[本人の writeup](https://www.kaggle.com/competitions/jigsaw-multilingual-toxic-comment-classification/writeups/up-10th-place-solution)
++
++## P6 事前登録
++
++事前に固定した同じ3分割で、S00 は P4 勝者 E03、S01 は E03 80% と最良の英語ラベルのみの候補 E02 20% の確率平均とする。少量の対象言語ラベルへの依存を弱め、順位が改善する可能性を検証する。P4 の OOF を再利用し、P4 の選定・学習契約と両 OOF の指紋を照合する。同点幅0.001以内は S00 を選ぶ。
++
++## P6 混合の結果
++
++S00 は0.908150で E03 の保存 OOF と一致した。S01 は0.909101、差は+0.000951。固定 OOF 上の本文グループ単位のペア bootstrap 95%区間は [0.000467, 0.001472]。登録した実質同点幅0.001以内だったため S00 を採用した。
++
++## P7 言語別の診断
++
++| 開発言語 | 件数 | 陽性 | E00 AUC | E03 AUC |
++|---|---:|---:|---:|---:|
++| es | 2,452 | 421 | 0.87445 | 0.87182 |
++| it | 2,462 | 486 | 0.85465 | 0.86390 |
++| tr | 2,732 | 312 | 0.95988 | 0.96990 |
++
++E03 の全体改善は+0.014209、グループ bootstrap 95%区間は [0.009632, 0.019457]。同一言語内の正負ペアで重み付けした AUC は0.89215→0.89767、異なる言語の正負ペアの AUC は0.89482→0.91327。全体での改善が個々の言語の改善を保証するとは限らず、スペイン語では0.00264低下した。
++
++選定で確定した S00 を、Wikipedia の英語10万件と適格な開発7,646件で再学習し、F00 の予測を公開した。保存モデルを再ロードして予測が保存 CSV と一致することを確認した。その後に公式公開テストラベルを開き、全63,812件の ID と二値ラベルを照合した。
++
++| 公式テスト言語 | 件数 | 陽性 | F00 ローカル AUC |
++|---|---:|---:|---:|
++| es | 8,438 | 3,358 | 0.89206 |
++| fr | 10,920 | 3,340 | 0.84442 |
++| it | 8,494 | 1,637 | 0.86756 |
++| pt | 11,012 | 1,748 | 0.86978 |
++| ru | 10,948 | 2,636 | 0.86618 |
++| tr | 14,000 | 1,691 | 0.95843 |
++
++F00 の公式公開テストラベルによる全体 ROC AUC は **0.851289**。開発 OOF より0.05686低く、テストの同一言語内ペアは0.88293、異言語間ペアは0.84535だった。言語構成・陽性比・再学習行数が変わるため、差を対象言語適応の効果そのものには帰属できない。開発にない fr・pt・ru では適応なしの対照モデルの外部予測も採点していない。
++
++## P8 保存した証跡
++
++[実験ログ](experiments.jsonl)、[P4選定](outputs/selection.json)、[P6選定](outputs/selection-p6.json)、[E00–E03診断](outputs/E00-E03-analysis.json)、[S00–S01診断](outputs/S00-S01-analysis.json)、[ローカル外部評価](outputs/final-test-analysis.json) を保存した。F00 は [export 証跡](outputs/exports/outputs/runs/F00/export_evidence.json) から検証できる。ローカル提出 CSV の SHA-256 は 065dd30a92245ddfcb9477cc44c6af7c59132585f3555fdc9be83e2960c8c069。公式テストラベル原本の SHA-256 は 73f1e954dc85f05a39ade7fed6debb7e148453e0c6d8f0b3346bb2d685cf7cf。
++
++元の埋め込みを、同じ原本・分割・モデル・設定で再生成し、全3配列の SHA-256 が一致した。本文グループ単位の区間は固定したモデルと OOF に条件付けている。
++
++## Kaggle 最終推論と整理
++
++[Kaggle の最終 Notebook](https://www.kaggle.com/code/shion5/kumite-043-final) は、GPU 版が待機状態のため同じ推論コードと保存モデルで CPU 版を実行した。再開時の CPU 版は CANCEL_ACKNOWLEDGED で、提出履歴にはダミー採点のみがあった。最終採点は計画の代替経路である公式公開テストラベルの ROC AUC 0.851289 を採用した。
++
++ハッシュ一致を確認した埋め込み配列と Kaggle パッケージ内の重みの複製を整理した。原本、固定分割、埋め込みマニフェスト、OOF、採用重み、選定・提出用証跡を保持し、整理後も F00 の export 証跡を検証した。
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection-p6.toml b/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection-p6.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2e990b25701955f347080359a5a91e8fc09c702
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection-p6.toml
+@@ -0,0 +1,7 @@
++candidates = ["S00", "S01"]
++tolerance = 0.001
++parent_run = "E03"
++
++[variants]
++S00 = "E03"
++S01 = "E03+E02"
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection.toml b/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..700a1af3d7efee055c5c09d33ca02f9c8efbea36
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/selection.toml
+@@ -0,0 +1,8 @@
++candidates = ["E01", "E00", "E02", "E03"]
++tolerance = 0.001
++
++[variants]
++E00 = "E00"
++E01 = "E01"
++E02 = "E02"
++E03 = "E03"
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/.gitkeep b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/analyze.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/analyze.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2577a8e6ca8b6211a066d8762b8a6341c6b6b36
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/analyze.py
+@@ -0,0 +1,146 @@
++"""保存 OOF と確定済み export から言語別診断を作る。"""
++
++import argparse
++import json
++from io import BytesIO
++from pathlib import Path
++from zipfile import ZipFile, is_zipfile
++
++import numpy as np
++import pandas as pd
++from experiment import COMP, OUTPUT, load_dataset, score
++
++from kumite.crossfit import folds_to_splits
++from kumite.experiments import ExperimentRecord
++from kumite.provenance import checked_bytes
++from kumite.quality_gates import dense_oof, verify_cv_run, verify_export
++from kumite.runs import RunStore
++
++
++def by_language(frame: pd.DataFrame, y: np.ndarray, pred: np.ndarray) -> dict[str, object]:
++    result: dict[str, object] = {}
++    within_pairs, within_sum = 0, 0.0
++    for language, rows in frame.groupby("lang").indices.items():
++        labels, values = y[rows], pred[rows]
++        positives = int(labels.sum())
++        comparisons = positives * (len(labels) - positives)
++        auc = score(labels, values) if comparisons else None
++        if auc is not None:
++            within_pairs += comparisons
++            within_sum += auc * comparisons
++        result[str(language)] = {"n": len(rows), "positives": positives, "auc": auc}
++    pooled = score(y, pred)
++    all_pairs = int(y.sum()) * (len(y) - int(y.sum()))
++    return {
++        "pooled_auc": pooled,
++        "by_language": result,
++        "within_language_pair_auc": within_sum / within_pairs if within_pairs else None,
++        "cross_language_pair_auc": (pooled * all_pairs - within_sum) / (all_pairs - within_pairs)
++        if all_pairs > within_pairs
++        else None,
++    }
++
++
++def bootstrap(
++    y: np.ndarray, base: np.ndarray, other: np.ndarray, groups: np.ndarray
++) -> dict[str, object]:
++    from sklearn.metrics import roc_auc_score
++
++    _, inverse = np.unique(groups, return_inverse=True)
++    count = int(inverse.max()) + 1
++    rng = np.random.default_rng(42)
++    differences = []
++    for _ in range(2000):
++        weights = np.bincount(rng.integers(count, size=count), minlength=count)[inverse]
++        if len(np.unique(y[weights > 0])) == 2:
++            a = roc_auc_score(y, base, sample_weight=weights)
++            b = roc_auc_score(y, other, sample_weight=weights)
++            differences.append(float(b - a))
++    if not differences:
++        raise ValueError("No eligible bootstrap replicates")
++    return {
++        "seed": 42,
++        "effective": len(differences),
++        "ci95": np.percentile(differences, [2.5, 97.5]).tolist(),
++    }
++
++
++def development(base: str, candidate: str) -> dict[str, object]:
++    data = load_dataset(COMP)
++    dev = data.tables["dev"]
++    labels = dev["toxic"].to_numpy(dtype=int)
++    splits = folds_to_splits(dev["fold"].to_numpy(dtype=int))
++    store = RunStore(COMP)
++    captured: dict[str, np.ndarray] = {}
++    evidence: dict[str, str] = {}
++
++    def capture(values: np.ndarray, record: ExperimentRecord) -> None:
++        captured[record.run_id] = values
++        evidence[record.run_id] = record.artifacts["cv_evidence.json"]
++
++    assess = dense_oof(
++        labels,
++        splits,
++        score,
++        expected_shape=labels.shape,
++        data_hash=data.manifest_hash,
++        capture_oof=capture,
++    )
++    for run in (base, candidate):
++        verify_cv_run(store, run, assess)
++    return {
++        "baseline": by_language(dev, labels, captured[base]),
++        "candidate": by_language(dev, labels, captured[candidate]),
++        "paired_group_bootstrap": bootstrap(
++            labels, captured[base], captured[candidate], dev["group"].to_numpy()
++        ),
++        "cv_evidence": evidence,
++    }
++
++
++def external(run: str, labels_path: Path) -> dict[str, object]:
++    store = RunStore(OUTPUT / "exports")
++    record = verify_export(store, run)
++    path = store.artifact_path(run, "submission.csv")
++    pred = pd.read_csv(
++        BytesIO(checked_bytes(path, record.artifacts["submission.csv"])), dtype={"id": str}
++    )
++    data = load_dataset(COMP)
++    test = data.tables["test"]
++    if not pred["id"].equals(test["id"]):
++        raise ValueError("Export differs from official order")
++    if is_zipfile(labels_path):
++        with ZipFile(labels_path) as archive:
++            if (
++                archive.namelist() != ["test_labels.csv"]
++                or archive.getinfo("test_labels.csv").file_size != 499395
++            ):
++                raise ValueError("Unexpected official label archive")
++            label_bytes = archive.read("test_labels.csv")
++    else:
++        label_bytes = labels_path.read_bytes()
++    labels = pd.read_csv(BytesIO(label_bytes), dtype={"id": str})
++    if not labels["id"].is_unique or set(labels["id"]) != set(test["id"]):
++        raise ValueError("Official test label IDs do not cover the test set")
++    raw = labels.set_index("id").loc[test["id"], "toxic"].to_numpy()
++    if not np.isin(raw, (0, 1)).all():
++        raise ValueError("Unexpected official test labels")
++    return by_language(test, raw.astype(int), pred["toxic"].to_numpy(dtype=float))
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    subparsers = parser.add_subparsers(dest="action", required=True)
++    dev = subparsers.add_parser("dev")
++    dev.add_argument("baseline")
++    dev.add_argument("candidate")
++    test = subparsers.add_parser("test")
++    test.add_argument("export")
++    test.add_argument("labels", type=Path)
++    args = parser.parse_args()
++    result = (
++        development(args.baseline, args.candidate)
++        if args.action == "dev"
++        else external(args.export, args.labels)
++    )
++    print(json.dumps(result, ensure_ascii=False, indent=2))
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/embeddings.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/embeddings.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c13febb8388a6baafc8a17f5dff5bf48d7d77932
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/embeddings.py
+@@ -0,0 +1,129 @@
++"""来歴を照合した凍結 XLM-R 埋め込みを作成する。"""
++
++import argparse
++import hashlib
++import json
++import tempfile
++from io import BytesIO
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++import torch
++from transformers import AutoModel, AutoTokenizer
++
++from kumite.provenance import checked_bytes, file_sha256
++
++ENCODER_FILES = (
++    "config.json",
++    "model.safetensors",
++    "revision.txt",
++    "sentencepiece.bpe.model",
++    "tokenizer.json",
++    "tokenizer_config.json",
++)
++MAX_LENGTH = 128
++BATCH_SIZE = 128
++TABLES = ("train", "dev", "test")
++
++
++def read_prepared(path: Path) -> tuple[bytes, dict[str, pd.DataFrame]]:
++    manifest = (path / "manifest.json").read_bytes()
++    metadata = json.loads(manifest)
++    tables = {
++        name: pd.read_csv(
++            BytesIO(checked_bytes(path / f"{name}.csv", metadata["artifacts"][name])),
++            dtype={"id": str},
++            keep_default_na=False,
++        )
++        for name in TABLES
++    }
++    return manifest, tables
++
++
++def encode(texts: list[str], encoder: Path) -> tuple[np.ndarray, np.ndarray]:
++    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
++    tokenizer = AutoTokenizer.from_pretrained(encoder, local_files_only=True)
++    model = AutoModel.from_pretrained(encoder, local_files_only=True).to(device).eval()
++    result = np.empty((len(texts), model.config.hidden_size), dtype=np.float32)
++    # 長さ順でまとめ、短文・長文を同じ padding に入れない。
++    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
++    truncated = np.zeros(len(texts), dtype=np.bool_)
++    with torch.inference_mode():
++        for start in range(0, len(order), BATCH_SIZE):
++            rows = order[start : start + BATCH_SIZE]
++            batch_text = [texts[i] for i in rows]
++            untruncated = tokenizer(batch_text, verbose=False)["input_ids"]
++            truncated[rows] = [len(ids) > MAX_LENGTH for ids in untruncated]
++            inputs = tokenizer(
++                batch_text,
++                return_tensors="pt",
++                truncation=True,
++                max_length=MAX_LENGTH,
++                padding=True,
++                pad_to_multiple_of=8,
++            ).to(device)
++            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
++                hidden = model(**inputs).last_hidden_state.float()
++            mask = inputs["attention_mask"].unsqueeze(-1)
++            pooled = (hidden * mask).sum(dim=1) / mask.sum(dim=1)
++            if not torch.isfinite(pooled).all():
++                raise ValueError("Non-finite embeddings")
++            result[rows] = pooled.cpu().numpy()
++            if start % (BATCH_SIZE * 100) == 0:
++                print(f"encoded {min(start + BATCH_SIZE, len(order)):,}/{len(order):,}", flush=True)
++    return result, truncated
++
++
++def build_cache(prepared: Path, encoder: Path, destination: Path) -> None:
++    if destination.exists():
++        raise FileExistsError(destination)
++    prepared_bytes, tables = read_prepared(prepared)
++    digests = {name: file_sha256(encoder / name) for name in ENCODER_FILES}
++    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
++        temp = Path(folder)
++        snapshot = temp / "encoder"
++        snapshot.mkdir()
++        for name, digest in digests.items():
++            (snapshot / name).write_bytes(checked_bytes(encoder / name, digest))
++        ready = temp / "cache"
++        ready.mkdir()
++        # まとめて一度だけモデルをロードする。
++        joined = [text for frame in tables.values() for text in frame["text"]]
++        values, truncated = encode(joined, snapshot)
++        start = 0
++        truncation: dict[str, dict[str, int]] = {}
++        for name, frame in tables.items():
++            end = start + len(frame)
++            np.save(ready / f"{name}.npy", values[start:end], allow_pickle=False)
++            if "lang" in frame:
++                counts = (
++                    frame.assign(truncated=truncated[start:end]).groupby("lang")["truncated"].sum()
++                )
++                truncation[name] = {str(lang): int(count) for lang, count in counts.items()}
++            start = end
++        manifest = {
++            "prepared": hashlib.sha256(prepared_bytes).hexdigest(),
++            "encoder": digests,
++            "revision": (snapshot / "revision.txt").read_text(encoding="ascii").strip(),
++            "max_length": MAX_LENGTH,
++            "batch_size": BATCH_SIZE,
++            "device": "cuda-bfloat16" if torch.cuda.is_available() else "cpu-float32",
++            "torch": str(torch.__version__),
++            "truncated_total": int(truncated.sum()),
++            "truncated_by_language": truncation,
++            "embeddings": {name: file_sha256(ready / f"{name}.npy") for name in TABLES},
++        }
++        (ready / "manifest.json").write_text(
++            json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8"
++        )
++        ready.rename(destination)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("prepared", type=Path)
++    parser.add_argument("encoder", type=Path)
++    parser.add_argument("destination", type=Path)
++    args = parser.parse_args()
++    build_cache(args.prepared, args.encoder, args.destination)
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/experiment.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..99bae3065e0395abfa8f7caafbb2acbdc7c86305
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/experiment.py
+@@ -0,0 +1,397 @@
++"""英語ソースと対象言語適応を、固定 CV と Quality Gate v2 で比較する。"""
++
++import argparse
++import json
++import time
++import tomllib
++from dataclasses import dataclass
++from io import BytesIO
++from pathlib import Path
++
++import joblib
++import numpy as np
++import pandas as pd
++import sklearn
++from embeddings import ENCODER_FILES, TABLES, read_prepared
++from prepare import SEED, SPLIT_VERSION, fingerprint
++from sklearn.feature_extraction.text import TfidfVectorizer
++from sklearn.linear_model import LogisticRegression
++from sklearn.metrics import roc_auc_score
++from sklearn.pipeline import make_pipeline
++
++from kumite.checks import check_label_independence
++from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, checked_bytes, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++RECIPES = {"E00", "E01", "E02", "E03"}
++
++
++@dataclass(frozen=True)
++class Dataset:
++    tables: dict[str, pd.DataFrame]
++    embeddings: dict[str, np.ndarray]
++    manifest_hash: str
++    encoder: dict[str, str]
++    revision: str
++
++
++def load_dataset(comp: Path) -> Dataset:
++    prepared, tables = read_prepared(comp / "outputs" / "prepared")
++    for name, expected in json.loads(prepared)["inputs"].items():
++        if file_sha256(comp / "data" / name) != expected:
++            raise ValueError(f"Official file changed: {name}")
++    cache = comp / "outputs" / "embedding-cache"
++    manifest_bytes = (cache / "manifest.json").read_bytes()
++    manifest = json.loads(manifest_bytes)
++    if manifest["prepared"] != fingerprint(prepared):
++        raise ValueError("Embeddings do not match the prepared input snapshot")
++    for name in ENCODER_FILES:
++        if file_sha256(comp / "data" / "encoder" / name) != manifest["encoder"][name]:
++            raise ValueError(f"Encoder fingerprint mismatch: {name}")
++    values: dict[str, np.ndarray] = {}
++    for name in TABLES:
++        values[name] = np.load(
++            BytesIO(checked_bytes(cache / f"{name}.npy", manifest["embeddings"][name])),
++            allow_pickle=False,
++        )
++        if values[name].shape != (len(tables[name]), 768) or not np.isfinite(values[name]).all():
++            raise ValueError(f"Invalid stored embeddings: {name}")
++    groups = {name: set(frame["group"]) for name, frame in tables.items()}
++    if any(
++        groups[a] & groups[b] for a, b in (("train", "dev"), ("train", "test"), ("dev", "test"))
++    ):
++        raise ValueError("Text groups cross data boundaries")
++    dev = tables["dev"]
++    if not dev["id"].is_unique or dev.groupby("group")["fold"].nunique().gt(1).any():
++        raise ValueError("Development IDs or groups cross folds")
++    if set(dev["fold"]) != {0, 1, 2} or set(dev["toxic"]) != {0, 1}:
++        raise ValueError("Unexpected classes or split")
++    if dev.groupby(["fold", "lang"])["toxic"].nunique().ne(2).any():
++        raise ValueError("A validation language lacks a class")
++    if set(dev.groupby("fold")["lang"].nunique()) != {dev["lang"].nunique()}:
++        raise ValueError("A validation fold lacks a language")
++    train = tables["train"]
++    base = train.loc[train["base"]]
++    mixed = train.loc[train["mixed"]]
++    if (
++        len(base) != 100_000
++        or len(mixed) != len(base)
++        or base["toxic"].sum() != mixed["toxic"].sum()
++        or mixed["source"].eq("civil").sum() != 50_000
++    ):
++        raise ValueError("Unmatched English source samples")
++    return Dataset(
++        tables, values, fingerprint(manifest_bytes), manifest["encoder"], manifest["revision"]
++    )
++
++
++def probabilities(y: np.ndarray, count: int) -> None:
++    if y.shape != (count,) or not np.isfinite(y).all() or not ((y >= 0) & (y <= 1)).all():
++        raise ValueError("Invalid probability vector")
++
++
++def score(y: np.ndarray, prediction: np.ndarray) -> float:
++    probabilities(prediction, len(y))
++    return float(roc_auc_score(y, prediction))
++
++
++def adaptation_labels(labels: np.ndarray, train_rows: np.ndarray) -> np.ndarray:
++    return labels[train_rows]
++
++
++def fit_classifier(data: Dataset, variant: str, adaptation_rows: np.ndarray, labels: np.ndarray):
++    train = data.tables["train"]
++    mask = train["mixed" if variant == "E02" else "base"].to_numpy(dtype=bool)
++    y = train.loc[mask, "toxic"].to_numpy(dtype=int)
++    classifier = LogisticRegression(C=1.0, solver="lbfgs", max_iter=300, random_state=SEED)
++    if variant == "E01":
++        return make_pipeline(
++            TfidfVectorizer(
++                analyzer="char",
++                ngram_range=(3, 5),
++                min_df=3,
++                max_features=200_000,
++                sublinear_tf=True,
++            ),
++            classifier,
++        ).fit(train.loc[mask, "text"], y)
++    if variant not in RECIPES:
++        raise ValueError(f"Unexpected model recipe: {variant}")
++    x = data.embeddings["train"][mask]
++    if variant == "E03":
++        targets = adaptation_labels(labels, adaptation_rows)
++        if not len(targets):
++            raise ValueError("Adaptation rows are missing")
++        n = len(y) + len(targets)
++        weights = np.concatenate(
++            (np.full(len(y), n / (2 * len(y))), np.full(len(targets), n / (2 * len(targets))))
++        )
++        classifier.fit(
++            np.concatenate((x, data.embeddings["dev"][adaptation_rows])),
++            np.concatenate((y, targets)),
++            sample_weight=weights,
++        )
++    else:
++        classifier.fit(x, y)
++    return classifier
++
++
++def predict(data: Dataset, model, variant: str, partition: str, rows: np.ndarray) -> np.ndarray:
++    x = (
++        data.tables[partition]["text"].iloc[rows]
++        if variant == "E01"
++        else data.embeddings[partition][rows]
++    )
++    values = np.asarray(model.predict_proba(x)[:, 1], dtype=np.float64)
++    probabilities(values, len(rows))
++    return values
++
++
++def recipe_contract(data: Dataset, variant: str) -> ExecutionContract:
++    return ExecutionContract(
++        data.manifest_hash,
++        {
++            "variant": variant,
++            "C": 1.0,
++            "solver": "lbfgs",
++            "max_iter": 300,
++            "seed": SEED,
++            "adaptation_weight": "equal total source and target weight",
++            "full_fit_adaptation_rows": "all eligible development rows only for E03",
++            "sklearn": sklearn.__version__,
++            "encoder": data.encoder,
++            "revision": data.revision,
++            "feature_source_sha256": file_sha256(Path(__file__).with_name("embeddings.py")),
++        },
++    )
++
++
++def source(data: Dataset, components: tuple[str, ...], parent: str | None) -> SourceSpec:
++    current = Path(__file__).resolve().parent.relative_to(REPO_ROOT).as_posix()
++    shared = (
++        "__init__",
++        "checks",
++        "crossfit",
++        "cv_run",
++        "experiments",
++        "paths",
++        "provenance",
++        "quality_gates",
++        "runs",
++        "source_audit",
++    )
++    recipe = recipe_contract(data, components[0])
++    if len(components) == 2:
++        recipe = ExecutionContract(
++            data.manifest_hash,
++            {
++                "recipes": [
++                    dict(recipe.training),
++                    dict(recipe_contract(data, components[1]).training),
++                ],
++                "weights": [0.8, 0.2],
++            },
++        )
++    return SourceSpec(
++        REPO_ROOT,
++        (
++            "uv.lock",
++            *(f"src/kumite/{name}.py" for name in shared),
++            *(f"{current}/{name}.py" for name in ("experiment", "embeddings", "prepare")),
++        ),
++        {"components": components, "parent": parent, "split": SPLIT_VERSION},
++        ("src", current),
++        execution=recipe,
++    )
++
++
++def read_plan(path: Path) -> tuple[SelectionPlan, dict[str, str], str | None]:
++    raw = tomllib.loads(path.read_text(encoding="utf-8"))
++    variants: dict[str, str] = raw["variants"]
++    plan = SelectionPlan(tuple(raw["candidates"]), raw["tolerance"], raw)
++    if set(variants) != set(plan.candidates):
++        raise ValueError("Candidate mapping and plan disagree")
++    return plan, variants, raw.get("parent_run")
++
++
++def combine(predictions: list[np.ndarray]) -> np.ndarray:
++    if len(predictions) == 1:
++        return predictions[0]
++    if len(predictions) != 2:
++        raise ValueError("Expected one score or a two-model blend")
++    return 0.8 * predictions[0] + 0.2 * predictions[1]
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("action", choices=("cv", "select", "export"))
++    parser.add_argument("--run")
++    parser.add_argument("--plan", type=Path, default=COMP / "selection.toml")
++    parser.add_argument("--receipt", type=Path, default=OUTPUT / "selection.json")
++    args = parser.parse_args()
++    if args.action != "select" and not args.run:
++        parser.error("--run is required")
++    plan, variants, parent = read_plan(args.plan)
++    data = load_dataset(COMP)
++    dev = data.tables["dev"]
++    labels = dev["toxic"].to_numpy(dtype=int)
++    splits = folds_to_splits(dev["fold"].to_numpy(dtype=int))
++    assess = dense_oof(
++        labels, splits, score, expected_shape=labels.shape, data_hash=data.manifest_hash
++    )
++    store = RunStore(COMP)
++    if parent is not None:
++        p4, _, _ = read_plan(COMP / "selection.toml")
++        previous = verify_selection(store, p4, OUTPUT / "selection.json", assess)
++        if previous.winner != parent:
++            raise ValueError("P6 parent differs from P4 winner")
++    if args.action == "select":
++        write_selection(args.receipt, select_runs(store, plan, assess))
++        return
++    if args.action == "cv":
++        components = tuple(variants[args.run].split("+"))
++        declared = source(data, components, parent)
++        inputs: dict[str, str] = {}
++        if parent:
++            if components[0] != parent:
++                raise ValueError("P6 is not based on the verified winner")
++            for component in components:
++                verify_parent_execution(store, component, recipe_contract(data, component))
++                inputs.update(store.input_hashes(component, "oof.npy"))
++        start = time.perf_counter()
++        with reserve_cv(store, args.run, declared, inputs, plan) as (reservation, evidence):
++            fixed = None
++            if parent:
++                fixed = combine(
++                    [
++                        np.load(
++                            BytesIO(
++                                checked_bytes(
++                                    store.artifact_path(component, "oof.npy"),
++                                    inputs[f"{component}/oof.npy"],
++                                )
++                            ),
++                            allow_pickle=False,
++                        )
++                        for component in components
++                    ]
++                )
++            elif components[0] != "E03":
++                fixed_model = fit_classifier(data, components[0], np.empty(0, dtype=int), labels)
++                fixed = predict(data, fixed_model, components[0], "dev", np.arange(len(dev)))
++
++            def fold(train: np.ndarray, valid: np.ndarray) -> FoldOutput:
++                if fixed is not None:
++                    return FoldOutput(fixed[valid], np.empty(0))
++                changed = labels.copy()
++                changed[valid] = 1 - changed[valid]
++                check_label_independence(lambda y: (adaptation_labels(y, train),), labels, changed)
++                fitted = fit_classifier(data, "E03", train, labels)
++                return FoldOutput(predict(data, fitted, "E03", "dev", valid), np.empty(0))
++
++            result = cross_fit_splits(len(dev), splits, fold)
++            publish_cv_run(
++                store,
++                reservation,
++                Evaluation(
++                    "043",
++                    "roc_auc",
++                    True,
++                    score,
++                    data.manifest_hash,
++                    SPLIT_VERSION,
++                    array_sha256(split_roles(len(dev), splits)),
++                    SEED,
++                ),
++                Trial(
++                    variants[args.run],
++                    variants[args.run],
++                    variants[args.run],
++                    "official",
++                    params=dict(declared.settings),
++                    inputs=inputs,
++                ),
++                labels,
++                splits,
++                result,
++                time.perf_counter() - start,
++                lambda _: None,
++                save_query=False,
++                gate=(declared, evidence, labels.shape),
++            )
++        return
++
++    chosen = verify_selection(store, plan, args.receipt, assess)
++    components = tuple(variants[chosen.winner].split("+"))
++    if parent:
++        for component in components:
++            verify_parent_execution(store, component, recipe_contract(data, component))
++    test = data.tables["test"]
++    test_rows = np.arange(len(test))
++
++    def replay(models) -> np.ndarray:
++        return combine(
++            [
++                predict(data, model, variant, "test", test_rows)
++                for model, variant in zip(models, components, strict=True)
++            ]
++        )
++
++    def write(path: Path, _winner: object) -> None:
++        models = [
++            fit_classifier(data, variant, np.arange(len(dev)), labels) for variant in components
++        ]
++        joblib.dump({"components": components, "models": models}, path / "model.joblib")
++        files = {"model.joblib": file_sha256(path / "model.joblib")}
++        if any(variant != "E01" for variant in components):
++            files.update(data.encoder)
++        manifest = {"components": components, "files": files}
++        (path / "jigsaw043-package.json").write_text(
++            json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8"
++        )
++        test[["id"]].assign(toxic=replay(models)).to_csv(path / "submission.csv", index=False)
++
++    def validate(path: Path) -> None:
++        payload = joblib.load(path / "model.joblib")
++        frame = pd.read_csv(path / "submission.csv", dtype={"id": str})
++        if list(frame.columns) != ["id", "toxic"] or frame["id"].tolist() != test["id"].tolist():
++            raise ValueError("Submission IDs differ from the prepared official order")
++        y = frame["toxic"].to_numpy()
++        probabilities(y, len(test))
++        np.testing.assert_allclose(y, replay(payload["models"]), rtol=0, atol=1e-12)
++
++    publish_export(
++        store,
++        args.run,
++        plan=plan,
++        receipt=args.receipt,
++        assess=assess,
++        source=source(data, components, parent),
++        write=write,
++        validate_outputs=validate,
++        required_outputs=("model.joblib", "submission.csv", "jigsaw043-package.json"),
++        export_files=(
++            (COMP.relative_to(REPO_ROOT) / "notebooks" / "kaggle_predict.py").as_posix(),
++        ),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/prepare.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..12a76c43377f4560a67e32e5f57953b196cec597
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/prepare.py
+@@ -0,0 +1,216 @@
++"""公式テキストから、重複監査・学習サンプル・3分割を作る。"""
++
++import argparse
++import hashlib
++import json
++import re
++import tempfile
++import unicodedata
++from difflib import SequenceMatcher
++from io import BytesIO
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++from sklearn.model_selection import StratifiedGroupKFold
++
++from kumite.provenance import file_sha256
++
++SEED = 42
++SPLIT_VERSION = "lang-text-group-v1"
++SOURCES = {
++    "wiki": "jigsaw-toxic-comment-train.csv",
++    "civil": "jigsaw-unintended-bias-train.csv",
++    "dev": "validation.csv",
++    "test": "test.csv",
++    "sample": "sample_submission.csv",
++}
++SAMPLE = 100_000
++
++
++def canonical(text: str) -> str:
++    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
++
++
++def fingerprint(payload: bytes) -> str:
++    return hashlib.sha256(payload).hexdigest()
++
++
++def normalized_keys(texts: list[str]) -> list[str]:
++    return [canonical(text).casefold() for text in texts]
++
++
++def text_groups(keys: list[str]) -> np.ndarray:
++    """完全一致と、正逆の辞書順で近接する類似テキストを連結する。"""
++    parent = list(range(len(keys)))
++
++    def root(i: int) -> int:
++        while i != parent[i]:
++            parent[i] = parent[parent[i]]
++            i = parent[i]
++        return i
++
++    def join(i: int, j: int) -> None:
++        left, right = sorted((root(i), root(j)))
++        parent[right] = left
++
++    first: dict[str, int] = {}
++    for i, key in enumerate(keys):
++        join(first.setdefault(key, i), i)
++    unique = [i for key, i in first.items() if len(key) >= 40]
++    for reverse in (False, True):
++        ordered = sorted(unique, key=lambda i: keys[i][::-1] if reverse else keys[i])
++        for offset, i in enumerate(ordered):
++            text = keys[i]
++            anchor = text[-16:] if reverse else text[:16]
++            for j in ordered[offset + 1 : offset + 5]:
++                other = keys[j]
++                if (other[-16:] if reverse else other[:16]) != anchor:
++                    break
++                if min(len(text), len(other)) < 0.90 * max(len(text), len(other)):
++                    continue
++                if SequenceMatcher(None, text, other).ratio() >= 0.95:
++                    join(i, j)
++    return np.asarray([root(i) for i in range(len(keys))], dtype=np.int64)
++
++
++def split_development(dev: pd.DataFrame) -> np.ndarray:
++    strata = dev["lang"].astype(str) + ":" + dev["toxic"].astype(str)
++    folds = np.full(len(dev), -1, dtype=np.int64)
++    expected = set(strata)
++    if len(expected) != 2 * dev["lang"].nunique():
++        raise ValueError("A development language lacks both classes")
++    splitter = StratifiedGroupKFold(3, shuffle=True, random_state=SEED)
++    for fold, (_, valid) in enumerate(splitter.split(dev, strata, dev["group"])):
++        if set(strata.iloc[valid]) != expected:
++            raise ValueError(f"Fold {fold} lacks a language/class stratum")
++        folds[valid] = fold
++    if (folds < 0).any():
++        raise ValueError("Missing fold assignment")
++    return folds
++
++
++def prepare(data: Path, destination: Path) -> None:
++    if destination.exists():
++        raise FileExistsError(destination)
++    tables: dict[str, pd.DataFrame] = {}
++    input_hashes: dict[str, str] = {}
++    for source, name in SOURCES.items():
++        payload = (data / name).read_bytes()
++        input_hashes[name] = fingerprint(payload)
++        frame = pd.read_csv(
++            BytesIO(payload),
++            dtype={"id": str},
++            usecols=lambda name: name in {"id", "comment_text", "content", "lang", "toxic"},
++        )
++        del payload
++        if frame["id"].isna().any() or not frame["id"].is_unique:
++            raise ValueError(f"Invalid IDs: {source}")
++        if source == "sample":
++            tables[source] = frame
++            continue
++        frame = frame.rename(columns={"comment_text": "text", "content": "text"})
++        frame["text"] = frame["text"].fillna("").map(canonical)
++        frame["key"] = frame["text"].str.casefold()
++        if source != "test":
++            if not frame["toxic"].between(0, 1).all():
++                raise ValueError(f"Invalid labels: {source}")
++            frame["toxic"] = (frame["toxic"] >= 0.5).astype(int)
++        tables[source] = frame
++    if set(tables["sample"]["id"]) != set(tables["test"]["id"]):
++        raise ValueError("Test and submission IDs differ")
++
++    audit: dict[str, object] = {
++        "inputs": input_hashes,
++        "split_version": SPLIT_VERSION,
++        "seed": SEED,
++    }
++    target_keys = set(tables["test"]["key"]) | set(tables["dev"]["key"])
++    for name in ("wiki", "civil"):
++        df = tables[name]
++        keep = df["text"].ne("") & ~df["key"].isin(target_keys)
++        audit[f"{name}_exact_or_empty_excluded"] = int((~keep).sum())
++        frame = df.loc[keep].drop_duplicates("key")
++        if name == "civil":
++            # 近似監査の対象は E02 用の無作為な候補プールに限定する。
++            frame = pd.concat(
++                [
++                    group.sample(n=min(len(group), 100_000), random_state=SEED)
++                    for _, group in frame.groupby("toxic")
++                ]
++            )
++        tables[name] = frame.reset_index(drop=True)
++
++    names = ("wiki", "civil", "dev", "test")
++    combined = pd.concat([tables[name].assign(source=name) for name in names], ignore_index=True)
++    combined["group"] = text_groups(combined["key"].tolist())
++    groups = {name: set(combined.loc[combined["source"].eq(name), "group"]) for name in names}
++    eligible = combined.loc[
++        combined["source"].eq("test")
++        | (
++            combined["text"].ne("")
++            & ~combined["group"].isin(groups["test"])
++            & (combined["source"].eq("dev") | ~combined["group"].isin(groups["dev"]))
++        )
++    ]
++    for name in names:
++        audit[f"{name}_overlap_or_empty_excluded"] = int(
++            combined["source"].eq(name).sum() - eligible["source"].eq(name).sum()
++        )
++    wiki = eligible.loc[eligible["source"].eq("wiki")].drop_duplicates("group")
++    civil = eligible.loc[
++        eligible["source"].eq("civil") & ~eligible["group"].isin(set(wiki["group"]))
++    ].drop_duplicates("group")
++    wiki_sample, mix_wiki, mix_civil = [], [], []
++    positive = round(float(wiki["toxic"].mean()) * SAMPLE)
++    for label, n in ((0, SAMPLE - positive), (1, positive)):
++        base = wiki.loc[wiki["toxic"].eq(label)].sample(n=n, random_state=SEED)
++        n_civil = n // 2 if label == 0 else (n + 1) // 2
++        if SAMPLE % 2 == 0 and label == 1:
++            n_civil = SAMPLE // 2 - (SAMPLE - positive) // 2
++        wiki_sample.append(base)
++        mix_wiki.append(base.iloc[: n - n_civil])
++        mix_civil.append(civil.loc[civil["toxic"].eq(label)].sample(n=n_civil, random_state=SEED))
++
++    base = pd.concat(wiki_sample)
++    mixed = pd.concat([*mix_wiki, *mix_civil])
++    train = pd.concat([base, *mix_civil]).assign(
++        base=lambda df: df.index.isin(base.index),
++        mixed=lambda df: df.index.isin(mixed.index),
++    )
++    dev = eligible.loc[eligible["source"].eq("dev")].copy()
++    dev["fold"] = split_development(dev)
++    test = (
++        eligible.loc[eligible["source"].eq("test")]
++        .set_index("id")
++        .loc[tables["sample"]["id"]]
++        .reset_index()
++    )
++    audit["fold_counts"] = (
++        dev.groupby(["fold", "lang", "toxic"]).size().reset_index(name="n").to_dict("records")
++    )
++    audit["source_fingerprints"] = {Path(__file__).name: file_sha256(Path(__file__))}
++    audit["near_rule"] = (
++        "length >= 40; four forward neighbors in forward/reverse lexical order; shared 16-char anchor; similarity >= .95"
++    )
++    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
++        ready = Path(folder) / "prepared"
++        ready.mkdir()
++        for name, frame in (("train", train), ("dev", dev), ("test", test)):
++            frame.drop(columns="key").to_csv(ready / f"{name}.csv", index=False)
++        audit["artifacts"] = {
++            name: file_sha256(ready / f"{name}.csv") for name in ("train", "dev", "test")
++        }
++        (ready / "manifest.json").write_text(
++            json.dumps(audit, sort_keys=True) + "\n", encoding="utf-8"
++        )
++        ready.rename(destination)
++    print(json.dumps(audit, ensure_ascii=False))
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("data", type=Path)
++    parser.add_argument("destination", type=Path)
++    args = parser.parse_args()
++    prepare(args.data, args.destination)
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/restore_raw.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/restore_raw.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a17adfd5b3fcd779d60fb7f63be0f0d64328f369
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/restore_raw.py
+@@ -0,0 +1,50 @@
++"""D 上の公式原本から、学習に許可した CSV だけを復元する。"""
++
++import argparse
++import shutil
++import tempfile
++from pathlib import Path
++from zipfile import ZipFile, is_zipfile
++
++SIZES = {
++    "jigsaw-toxic-comment-train.csv": 95_538_001,
++    "jigsaw-unintended-bias-train.csv": 860_317_123,
++    "validation.csv": 3_178_555,
++    "test.csv": 28_783_206,
++    "sample_submission.csv": 627_019,
++}
++
++
++def restore(source: Path, data: Path) -> None:
++    if any((data / name).exists() for name in SIZES):
++        raise FileExistsError("Refusing to replace official CSVs")
++    budget = sum((source / name).stat().st_size for name in (*SIZES, "test_labels.csv"))
++    if budget > 2_000_000_000 or shutil.disk_usage(data).free < 33_000_000_000:
++        raise ValueError("Official input or scratch capacity exceeds its allocation")
++    with tempfile.TemporaryDirectory(dir=data) as folder:
++        target = Path(folder)
++        for name, expected in SIZES.items():
++            raw = source / name
++            saved = target / name
++            if is_zipfile(raw):
++                with ZipFile(raw) as archive:
++                    if archive.namelist() != [name] or archive.getinfo(name).file_size != expected:
++                        raise ValueError(f"Official ZIP inventory mismatch: {name}")
++                    with archive.open(name) as stream, saved.open("xb") as output:
++                        shutil.copyfileobj(stream, output)
++            else:
++                if raw.stat().st_size != expected:
++                    raise ValueError(f"Official CSV size mismatch: {name}")
++                shutil.copyfile(raw, saved)
++            if saved.stat().st_size != expected:
++                raise ValueError(f"Extracted CSV size mismatch: {name}")
++        for name in SIZES:
++            (target / name).rename(data / name)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("archive", type=Path)
++    parser.add_argument("data", type=Path)
++    args = parser.parse_args()
++    restore(args.archive, args.data)
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/stage_kaggle.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/stage_kaggle.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..37cf03f8f8b140578fb4a7b485eef6e9c28071ed
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/stage_kaggle.py
+@@ -0,0 +1,96 @@
++"""確定済み export から、非公開 Kaggle Dataset と Notebook の入力を作る。"""
++
++import argparse
++import json
++import re
++import tempfile
++from pathlib import Path
++
++from embeddings import ENCODER_FILES
++
++from kumite.provenance import checked_bytes
++from kumite.quality_gates import verify_export
++from kumite.runs import RunStore
++
++COMP = Path(__file__).resolve().parents[1]
++SLUG = "jigsaw-multilingual-toxic-comment-classification"
++
++
++def stage(run: str, owner: str, destination: Path) -> None:
++    if destination.exists() or re.fullmatch(r"[a-z0-9_-]+", owner) is None:
++        raise ValueError("Invalid Kaggle owner or staging destination")
++    store = RunStore(COMP / "outputs" / "exports")
++    record = verify_export(store, run)
++    manifest_name = "jigsaw043-package.json"
++    payload = checked_bytes(
++        store.artifact_path(run, manifest_name), record.artifacts[manifest_name]
++    )
++    manifest = json.loads(payload)
++    if manifest["files"]["model.joblib"] != record.artifacts["model.joblib"]:
++        raise ValueError("Packaged head differs from final export")
++    dataset_id = f"{owner}/kumite-043-final-model"
++    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
++        target = Path(folder) / "ready"
++        dataset = target / "dataset"
++        notebook = target / "notebook"
++        dataset.mkdir(parents=True)
++        notebook.mkdir()
++        (dataset / manifest_name).write_bytes(payload)
++        for name, digest in manifest["files"].items():
++            if name == "model.joblib":
++                source = store.artifact_path(run, name)
++            elif name in ENCODER_FILES:
++                source = COMP / "data" / "encoder" / name
++            else:
++                raise ValueError(f"Unexpected package member {name}")
++            output = dataset / name
++            output.parent.mkdir(exist_ok=True)
++            output.write_bytes(checked_bytes(source, digest))
++        (dataset / "dataset-metadata.json").write_text(
++            json.dumps(
++                {
++                    "id": dataset_id,
++                    "title": "Kumite 043 Final Model",
++                    "licenses": [{"name": "other"}],
++                }
++            ),
++            encoding="utf-8",
++        )
++        (notebook / "kernel-metadata.json").write_text(
++            json.dumps(
++                {
++                    "id": f"{owner}/kumite-043-final",
++                    "title": "Kumite 043 Final",
++                    "code_file": "kaggle_predict.py",
++                    "language": "python",
++                    "kernel_type": "script",
++                    "is_private": True,
++                    "enable_gpu": True,
++                    "enable_internet": False,
++                    "competition_sources": [SLUG],
++                    "dataset_sources": [dataset_id],
++                    "kernel_sources": [],
++                }
++            ),
++            encoding="utf-8",
++        )
++        code = COMP / "notebooks" / "kaggle_predict.py"
++        seal_name = "export_evidence.json"
++        seal = json.loads(
++            checked_bytes(store.artifact_path(run, seal_name), record.artifacts[seal_name])
++        )
++        files = json.loads(seal["source"])["files"]
++        digest = files[
++            next(name for name in files if name.endswith("/notebooks/kaggle_predict.py"))
++        ]
++        (notebook / code.name).write_bytes(checked_bytes(code, digest))
++        target.rename(destination)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("run")
++    parser.add_argument("owner")
++    parser.add_argument("destination", type=Path)
++    args = parser.parse_args()
++    stage(args.run, args.owner, args.destination)
+diff --git a/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/test_pipeline.py b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/test_pipeline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..40d7ce27237ee3f195f273a5fbdce748ae58385c
+--- /dev/null
++++ b/competitions/043-jigsaw-multilingual-toxic-comment-classification/src/test_pipeline.py
+@@ -0,0 +1,113 @@
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++import pytest
++from embeddings import read_prepared
++from experiment import adaptation_labels, score
++from prepare import fingerprint, normalized_keys, split_development, text_groups
++
++from kumite.checks import check_label_independence
++
++
++def test_normalized_and_near_duplicates_share_groups() -> None:
++    text = "A genuinely long sentence that will have near-identical versions."
++    groups = text_groups(normalized_keys([text, text.upper(), text + "!", "Other content"]))
++    assert groups.tolist() == [0, 0, 0, 3]
++
++
++def test_language_and_class_appear_in_every_fold() -> None:
++    rows = pd.DataFrame(
++        [
++            (lang, label, f"{lang}-{label}-{i // 2}")
++            for lang in ("es", "it", "tr")
++            for label in (0, 1)
++            for i in range(12)
++        ],
++        columns=["lang", "toxic", "group"],
++    )
++    rows["fold"] = split_development(rows)
++    assert rows.groupby("group")["fold"].nunique().eq(1).all()
++    assert rows.groupby(["fold", "lang"])["toxic"].nunique().eq(2).all()
++    with pytest.raises(ValueError, match="both classes"):
++        split_development(rows.loc[~(rows["lang"].eq("es") & rows["toxic"].eq(1))])
++
++
++def test_adaptation_never_reads_validation_labels() -> None:
++    y = np.array([0, 1, 1, 0])
++    perturbed = np.array([0, 1, 0, 1])
++    check_label_independence(
++        lambda labels: (adaptation_labels(labels, np.array([0, 1])),), y, perturbed
++    )
++    with pytest.raises(ValueError, match="probability"):
++        score(y, np.array([0.1, 0.2, 0.3, np.nan]))
++
++
++def test_prepared_bytes_are_verified_before_parsing(tmp_path: Path) -> None:
++    import json
++
++    payload = b"id,text\n001,hello\n"
++    for name in ("train", "dev", "test"):
++        (tmp_path / f"{name}.csv").write_bytes(payload)
++    (tmp_path / "manifest.json").write_text(
++        json.dumps({"artifacts": {name: fingerprint(payload) for name in ("train", "dev", "test")}})
++    )
++    assert read_prepared(tmp_path)[1]["dev"]["id"].tolist() == ["001"]
++    (tmp_path / "dev.csv").write_bytes(b"id,text\n001,changed\n")
++    with pytest.raises(ValueError, match="fingerprint"):
++        read_prepared(tmp_path)
++
++
++def test_wrong_embedding_snapshot_is_rejected_before_loading(tmp_path: Path) -> None:
++    import json
++
++    from experiment import load_dataset
++
++    prepared = tmp_path / "outputs" / "prepared"
++    prepared.mkdir(parents=True)
++    payload = b"id,text\n001,hello\n"
++    for name in ("train", "dev", "test"):
++        (prepared / f"{name}.csv").write_bytes(payload)
++    (prepared / "manifest.json").write_text(
++        json.dumps(
++            {
++                "artifacts": {name: fingerprint(payload) for name in ("train", "dev", "test")},
++                "inputs": {},
++            }
++        )
++    )
++    cache = tmp_path / "outputs" / "embedding-cache"
++    cache.mkdir()
++    (cache / "manifest.json").write_text('{"prepared":"unrelated"}')
++    with pytest.raises(ValueError, match="Embeddings do not match"):
++        load_dataset(tmp_path)
++
++
++def test_adapted_classifier_round_trips_for_inference(tmp_path: Path) -> None:
++    import joblib
++    from experiment import Dataset, fit_classifier, predict
++
++    train = pd.DataFrame({"base": [True] * 4, "toxic": [0, 1, 0, 1]})
++    dev = pd.DataFrame({"toxic": [0, 1, 0, 1]})
++    data = Dataset(
++        {"train": train, "dev": dev},
++        {
++            "train": np.array([[-1.0], [1.0], [-2.0], [2.0]]),
++            "dev": np.array([[0.1], [0.5], [-1.0], [1.0]]),
++        },
++        "synthetic",
++        {},
++        "synthetic",
++    )
++    seen, held_out = np.array([0, 1]), np.array([2, 3])
++    labels = dev["toxic"].to_numpy()
++    model = fit_classifier(data, "E03", seen, labels)
++    changed = labels.copy()
++    changed[held_out] = 1 - changed[held_out]
++    second = fit_classifier(data, "E03", seen, changed)
++    path = tmp_path / "head.joblib"
++    joblib.dump(model, path)
++    np.testing.assert_array_equal(
++        predict(data, joblib.load(path), "E03", "dev", held_out),
++        predict(data, second, "E03", "dev", held_out),
++    )
+diff --git a/knowledge/K071-target-language-adaptation.md b/knowledge/K071-target-language-adaptation.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..5503b9b5a800a78471779e8fdb1233e3ed3dc04f
+--- /dev/null
++++ b/knowledge/K071-target-language-adaptation.md
+@@ -0,0 +1,30 @@
++# K071: 対象言語への適応は異言語間の順位も変える
++
++- 状態は仮説
++- 分類はモデル / 多言語評価
++
++## 仮説
++
++少量の対象言語ラベルで分類器を適応すると、言語内の順位と異言語間の順位が別々に変化する。全体 AUC と言語別 AUC を併記すると、改善をどこで得たかを判断できる。
++
++## 観測
++
++#043 で英語10万件だけの E00 に対し、外側学習側の開発ラベルを加えた E03 は OOF AUC 0.893942→0.908150。固定 OOF 上の差のグループ bootstrap 95%区間は [0.009632, 0.019457]。同一言語の正負ペアの AUC は0.89215→0.89767、異言語間は0.89482→0.91327だった。イタリア語とトルコ語は改善し、スペイン語は0.87445→0.87182に下がった。
++
++## 適用条件
++
++凍結 XLM-R base の平均埋め込みと L2 ロジスティック回帰を用い、英語群と対象言語群の重み総和を等しくした。対象言語側のラベルは、本文重複をグループ化した固定3分割の外側学習側からだけ使用した。
++
++## 未検証
++
++学習 seed、対象言語ラベル量・重み比、凍結しないエンコーダでの再現。公式テストに含まれる未適応言語での改善幅は未検証。最終モデルの外部 AUC だけから適応の因果効果は推定できない。
++
++## 次の検証機会
++
++別の多言語分類で、未適応言語を丸ごと保留し、言語内と異言語間の順位を同じ比較で測る。
++
++## 証跡
++
++| コンペ | run | 結果 |
++|---|---|---|
++| [#043 Jigsaw Multilingual](../competitions/043-jigsaw-multilingual-toxic-comment-classification/report.md) | E00 / E03 | OOF ROC AUC +0.014209。異言語間ペアでの改善幅は同一言語内より大きい |
+diff --git a/knowledge/README.md b/knowledge/README.md
+index 28a55981674dacecdc938312e8b2d498b90b6c28..51e0e7c0f9d01832450487d4c40c46d1c410a761 100644
+--- a/knowledge/README.md
++++ b/knowledge/README.md
+@@ -105,3 +105,4 @@
+ | [K068](K068-adjacent-mri-slices.md) | 仮説 | #080 で隣接スライスは陽性の Dice を改善し、空スライスの誤検出を増やした |
+ | [K069](K069-cross-fold-auc-pairs.md) | 仮説 | #088 で fold 内と fold 間の正負ペアを分解すると順位性能の差が見えた |
+ | [K070](K070-fixed-steps-recording-exposure.md) | 仮説 | #088 では固定1,000更新で短い録音の8.08%を抽出した |
++| [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |

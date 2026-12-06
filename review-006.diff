@@ -1,0 +1,1045 @@
+diff --git a/competitions/006-amex-default-prediction/README.md b/competitions/006-amex-default-prediction/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f0d00674ce55c6befe07a54a49abe9bbe6bcabb
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/README.md
+@@ -0,0 +1,42 @@
++# #006 American Express – Default Prediction
++
++深さは Standard。分岐元は ccfef16、作業ブランチは codex/comp-006-amex-default-prediction。
++
++## P0–P2 データと検証
++
++公式ファイル一覧で照合した4 CSV は計50.31 GB。D に原本55 GB、C に展開・特徴量など70 GBを割り当てる。P0 の定数0.5は Kaggle の Public 0.01980 / Private 0.01715 で採点された。公式指標は正規化 Gini と重み付き上位4%の陽性捕捉率の平均。陰性の評価重みは20。[公式概要](https://www.kaggle.com/competitions/amex-default-prediction/overview) · [公式参照実装](https://www.kaggle.com/code/inversion/amex-competition-metric-python)
++
++公式学習顧客をラベル層化して20%の隔離ホールドアウトと開発3 fold に分ける。同一顧客の明細を時系列順に並べ、最後の観測明細を予測時点とする。顧客 ID と暦日は特徴量から外し、学習側で観測したカテゴリ辞書だけを使う。顧客単位の検証であり、未知期間への汎化は Late 採点と分布監査から考察する。
++
++## P3–P4 事前登録
++
++| Run | 構成 | 事前仮説 |
++|---|---|---|
++| E00 | 最終明細の数値・カテゴリ | 最新の状態が基準になる |
++| E01 | E00 に数値の履歴平均を追加 | 単月の変動を抑え Gini が改善する |
++| E02 | E01 に直近2明細の数値差分を追加 | 急変が上位4%の捕捉に効く |
++| E03 | E01 の陰性学習重みを20に変更 | 評価の重みと揃えると上位捕捉が改善する |
++
++CPU LightGBM 500反復、学習率0.05、31葉、最小葉100件、seed 42。評価は3 fold の AMEX 指標の単純平均。許容差0.0005、優先順は E00、E01、E02、E03。P6 は対照優先。
++
++## 再現
++
++Kaggle の公式4ファイルを CSV のメンバー名で個別取得し、D の原本ディレクトリに置く。手順は競合する run が存在しない作業コピーで実行する。
++
++```powershell
++$c = 'competitions/006-amex-default-prediction'
++$d = 'D:/KaggleKumiteStorage/006-amex-default-prediction'
++$env:POLARS_MAX_THREADS = '12'
++function Run-Python {
++    uv run python @args
++    if ($LASTEXITCODE) { throw "Python failed ($LASTEXITCODE)" }
++}
++Run-Python "$c/src/prepare.py" $d
++foreach ($run in 'E00','E01','E02','E03') { Run-Python "$c/src/experiment.py" cv --raw $d --run $run }
++Run-Python "$c/src/experiment.py" select --raw $d
++foreach ($run in 'S00','S01') { Run-Python "$c/src/experiment.py" cv --raw $d --stage p6 --run $run }
++Run-Python "$c/src/experiment.py" select --raw $d --stage p6
++Run-Python "$c/src/experiment.py" export --raw $d --stage p6 --run F00
++```
++
++実験・最終評価の結果は [report.md](report.md) に記録する。
+diff --git a/competitions/006-amex-default-prediction/experiments.jsonl b/competitions/006-amex-default-prediction/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..244d774b2433f17d466d8268bc945a0a45a2cc19
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "006", "run_id": "E00", "created_at": "2026-12-04T05:53:00+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "E00", "changed_one_thing": "E00", "model": "LightGBM", "params": {"features": 188, "negative_weight": 1}, "fold_scores": [0.7844924403479874, 0.7807559005263682, 0.7819531389075678], "oof_score": 0.7824604932427046, "late_score": null, "runtime_sec": 106.81884839999839, "peak_memory_mb": 4833.93359375, "code_version": "11cfa18ad6bca77f680d5f7171a29767a37d506d+110de862415e", "inputs": {}, "artifacts": {"fold_info.json": "c6b4933aafbf21c20e5c3dfaa74b796a1e270f5050d6e898023190378a44fd56", "oof.npy": "513ff290688bdf63aede51c7ed7250ab14e7a1c6e02f5588db6cd57b87a317c5", "cv_evidence.json": "0f08146864417c7d5921c6fa43ef8b2a251c2d7889b50c06f97d9725a2d8caaf"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "006", "run_id": "E01", "created_at": "2026-12-04T05:53:24+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "E01", "changed_one_thing": "E01", "model": "LightGBM", "params": {"features": 365, "negative_weight": 1}, "fold_scores": [0.7874864381082491, 0.7865588524217351, 0.7859548653303129], "oof_score": 0.7866163618815348, "late_score": null, "runtime_sec": 130.7654685000016, "peak_memory_mb": 5541.0, "code_version": "11cfa18ad6bca77f680d5f7171a29767a37d506d+466680201fb1", "inputs": {}, "artifacts": {"fold_info.json": "063f63990766cf7867bf6b8f1bb636c02aa9918590a761e0c198468825baa7c4", "oof.npy": "d715cd147d696567cd0a35f27ffd8f80e898d27f25e5269bbbced9fa818dfb5a", "cv_evidence.json": "5e21ab00153f4332c6b747ad7401230be385b52a99ff9cb33b49c4cee50a53f3"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "006", "run_id": "E03", "created_at": "2026-12-04T05:58:25+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "E03", "changed_one_thing": "E03", "model": "LightGBM", "params": {"features": 365, "negative_weight": 20}, "fold_scores": [0.7844689066329995, 0.7819015936607725, 0.7813456758328127], "oof_score": 0.7826750864380134, "late_score": null, "runtime_sec": 115.81093859999964, "peak_memory_mb": 5315.80859375, "code_version": "11cfa18ad6bca77f680d5f7171a29767a37d506d+962e8258e198", "inputs": {}, "artifacts": {"fold_info.json": "31a0f4e539fd72b71d79d26c1ec3311c453f859526b65a46b6edf3ceda0a9643", "oof.npy": "272fe178c4b30acf9db50c0f73265c6b58c9306ab7b69b0995a99a79a453e27b", "cv_evidence.json": "68c1bf9dd60ec8b1f889af9e9e4fd1cbea56e5e19a4dd9887632a722fcb82529"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "006", "run_id": "E02", "created_at": "2026-12-04T05:58:58+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "E02", "changed_one_thing": "E02", "model": "LightGBM", "params": {"features": 542, "negative_weight": 1}, "fold_scores": [0.78753556261007, 0.7861763059392117, 0.786230425522809], "oof_score": 0.7866658578183198, "late_score": null, "runtime_sec": 148.93290640000487, "peak_memory_mb": 6005.23828125, "code_version": "11cfa18ad6bca77f680d5f7171a29767a37d506d+c6131b768e8e", "inputs": {}, "artifacts": {"fold_info.json": "b0366b852577dd0ffed449af5391d366ebc6a99e0c3a1852579e4f0790c79a30", "oof.npy": "da209f03c7e07acaf2cdff997699ce6ca37abd97dc29f63942a6ff4a4d7a850f", "cv_evidence.json": "ee036fe5559fa75ee7768536eb4e4ebca6472b405b3aa34d8166ca0f430e8fcb"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "006", "run_id": "S00", "created_at": "2026-12-04T06:00:46+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "S00", "changed_one_thing": "S00", "model": "LightGBM", "params": {"features": 365, "negative_weight": 1}, "fold_scores": [0.7874864381082491, 0.7865588524217351, 0.7859548653303129], "oof_score": 0.7866163618815348, "late_score": null, "runtime_sec": 0.7936821000039345, "peak_memory_mb": 3196.66015625, "code_version": "a1d46229e750f804366b4538fa7607d8c63957f3+e1dafbc1716b", "inputs": {"E01/oof.npy": "d715cd147d696567cd0a35f27ffd8f80e898d27f25e5269bbbced9fa818dfb5a"}, "artifacts": {"fold_info.json": "063f63990766cf7867bf6b8f1bb636c02aa9918590a761e0c198468825baa7c4", "oof.npy": "d715cd147d696567cd0a35f27ffd8f80e898d27f25e5269bbbced9fa818dfb5a", "cv_evidence.json": "10d61106e3c626a5dc3053e2d8dcb25c2609e0155934e136ef4b76d3cc3c4b5b"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "006", "run_id": "S01", "created_at": "2026-12-04T06:02:31+09:00", "metric": "amex", "greater_is_better": true, "data_version": "official", "data_hash": "f0f96b40dd279a46367b75d176158cd9b5329ae61d953912a05c7b5b179d57b2", "split_version": "customer-history-v1", "split_hash": "61c9b863ef390a13b4113bc710255b8bbd4c2a4dcfe29ac61097f9b794b0a37a", "seed": 42, "hypothesis": "S01", "changed_one_thing": "S01", "model": "LightGBM", "params": {"features": 542, "negative_weight": 1}, "fold_scores": [0.7880968355386365, 0.784771428598807, 0.7859808457086773], "oof_score": 0.7861742651491765, "late_score": null, "runtime_sec": 76.71043999999529, "peak_memory_mb": 5978.82421875, "code_version": "a1d46229e750f804366b4538fa7607d8c63957f3+032b6da7a633", "inputs": {"E01/oof.npy": "d715cd147d696567cd0a35f27ffd8f80e898d27f25e5269bbbced9fa818dfb5a"}, "artifacts": {"fold_info.json": "685112a905e0f27909c01d4985bed3ddcba95cd9a9e83fe1d4ecfa0d92ac6767", "oof.npy": "22ec957a0188bbeb6fe329e104f49972dc023b32f38dd0abdc278f1da3141eab", "cv_evidence.json": "8a87de0120be49c6ff86e95d20e50af41bd2e3310d86cb75d97395d2d72899a8"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/006-amex-default-prediction/notebooks/.gitkeep b/competitions/006-amex-default-prediction/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/006-amex-default-prediction/quality-gates.toml b/competitions/006-amex-default-prediction/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/006-amex-default-prediction/report.md b/competitions/006-amex-default-prediction/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..c418023240d9b11e6df584f54433edb58933b123
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/report.md
+@@ -0,0 +1,68 @@
++# #006 American Express – Default Prediction
++
++## P0 公式指標と採点
++
++公式 AMEX 指標は正規化 Gini と、陰性の評価重みを20とした重み付き人口の上位4%に入る陽性割合の平均。上位4%の予算は整数に切り捨て、予算を超えた行を除く。予測が同値の場合は公式参照と同じ pandas の降順 quicksort と入力行順を使う。独立に取得した公式 Notebook の計算関数と、連続値・丸めた同点・定数の予測で照合した。
++
++定数0.5は直接提出で Kaggle Public **0.01980** / Private **0.01715**。Kaggle の未知の採点集合とローカルの顧客分割は個別に記録する。[公式指標](https://www.kaggle.com/code/inversion/amex-competition-metric-python) · [P0 提出証跡](outputs/p0/submissions.csv)
++
++## P1–P2 顧客単位の検証
++
++顧客の全明細を同じ fold に割り当て、最終明細を予測時点とした。明細は型付き Parquet に変換し、カテゴリ辞書は各学習集合だけから作成する。分割は seed 42、ラベル層化の隔離20%と開発3 fold。公式テストで観測された履歴長と最終明細日は、予測時点の分布差の記述に使う。
++
++4原本の転送量は計21,981,528,149 bytes。ZIP のメンバー名と非圧縮サイズを照合して展開した。学習458,913顧客、テスト924,621顧客。ID の重複・交差、競合する同日明細はなく、除去した完全重複も0件だった。
++
++| 区分 | 顧客数 | 陽性数 |
++|---|---:|---:|
++| 開発 fold 0 | 122,377 | 31,687 |
++| 開発 fold 1 | 122,377 | 31,688 |
++| 開発 fold 2 | 122,376 | 31,687 |
++| 隔離ホールドアウト | 91,783 | 23,766 |
++
++最終明細日は学習が2018年3月。テストは2019年4月467,966件と同年10月456,655件の2群だった。13明細を持つ顧客は学習386,034件（84.12%）、テスト811,329件（87.75%）。欠損列ごとの件数、日付・履歴長の分布を準備マニフェストに保存した。[準備マニフェスト](outputs/prepared/manifest.json)
++
++## P3–P4 固定分割の結果
++
++| Run | Fold 平均 AMEX | 平均 Gini | 平均 4%捕捉 | Pooled OOF |
++|---|---:|---:|---:|---:|
++| E00 最終明細 | 0.782400 | 0.917981 | 0.646820 | 0.782460 |
++| E01 履歴平均 | 0.786667 | 0.920023 | 0.653310 | 0.786616 |
++| E02 直近差分 | 0.786647 | 0.920037 | 0.653258 | 0.786666 |
++| E03 陰性の学習重み20 | 0.782572 | 0.918187 | 0.646957 | 0.782675 |
++
++E01 は E00 比で AMEX +0.004267、Gini +0.002042、捕捉 +0.006490。直近差分の追加効果は事前の実質同点幅内だった。陰性の学習重みを20にした E03 は E01 比で **−0.004095**。公式指標の重みを学習損失にも適用する仮説は、この設定の両成分で支持されなかった。P4 では保存 OOF を再採点して E01 を採用した。[P4 選定証跡](outputs/selection.json)
++
++## P5 上位解法と P6 の事前登録
++
++- 2位 JuneHomes は顧客の統計量・差分・ラグを多数試し、顧客単位の分割で絞り込んだ。明細数がごく少ない顧客では別モデルでグループ内の順位を調整した。[本人の writeup](https://www.kaggle.com/competitions/amex-default-prediction/discussion/347637)
++- 21位 Joe Eddy らは集約表・横持ち・系列の異なる表現を組み合わせ、数値列の欠損系列の集約も使った。[本人の writeup](https://www.kaggle.com/competitions/amex-default-prediction/writeups/angus-ryota-joe-21st-solution-and-code-sharing)
++
++S00 は P4 勝者 E01 の OOF を再利用する。S01 は21位の欠損系列の着眼点を、顧客ごとの数値列の欠損率1種類に絞って追加する。観測された値の履歴平均からは復元できない欠損頻度が順位を改善するかを調べる。モデル設定と分割を固定し、実質同点幅0.0005では S00 を優先する。
++
++## P6 履歴欠損率
++
++| Run | Fold 平均 AMEX | 平均 Gini | 平均 4%捕捉 | Pooled OOF |
++|---|---:|---:|---:|---:|
++| S00 E01 の再認証 | 0.786667 | 0.920023 | 0.653310 | 0.786616 |
++| S01 履歴欠損率を追加 | 0.786283 | 0.919981 | 0.652585 | 0.786174 |
++
++S00 の保存 OOF は E01 と SHA-256 が一致した。欠損率を加えた差は −0.000384 で実質同点幅内に収まり、S00 を採用した。欠損の連続パターンや出現時点による効果は、この比較では測っていない。[P6 選定証跡](outputs/selection-p6.json)
++
++## P7 隔離ホールドアウトと最終提出
++
++S00 を選定したあと、開発顧客で学習した同じ構成を隔離顧客に一度だけ適用した。各履歴長区分の上位4%は、その区分の重み付き人口に対して取り直している。
++
++| 履歴長 | 顧客数 | 陽性数 | AMEX | Gini | 4%捕捉 |
++|---|---:|---:|---:|---:|---:|
++| 全体 | 91,783 | 23,766 | 0.792579 | 0.923919 | 0.661239 |
++| 1–3明細 | 3,394 | 1,125 | 0.626743 | 0.820597 | 0.432889 |
++| 4–8明細 | 5,230 | 2,208 | 0.647476 | 0.836166 | 0.458786 |
++| 9明細以上 | 83,159 | 20,433 | 0.810552 | 0.931289 | 0.689815 |
++
++短い履歴の2群では両成分が低かった。区分間では顧客構成や陽性率も変わるため、履歴長の因果効果は測っていない。隔離ホールドアウト全体は開発平均より0.005912高かった。[ホールドアウト証跡](outputs/exports/outputs/runs/F00/holdout.json)
++
++公式学習458,913顧客で再学習し、保存済みモデルとカテゴリ辞書を再ロードして、テスト924,621顧客の ID 順と全確率を照合した。提出 CSV の SHA-256 は `2799f4a5c15082527cb755deec9349ccb137b352524bad5a8dcf24e9eb0e7ca1`。Kaggle 最終 AMEX は **Public 0.78958 / Private 0.79869**。開発平均との差は Public +0.00291、Private +0.01202。採点集合の顧客・明細時期の違いが差に寄与した割合は未検証。[最終 export 証跡](outputs/exports/outputs/runs/F00/export_evidence.json) · [Kaggle 採点履歴](outputs/final-kaggle.csv)
++
++## P8 再現と保管
++
++`dev check`、公式指標の参照実装との照合、保存 OOF 6 run の再採点、保存モデルの再ロードと提出生成を完了した。型付き明細 Parquet から全顧客の特徴を再計算し、行・列・型・順序・値が保存特徴と一致した。展開 CSV と、一時的に保持した明細 Parquet 2本を整理した。公式原本、固定顧客分割、特徴量マニフェスト、OOF、F00 のモデル・カテゴリ辞書・選定・提出証跡を保持した。学習重みの結果を K014 に追記した。[再生成照合](outputs/feature-replay.log) · [実験ログ](experiments.jsonl) · [K014](../../knowledge/K014-ranking-vs-probabilities.md)
+diff --git a/competitions/006-amex-default-prediction/selection-p6.toml b/competitions/006-amex-default-prediction/selection-p6.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e686301473ed7f3d5916cf88d4d3e9aaac4d403d
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/selection-p6.toml
+@@ -0,0 +1,7 @@
++candidates = ["S00", "S01"]
++parent = "E01"
++hypothesis = "履歴の欠損率を追加すると、観測値だけの平均が捨てた情報を回復する"
++
++[variants]
++S00 = "E01"
++S01 = "E01+missing"
+diff --git a/competitions/006-amex-default-prediction/selection.toml b/competitions/006-amex-default-prediction/selection.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..20b05d296cb205c261a2b6666c42505c9e9c7ee9
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/selection.toml
+@@ -0,0 +1,7 @@
++candidates = ["E00", "E01", "E02", "E03"]
++
++[variants]
++E00 = "E00"
++E01 = "E01"
++E02 = "E02"
++E03 = "E03"
+diff --git a/competitions/006-amex-default-prediction/src/.gitkeep b/competitions/006-amex-default-prediction/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/006-amex-default-prediction/src/experiment.py b/competitions/006-amex-default-prediction/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..355a6260406572a96aa79074e3fbc152b12c2184
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/src/experiment.py
+@@ -0,0 +1,464 @@
++"""公式順位指標、顧客単位 CV、選定と再学習を Quality Gate v2 で実行する。"""
++
++import argparse
++import json
++import time
++import tomllib
++from dataclasses import dataclass
++from hashlib import sha256
++from io import BytesIO
++from pathlib import Path
++from typing import TypedDict
++
++import lightgbm as lgb
++import numpy as np
++import pandas as pd
++import polars as pl
++from prepare import CATS, ID, SEED, SIZES, SPLIT
++
++from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, checked_bytes, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++P4 = COMP / "selection.toml"
++P6 = COMP / "selection-p6.toml"
++
++
++class LightGBMParams(TypedDict):
++    objective: str
++    n_estimators: int
++    learning_rate: float
++    num_leaves: int
++    min_child_samples: int
++    random_state: int
++    n_jobs: int
++    deterministic: bool
++    force_col_wise: bool
++    verbosity: int
++
++
++PARAMS: LightGBMParams = {
++    "objective": "binary",
++    "n_estimators": 500,
++    "learning_rate": 0.05,
++    "num_leaves": 31,
++    "min_child_samples": 100,
++    "random_state": SEED,
++    "n_jobs": 12,
++    "deterministic": True,
++    "force_col_wise": True,
++    "verbosity": -1,
++}
++RECIPES = {
++    "E00": (("last_",), 1),
++    "E01": (("last_", "mean_"), 1),
++    "E02": (("last_", "mean_", "delta_"), 1),
++    "E03": (("last_", "mean_"), 20),
++}
++
++
++def probabilities(p: np.ndarray, count: int) -> None:
++    if p.shape != (count,) or not np.isfinite(p).all() or (p < 0).any() or (p > 1).any():
++        raise ValueError("Invalid probability vector")
++
++
++def rank_stats(y: np.ndarray) -> tuple[float, float]:
++    w = np.where(y == 0, 20, 1)
++    positives = int(y.sum())
++    weight = w.cumsum()
++    lorenz = y.cumsum() / positives
++    gini = np.sum((lorenz - (w / weight[-1]).cumsum()) * w)
++    cutoff = int(0.04 * weight[-1])
++    capture = y[weight <= cutoff].sum() / positives
++    return float(gini), float(capture)
++
++
++def components(y: np.ndarray, prediction: np.ndarray) -> tuple[float, float]:
++    probabilities(prediction, len(y))
++    if y.ndim != 1 or set(np.unique(y)) != {0, 1}:
++        raise ValueError("AMEX metric requires both binary classes")
++    # pandas の降順 quicksort と入力行順を公式実装に合わせる。
++    ordered = pd.Series(prediction).sort_values(ascending=False, kind="quicksort").index.to_numpy()
++    gini, capture = rank_stats(y[ordered])
++    ideal, _ = rank_stats(np.sort(y)[::-1])
++    return gini / ideal, capture
++
++
++def score(y: np.ndarray, prediction: np.ndarray) -> float:
++    gini, capture = components(y, prediction)
++    return 0.5 * (gini + capture)
++
++
++@dataclass(frozen=True)
++class Prepared:
++    path: Path
++    digest: str
++    files: dict[str, str]
++
++    def read(self, name: str) -> pl.DataFrame:
++        return pl.read_parquet(BytesIO(checked_bytes(self.path / name, self.files[name])))
++
++
++def prepared(path: Path, raw: Path) -> Prepared:
++    snapshot = (path / "manifest.json").read_bytes()
++    metadata = json.loads(snapshot)
++    if (
++        metadata["generator"] != file_sha256(Path(__file__).with_name("prepare.py"))
++        or metadata["polars"] != pl.__version__
++        or metadata["split_version"] != SPLIT
++    ):
++        raise ValueError("Cache generator, runtime or split differs")
++    if set(metadata["official"]) != set(SIZES):
++        raise ValueError("Unexpected official input inventory")
++    for name, digest in metadata["official"].items():
++        if file_sha256(raw / name) != digest:
++            raise ValueError(f"Official input changed: {name}")
++    return Prepared(path, sha256(snapshot).hexdigest(), metadata["files"])
++
++
++def aligned(rows: pl.DataFrame, features: pl.DataFrame) -> pl.DataFrame:
++    frame = rows.join(features, on=ID, how="inner", validate="1:1", maintain_order="left")
++    if frame.height != rows.height or not frame[ID].equals(rows[ID]):
++        raise ValueError("Feature IDs missing or out of requested order")
++    return frame
++
++
++@dataclass(frozen=True)
++class Recipe:
++    columns: list[str]
++    negative_weight: int
++
++
++def recipe(name: str, features: pl.DataFrame) -> Recipe:
++    base, weight = RECIPES[name.removesuffix("+missing")]
++    prefixes = (*base, "missing_") if name.endswith("+missing") else base
++    return Recipe(
++        [col for col in features.columns if col.startswith(prefixes) and col != "last_date"],
++        weight,
++    )
++
++
++def plan_for(
++    path: Path, features: pl.DataFrame
++) -> tuple[SelectionPlan, dict[str, Recipe], str | None]:
++    payload = tomllib.loads(path.read_text(encoding="utf-8"))
++    candidates = tuple(payload["candidates"])
++    variants = payload["variants"]
++    recipes = {run: recipe(name, features) for run, name in variants.items()}
++    parent = payload.get("parent")
++    if set(candidates) != set(recipes):
++        raise ValueError("Selection plan and variants differ")
++    if parent and variants != {"S00": parent, "S01": f"{parent}+missing"}:
++        raise ValueError("P6 candidates differ from the parent")
++    config = {**payload, "split": SPLIT, "estimator": PARAMS}
++    return SelectionPlan(candidates, 0.0005, config, "mean_fold"), recipes, parent
++
++
++def contract(data: Prepared, model: Recipe) -> ExecutionContract:
++    return ExecutionContract(
++        data.digest,
++        {
++            "features": model.columns,
++            "negative_weight": model.negative_weight,
++            "estimator": PARAMS,
++            "lightgbm": lgb.__version__,
++            "category_dictionary": "sorted observed strings, unknown missing, fit separately per training set",
++            "refit": "same configuration, all official labeled customers after isolated holdout",
++        },
++    )
++
++
++def source(data: Prepared, model: Recipe, parent: str | None) -> SourceSpec:
++    current = Path(__file__).resolve().parent.relative_to(REPO_ROOT).as_posix()
++    common = (
++        "__init__",
++        "checks",
++        "crossfit",
++        "cv_run",
++        "experiments",
++        "paths",
++        "provenance",
++        "quality_gates",
++        "runs",
++        "source_audit",
++    )
++    return SourceSpec(
++        REPO_ROOT,
++        (
++            "uv.lock",
++            *(f"src/kumite/{name}.py" for name in common),
++            f"{current}/experiment.py",
++            f"{current}/prepare.py",
++        ),
++        {"parent": parent, "split": SPLIT},
++        ("src", current),
++        execution=contract(data, model),
++    )
++
++
++def fit_categories(frame: pl.DataFrame) -> dict[str, list[str]]:
++    return {
++        name: frame[name].drop_nulls().unique().sort().to_list()
++        for cat in CATS
++        if (name := f"last_{cat}") in frame
++    }
++
++
++def matrix(frame: pl.DataFrame, model: Recipe, dictionaries: dict[str, list[str]]) -> np.ndarray:
++    return frame.select(
++        [
++            pl.col(name)
++            .replace_strict(
++                dictionaries[name],
++                list(range(len(dictionaries[name]))),
++                default=None,
++                return_dtype=pl.Int32,
++            )
++            .cast(pl.Float32)
++            if name in dictionaries
++            else pl.col(name).cast(pl.Float32)
++            for name in model.columns
++        ]
++    ).to_numpy()
++
++
++def fit(frame: pl.DataFrame, model: Recipe) -> tuple[lgb.Booster, dict[str, list[str]]]:
++    dictionaries = fit_categories(frame)
++    labels = frame["target"].to_numpy()
++    estimator = lgb.LGBMClassifier(**PARAMS)
++    estimator.fit(
++        matrix(frame, model, dictionaries),
++        labels,
++        sample_weight=np.where(labels == 0, model.negative_weight, 1),
++        feature_name=model.columns,
++        categorical_feature=list(dictionaries),
++    )
++    return estimator.booster_, dictionaries
++
++
++def predict(
++    frame: pl.DataFrame,
++    model: Recipe,
++    booster: lgb.Booster,
++    dictionaries: dict[str, list[str]],
++) -> np.ndarray:
++    p = np.asarray(booster.predict(matrix(frame, model, dictionaries), num_threads=12))
++    probabilities(p, frame.height)
++    return p
++
++
++def metrics(y: np.ndarray, p: np.ndarray) -> dict[str, object]:
++    positives = int(y.sum())
++    if positives in (0, len(y)):
++        return {"rows": len(y), "positives": positives, "gini": None, "capture": None, "amex": None}
++    g, d = components(y, p)
++    return {"rows": len(y), "positives": positives, "gini": g, "capture": d, "amex": (g + d) / 2}
++
++
++def holdout_metrics(frame: pl.DataFrame, p: np.ndarray) -> dict[str, object]:
++    y = frame["target"].to_numpy()
++    length = frame["history_length"].to_numpy()
++    audit: dict[str, object] = {"all": metrics(y, p)}
++    for key, selected in (
++        ("1–3", length <= 3),
++        ("4–8", (length >= 4) & (length <= 8)),
++        ("9+", length >= 9),
++    ):
++        audit[key] = metrics(y[selected], p[selected])
++    return audit
++
++
++def holdout_evidence(frame: pl.DataFrame, p: np.ndarray, selection: str) -> dict[str, object]:
++    probabilities(p, frame.height)
++    return {
++        "rows": sha256("\n".join(frame[ID]).encode()).hexdigest(),
++        "labels": array_sha256(frame["target"].to_numpy()),
++        "selection": selection,
++        "scores": holdout_metrics(frame, p),
++    }
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("action", choices=("cv", "select", "export"))
++    parser.add_argument("--raw", type=Path, required=True)
++    parser.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    parser.add_argument("--run")
++    args = parser.parse_args()
++    if args.action != "select" and not args.run:
++        parser.error("--run is required")
++    if args.action == "export" and (args.stage != "p6" or args.run != "F00"):
++        parser.error("The isolated holdout is reserved for final P6 export F00")
++
++    data = prepared(OUTPUT / "prepared", args.raw)
++    train = data.read("train.parquet")
++    development_ids = data.read("split.parquet")
++    development = aligned(development_ids, train)
++    y = development["target"].to_numpy()
++    splits = folds_to_splits(development["fold"].to_numpy())
++    assess = dense_oof(y, splits, score, expected_shape=y.shape, data_hash=data.digest)
++    path, receipt = (
++        (P4, OUTPUT / "selection.json")
++        if args.stage == "p4"
++        else (P6, OUTPUT / "selection-p6.json")
++    )
++    plan, recipes, parent = plan_for(path, train)
++    store = RunStore(COMP)
++    if parent:
++        first, first_recipes, _ = plan_for(P4, train)
++        p4 = verify_selection(store, first, OUTPUT / "selection.json", assess)
++        if p4.winner != parent:
++            raise ValueError("P6 parent differs from P4 winner")
++        verify_parent_execution(store, parent, contract(data, first_recipes[parent]))
++
++    if args.action == "select":
++        write_selection(receipt, select_runs(store, plan, assess))
++        return
++
++    if args.action == "cv":
++        model = recipes[args.run]
++        spec = source(data, model, parent)
++        inputs = store.input_hashes(parent, "oof.npy") if parent else {}
++        started = time.perf_counter()
++        with reserve_cv(store, args.run, spec, inputs, plan) as (reservation, evidence):
++            fixed = (
++                np.load(
++                    BytesIO(
++                        checked_bytes(
++                            store.artifact_path(parent, "oof.npy"), inputs[f"{parent}/oof.npy"]
++                        )
++                    ),
++                    allow_pickle=False,
++                )
++                if parent and args.run == "S00"
++                else None
++            )
++
++            def fold(train_rows: np.ndarray, valid_rows: np.ndarray) -> FoldOutput:
++                if fixed is None:
++                    booster, dictionaries = fit(development[train_rows], model)
++                    p = predict(development[valid_rows], model, booster, dictionaries)
++                else:
++                    p = fixed[valid_rows]
++                return FoldOutput(p, np.empty(0), metrics(y[valid_rows], p))
++
++            result = cross_fit_splits(len(y), splits, fold)
++            evaluation = Evaluation(
++                "006",
++                "amex",
++                True,
++                score,
++                data.digest,
++                SPLIT,
++                array_sha256(split_roles(len(y), splits)),
++                SEED,
++            )
++            publish_cv_run(
++                store,
++                reservation,
++                evaluation,
++                Trial(
++                    args.run,
++                    args.run,
++                    "LightGBM",
++                    "official",
++                    params={
++                        "features": len(model.columns),
++                        "negative_weight": model.negative_weight,
++                    },
++                    inputs=inputs,
++                ),
++                y,
++                splits,
++                result,
++                time.perf_counter() - started,
++                lambda _: None,
++                save_query=False,
++                gate=(spec, evidence, y.shape),
++            )
++        return
++
++    chosen = verify_selection(store, plan, receipt, assess)
++    model = recipes[chosen.winner]
++    holdout_ids = data.read("holdout.parquet")
++    if holdout_ids.join(development_ids.select(ID), on=ID, how="semi").height:
++        raise ValueError("Holdout customers overlap development")
++    holdout = aligned(holdout_ids, train)
++    full = aligned(pl.concat([development_ids, holdout_ids]).sort(ID), train)
++    if full.height != train.height:
++        raise ValueError("Full refit does not cover every training customer")
++    test = aligned(data.read("sample.parquet"), data.read("test.parquet"))
++    receipt_hash = file_sha256(receipt)
++
++    def write(directory: Path, _winner: object) -> None:
++        booster, dictionaries = fit(development, model)
++        p = predict(holdout, model, booster, dictionaries)
++        np.save(directory / "holdout.npy", p)
++        (directory / "holdout.json").write_text(
++            json.dumps(holdout_evidence(holdout, p, receipt_hash)), encoding="utf-8"
++        )
++        final, categories = fit(full, model)
++        final.save_model(str(directory / "model.txt"))
++        (directory / "categories.json").write_text(json.dumps(categories), encoding="utf-8")
++        test.select(ID).with_columns(
++            pl.Series("prediction", predict(test, model, final, categories))
++        ).write_csv(directory / "submission.csv")
++
++    def validate(directory: Path) -> None:
++        evidence = json.loads((directory / "holdout.json").read_bytes())
++        p = np.load(directory / "holdout.npy", allow_pickle=False)
++        probabilities(p, holdout.height)
++        if file_sha256(receipt) != receipt_hash or evidence["scores"] != holdout_metrics(
++            holdout, p
++        ):
++            raise ValueError("Holdout replay or selection differs")
++        submission = pl.read_csv(
++            directory / "submission.csv", schema_overrides={ID: pl.String, "prediction": pl.Float64}
++        )
++        if submission.columns != [ID, "prediction"] or not submission[ID].equals(test[ID]):
++            raise ValueError("Submission IDs differ from official order")
++        booster = lgb.Booster(model_file=str(directory / "model.txt"))
++        dictionaries = json.loads((directory / "categories.json").read_bytes())
++        actual = submission["prediction"].to_numpy()
++        probabilities(actual, test.height)
++        np.testing.assert_allclose(
++            actual, predict(test, model, booster, dictionaries), rtol=0, atol=1e-15
++        )
++
++    publish_export(
++        store,
++        args.run,
++        plan=plan,
++        receipt=receipt,
++        assess=assess,
++        source=source(data, model, parent),
++        write=write,
++        validate_outputs=validate,
++        required_outputs=(
++            "model.txt",
++            "categories.json",
++            "holdout.npy",
++            "holdout.json",
++            "submission.csv",
++        ),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/006-amex-default-prediction/src/prepare.py b/competitions/006-amex-default-prediction/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..45a40acb09cc1b40e7010c40e336d005f3374794
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/src/prepare.py
+@@ -0,0 +1,231 @@
++"""公式原本から顧客単位の特徴・固定分割を作り、同時に公開する。"""
++
++import argparse
++import csv
++import json
++import shutil
++import tempfile
++from pathlib import Path
++from zipfile import ZipFile, is_zipfile
++
++import numpy as np
++import polars as pl
++from sklearn.model_selection import StratifiedKFold, train_test_split
++
++from kumite.provenance import file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++ID = "customer_ID"
++DATE = "S_2"
++SEED = 42
++SPLIT = "customer-history-v1"
++SIZES = {
++    "sample_submission.csv": 61_949_630,
++    "train_labels.csv": 30_747_190,
++    "train_data.csv": 16_393_283_688,
++    "test_data.csv": 33_824_849_227,
++}
++CATS = ("B_30", "B_38", "D_114", "D_116", "D_117", "D_120", "D_126", "D_63", "D_64", "D_66", "D_68")
++C_BUDGET = 70_000_000_000
++
++
++def unpack(original: Path, destination: Path) -> None:
++    expected = SIZES[original.name]
++    if is_zipfile(original):
++        with ZipFile(original) as archive:
++            if (
++                archive.namelist() != [original.name]
++                or archive.getinfo(original.name).file_size != expected
++            ):
++                raise ValueError(f"Unexpected archive inventory: {original.name}")
++            with archive.open(original.name) as source, destination.open("xb") as target:
++                shutil.copyfileobj(source, target, 4 << 20)
++    else:
++        if original.stat().st_size != expected:
++            raise ValueError(f"Unexpected CSV size: {original.name}")
++        shutil.copyfile(original, destination)
++    if destination.stat().st_size != expected:
++        raise ValueError(f"Incomplete extraction: {original.name}")
++
++
++def require_ids(frame: pl.DataFrame) -> None:
++    ids = frame[ID]
++    if not frame.height or ids.null_count() or ids.n_unique() != frame.height or (ids == "").any():
++        raise ValueError("Expected unique nonempty customer IDs")
++
++
++def customer_features(statements: pl.DataFrame) -> tuple[pl.DataFrame, int]:
++    """日付順の明細だけを使い、顧客ごとに特徴を作る。"""
++    if (
++        not statements.height
++        or statements[ID].null_count()
++        or (statements[ID] == "").any()
++        or statements[DATE].null_count()
++    ):
++        raise ValueError("Missing statement identity or date")
++    if "target" in statements:
++        raise ValueError("Outcome labels cannot enter statement features")
++    initial = statements.height
++    keys = [ID, DATE]
++    if statements.select(keys).is_duplicated().any():
++        statements = statements.unique()
++        if statements.select(keys).is_duplicated().any():
++            raise ValueError("Conflicting statements for one customer and date")
++    numeric = [name for name in statements.columns if name not in (ID, DATE, *CATS)]
++    categories = [name for name in CATS if name in statements]
++    if not numeric or not categories:
++        raise ValueError("Expected numeric and categorical statement columns")
++    if statements.select(
++        pl.any_horizontal(~pl.col(numeric).is_finite().fill_null(True)).any()
++    ).item():
++        raise ValueError("Nonfinite statement value")
++    # グループ内の順序により最終行と直前の行を区別する。
++    grouped = statements.sort(keys).group_by(ID)
++    features = grouped.agg(
++        pl.len().alias("history_length"),
++        pl.col(DATE).last().alias("last_date"),
++        pl.col(numeric).last().cast(pl.Float32).name.prefix("last_"),
++        pl.col(categories).last().name.prefix("last_"),
++        pl.col(numeric).mean().cast(pl.Float32).name.prefix("mean_"),
++        (pl.col(numeric).last() - pl.col(numeric).shift(1).last())
++        .cast(pl.Float32)
++        .name.prefix("delta_"),
++        pl.col(numeric).is_null().mean().cast(pl.Float32).name.prefix("missing_"),
++    ).sort(ID)
++    return features, initial - statements.height
++
++
++def fixed_split(labels: pl.DataFrame) -> pl.DataFrame:
++    require_ids(labels)
++    frame = labels.sort(ID)
++    y = frame["target"].to_numpy()
++    if set(y) != {0, 1}:
++        raise ValueError("Expected both binary target classes")
++    development, _ = train_test_split(
++        np.arange(len(y)), test_size=0.2, random_state=SEED, stratify=y
++    )
++    development.sort()
++
++    folds = np.full(len(y), -1, dtype=np.int8)
++    for fold, (_, valid) in enumerate(
++        StratifiedKFold(n_splits=3, shuffle=True, random_state=SEED).split(
++            development, y[development]
++        )
++    ):
++        folds[development[valid]] = fold
++    split = frame.with_columns(pl.Series("fold", folds))
++    if split.group_by("fold").agg(pl.col("target").n_unique()).filter(pl.col("target") != 2).height:
++        raise ValueError("Each partition requires both classes")
++    return split
++
++
++def convert(csv_path: Path, parquet: Path) -> list[str]:
++    with csv_path.open(encoding="utf-8", newline="") as stream:
++        columns = next(csv.reader(stream))
++    if (
++        len(columns) != len(set(columns))
++        or not {ID, DATE, *CATS} <= set(columns)
++        or "target" in columns
++    ):
++        raise ValueError("Unexpected statement columns")
++    schema = {
++        name: (pl.String if name == ID or name in CATS else pl.Date if name == DATE else pl.Float64)
++        for name in columns
++    }
++    pl.scan_csv(csv_path, schema=schema).sink_parquet(parquet, compression="zstd")
++    if pl.read_parquet_schema(parquet) != schema:
++        raise ValueError("Typed Parquet schema differs from CSV conversion")
++    return columns
++
++
++def profile(features: pl.DataFrame, duplicates: int) -> dict[str, object]:
++    return {
++        "customers": features.height,
++        "duplicates_removed": duplicates,
++        "history_length": features.group_by("history_length")
++        .len()
++        .sort("history_length")
++        .to_dicts(),
++        "last_date": features.group_by(pl.col("last_date").cast(pl.String))
++        .len()
++        .sort("last_date")
++        .to_dicts(),
++        "missing_last": features.select(
++            [name for name in features.columns if name.startswith("last_")]
++        )
++        .null_count()
++        .row(0, named=True),
++    }
++
++
++def prepare(raw: Path, output: Path) -> None:
++    source = Path(__file__)
++    generator = file_sha256(source)
++    if output.exists():
++        raise FileExistsError(output)
++    output.parent.mkdir(parents=True, exist_ok=True)
++    fingerprints = {name: file_sha256(raw / name) for name in SIZES}
++    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
++        stage = Path(scratch) / "ready"
++        stage.mkdir()
++        root = Path(scratch)
++        for name in ("sample_submission.csv", "train_labels.csv"):
++            unpack(raw / name, root / name)
++        labels = pl.read_csv(root / "train_labels.csv", schema={ID: pl.String, "target": pl.UInt8})
++        partition = fixed_split(labels)
++        sample = pl.read_csv(root / "sample_submission.csv", schema_overrides={ID: pl.String})
++        if sample.columns != [ID, "prediction"]:
++            raise ValueError("Unexpected sample submission columns")
++        require_ids(sample)
++        sample.select(ID).write_parquet(stage / "sample.parquet")
++
++        schema: list[str] = []
++        stats = {}
++        for name, expected in (("train", labels), ("test", sample)):
++            source_name = f"{name}_data.csv"
++            csv_path, parquet = root / source_name, stage / f"{name}-statements.parquet"
++            used = sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
++            if used + SIZES[source_name] + 12_000_000_000 > C_BUDGET:
++                raise ValueError("Statement conversion exceeds C allocation")
++            unpack(raw / source_name, csv_path)
++            columns = convert(csv_path, parquet)
++            if schema and columns != schema:
++                raise ValueError("Train and test statement schemas differ")
++            schema = columns
++            csv_path.unlink()
++            features, duplicates = customer_features(pl.read_parquet(parquet))
++            if not features[ID].equals(expected[ID].sort()):
++                raise ValueError(f"{name} statement customers differ from official IDs")
++            if name == "test" and features.join(labels.select(ID), on=ID, how="semi").height:
++                raise ValueError("Train and test customers overlap")
++            stats[name] = profile(features, duplicates)
++            features.write_parquet(stage / f"{name}.parquet")
++            print(f"{name}: {features.height:,} customers", flush=True)
++            del features
++        partition.filter(pl.col("fold") >= 0).write_parquet(stage / "split.parquet")
++        partition.filter(pl.col("fold") == -1).write_parquet(stage / "holdout.parquet")
++        stats["splits"] = (
++            partition.group_by("fold", "target").len().sort("fold", "target").to_dicts()
++        )
++        if {name: file_sha256(raw / name) for name in SIZES} != fingerprints:
++            raise ValueError("Official inputs changed during preparation")
++        manifest = {
++            "official": fingerprints,
++            "generator": generator,
++            "polars": pl.__version__,
++            "split_version": SPLIT,
++            "audit": stats,
++            "files": {path.name: file_sha256(path) for path in sorted(stage.glob("*.parquet"))},
++        }
++        (stage / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
++        if generator != file_sha256(source):
++            raise ValueError("Feature generator changed during preparation")
++        stage.rename(output)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("raw", type=Path)
++    parser.add_argument("--output", type=Path, default=COMP / "outputs/prepared")
++    args = parser.parse_args()
++    prepare(args.raw, args.output)
+diff --git a/competitions/006-amex-default-prediction/src/test_pipeline.py b/competitions/006-amex-default-prediction/src/test_pipeline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..65bd132265df640756cf93f3b3bf5d3053320f56
+--- /dev/null
++++ b/competitions/006-amex-default-prediction/src/test_pipeline.py
+@@ -0,0 +1,140 @@
++"""顧客履歴から保存済みモデルの提出までの回帰検証。"""
++
++import sys
++from datetime import date
++from pathlib import Path
++
++import experiment
++import numpy as np
++import pandas as pd
++import polars as pl
++import prepare
++import pytest
++from experiment import components, matrix, recipe, score
++from prepare import CATS, DATE, ID, customer_features
++
++from kumite.quality_gates import verify_export
++from kumite.runs import RunStore
++
++
++def reference(y: np.ndarray, p: np.ndarray) -> tuple[float, float]:
++    def totals(values: np.ndarray) -> tuple[float, float]:
++        ordered = pd.DataFrame({"y": y, "p": values}).sort_values("p", ascending=False)
++        w = ordered.y.map({0: 20, 1: 1})
++        pos = ordered.y.sum()
++        g = (((ordered.y * w).cumsum() / pos - (w / w.sum()).cumsum()) * w).sum()
++        capture = ordered.loc[w.cumsum() <= int(0.04 * w.sum()), "y"].sum() / pos
++        return float(g), float(capture)
++
++    g, d = totals(p)
++    perfect, _ = totals(y)
++    return g / perfect, d
++
++
++@pytest.mark.parametrize("ties", [True, False])
++def test_metric_reference_with_ties_and_weighted_boundary(ties: bool) -> None:
++    rng = np.random.default_rng(42)
++    y = rng.integers(0, 2, size=350)
++    p = rng.random(len(y))
++    if ties:
++        p = p.round(1)
++    np.testing.assert_allclose(components(y, p), reference(y, p), rtol=0, atol=1e-14)
++    # 1 + 20 = 21 が境界に収まり、続く陽性は境界の外にある。
++    boundary = np.array([1, 0, 1] + [0] * 26 + [1])
++    assert components(boundary, np.linspace(1, 0, len(boundary)))[1] == pytest.approx(1 / 3)
++    with pytest.raises(ValueError, match="Invalid probability"):
++        score(y, np.full(len(y), np.nan))
++
++
++def test_history_order_conflicts_and_unknown_category() -> None:
++    statements = pl.DataFrame(
++        {
++            ID: ["a", "a", "b", "a"],
++            DATE: [date(2018, 2, 1), date(2018, 1, 1), date(2018, 2, 1), date(2018, 2, 1)],
++            "B_30": ["v", "u", "new", "v"],
++            "P_2": [1.0, None, 0.2, 1.0],
++        }
++    )
++    result, duplicates = customer_features(statements)
++    assert duplicates == 1
++    assert result["history_length"].to_list() == [2, 1]
++    assert result["mean_P_2"].to_list() == pytest.approx([1, 0.2])
++    assert result["delta_P_2"].null_count() == 2
++    assert result["missing_P_2"].to_list() == [0.5, 0]
++    with pytest.raises(ValueError, match="Conflicting"):
++        customer_features(statements.with_columns(pl.Series("P_2", [1.0, 0.0, 0.2, 2.0])))
++    with pytest.raises(ValueError, match="Outcome"):
++        customer_features(statements.with_columns(pl.lit(1).alias("target")))
++    dictionary = experiment.fit_categories(result.head(1))
++    bounded = matrix(result, recipe("E00", result), dictionary)
++    assert np.isnan(bounded[1, recipe("E00", result).columns.index("last_B_30")])
++
++
++def write_statements(path: Path, ids: list[str]) -> None:
++    entries = [(customer, seq) for customer in ids for seq in (1, 2)]
++    pl.DataFrame(
++        {
++            ID: [customer for customer, _ in entries],
++            DATE: [f"2018-0{seq}-01" for _, seq in entries],
++            **{name: [str(seq % 2) for _, seq in entries] for name in CATS},
++            "P_2": [float(i % 13) / 20 for i, _ in enumerate(entries)],
++        }
++    ).write_csv(path)
++
++
++def test_quality_gate_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
++    raw = tmp_path / "raw"
++    raw.mkdir()
++    labeled = [f"train-{i:02}" for i in range(40)]
++    unlabeled = ["test-01", "test-02", "test-03"]
++    write_statements(raw / "train_data.csv", labeled)
++    write_statements(raw / "test_data.csv", unlabeled)
++    pl.DataFrame({ID: labeled, "target": [0, 1] * 20}).write_csv(raw / "train_labels.csv")
++    pl.DataFrame({ID: unlabeled[::-1], "prediction": [0.5] * 3}).write_csv(
++        raw / "sample_submission.csv"
++    )
++    monkeypatch.setattr(prepare, "SIZES", {p.name: p.stat().st_size for p in raw.iterdir()})
++    monkeypatch.setattr(experiment, "SIZES", prepare.SIZES)
++    monkeypatch.setitem(experiment.PARAMS, "n_estimators", 4)
++    monkeypatch.setitem(experiment.PARAMS, "min_child_samples", 2)
++    output = tmp_path / "outputs"
++    build = output / "prepared"
++    prepare.prepare(raw, build)
++    (tmp_path / "quality-gates.toml").write_text("version = 2\n")
++    p4 = tmp_path / "selection.toml"
++    p4.write_text('candidates = ["E00"]\n[variants]\nE00 = "E00"\n')
++    p6 = tmp_path / "selection-p6.toml"
++    p6.write_text(
++        'candidates = ["S00", "S01"]\nparent = "E00"\n[variants]\nS00 = "E00"\nS01 = "E00+missing"\n'
++    )
++    monkeypatch.setattr(experiment, "COMP", tmp_path)
++    monkeypatch.setattr(experiment, "OUTPUT", output)
++    monkeypatch.setattr(experiment, "P4", p4)
++    monkeypatch.setattr(experiment, "P6", p6)
++    split = pl.read_parquet(build / "split.parquet")
++    holdout = pl.read_parquet(build / "holdout.parquet")
++    assert split[ID].n_unique() == split.height == 32
++    assert holdout[ID].n_unique() == holdout.height == 8
++    assert not set(split[ID]) & set(holdout[ID])
++
++    def run(action: str, stage: str, name: str | None = None) -> None:
++        args = ["experiment", action, "--raw", str(raw), "--stage", stage]
++        if name:
++            args.extend(["--run", name])
++        monkeypatch.setattr(sys, "argv", args)
++        experiment.main()
++
++    run("cv", "p4", "E00")
++    run("select", "p4")
++    run("cv", "p6", "S00")
++    run("cv", "p6", "S01")
++    run("select", "p6")
++    run("export", "p6", "F00")
++    export = RunStore(output / "exports")
++    verify_export(export, "F00")
++    submission = pl.read_csv(export.artifact_path("F00", "submission.csv"))
++    assert submission[ID].to_list() == unlabeled[::-1]
++    with (build / "train.parquet").open("ab") as stream:
++        stream.write(b"changed")
++    with pytest.raises(ValueError, match="fingerprint"):
++        run("select", "p6")
+diff --git a/knowledge/K014-ranking-vs-probabilities.md b/knowledge/K014-ranking-vs-probabilities.md
+index ece97633313d760aff23518c99892c9e1601d191..d401b0ad8f7d7a13247c7187e16f3fc9480da47e 100644
+--- a/knowledge/K014-ranking-vs-probabilities.md
++++ b/knowledge/K014-ranking-vs-probabilities.md
+@@ -19,6 +19,8 @@ Porto Seguroで陽性重みを学習foldの陰性数÷陽性数（約26.44）に
+ 
+ #068 SIIM-ISIC では、EfficientNet-B0 の陽性 BCE 重みを5倍にすると OOF ROC AUC が0.838256から0.861592へ上がり、log loss は0.083538から0.103073に悪化した。陽性率1.76%の同一画像集合を、患者・重複グループ単位の固定5分割で比較した。 保存 OOF に重み5倍の理論逆変換をかけると、log loss は0.103073から0.078862、Brier score は0.028272から0.016739に下がった。観測は固定 OOF 上の診断で、外部集合での較正は未検証。
+ 
++#006 AMEX では、公式順位指標の陰性重み20を LightGBM の学習損失にも適用した。履歴平均を使う同じ特徴・3分割で、学習重み1から20にすると fold 平均 AMEX は0.786667から0.782572、正規化 Gini は0.920023から0.918187、上位4%の捕捉率は0.653310から0.646957に低下した。この比較では確率の較正を計測していない。
++
+ ## 適用条件
+ 
+ 重み付けの観測はPorto SeguroのLightGBM（固定の層化5分割）とJigsawの単語TF-IDF+LR（文面グループによる多ラベル層化3分割）、いずれもseed42。主指標は同点平均順位の2*AUC-1、補助指標はLogLossとAverage Precision。
+@@ -43,3 +45,4 @@ BirdCLEF の観測は種構成が重ならない公開２地点、計20録音で
+ | [069 ISIC 2024](../competitions/069-isic-2024-challenge/report.md) | B00/E03 | 陽性重み5倍で pAUC 0.020184 → 0.022024、log loss 0.062310 → 0.180435 |
+ | [086 BirdCLEF 2021](../competitions/086-birdclef-2021/report.md) | E00-final/E04-final | 地点補正で上位５種の正解窓13 → 112、場所をまたぐ行平均 F1 0.637083 → 0.528333 |
+ | [068 SIIM-ISIC](../competitions/068-siim-isic-melanoma-classification/report.md) | E00/E03 | 陽性重み5倍で ROC AUC +0.023337、AP +0.012982、log loss +0.019535 |
++| [006 American Express](../competitions/006-amex-default-prediction/report.md) | E01/E03 | 陰性学習重み20で AMEX −0.004095、Gini と上位捕捉の両方が低下 |

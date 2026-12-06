@@ -1,0 +1,1440 @@
+diff --git a/competitions/074-global-wheat-detection/src/metric.py b/competitions/074-global-wheat-detection/src/metric.py
+index b7f678e62c88abb4ba4a8511ddd571473c3ea49c..ab81c9d6e0c6490a2956ac788ce8ad78f6536786 100644
+--- a/competitions/074-global-wheat-detection/src/metric.py
++++ b/competitions/074-global-wheat-detection/src/metric.py
+@@ -3,6 +3,8 @@
+ import numpy as np
+ from numpy.typing import NDArray
+ 
++from kumite.detection import match_counts as match_counts
++
+ THRESHOLDS = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
+ 
+ 
+@@ -22,33 +24,3 @@ def image_score(
+             ]
+         )
+     )
+-
+-
+-def match_counts(
+-    truth: NDArray[np.float64],
+-    boxes: NDArray[np.float64],
+-    scores: NDArray[np.float64],
+-    thresholds: tuple[float, ...],
+-) -> list[int]:
+-    if not len(truth) or not len(boxes):
+-        return [0] * len(thresholds)
+-    ordered = boxes[np.argsort(-scores, kind="stable")]
+-    lower = np.maximum(ordered[:, None, :2], truth[None, :, :2])
+-    upper = np.minimum(ordered[:, None, 2:], truth[None, :, 2:])
+-    intersection = np.maximum(upper - lower, 0).prod(axis=2)
+-    predicted_area = (ordered[:, 2:] - ordered[:, :2]).prod(axis=1)
+-    true_area = (truth[:, 2:] - truth[:, :2]).prod(axis=1)
+-    iou = intersection / (predicted_area[:, None] + true_area[None, :] - intersection)
+-
+-    counts: list[int] = []
+-    for threshold in thresholds:
+-        available = np.ones(len(truth), dtype=bool)
+-        matches = 0
+-        for overlaps in iou:
+-            candidates = np.where(available, overlaps, -1)
+-            best = int(candidates.argmax())
+-            if candidates[best] > threshold:
+-                available[best] = False
+-                matches += 1
+-        counts.append(matches)
+-    return counts
+diff --git a/knowledge/K034-nms-threshold-for-dense-detection.md b/knowledge/K034-nms-threshold-for-dense-detection.md
+index c3f35f3e95517e5184f40e579c6cff90586630bb..ff91d7e755247c3edf4be5bd692275a83e799a44 100644
+--- a/knowledge/K034-nms-threshold-for-dense-detection.md
++++ b/knowledge/K034-nms-threshold-for-dense-detection.md
+@@ -13,12 +13,18 @@ NMS の IoU 閾値を上げると、隣接する物体を拾いやすくなる
+ 
+ #090 では同じビンスコアからイベント候補を取り、時間方向の抑制幅を15分から60分に拡張した。30分許容幅で重複は16,999 → 0 件、見逃しは0 → 1,233件。全許容幅の OOF AP は 0.052515 → 0.041445 だった。
+ 
++#062 では同じ胸部 X 線検出器の保存候補に対して NMS IoU を 0.50 から 0.35 に下げたところ、画像単位の OOF mAP は 0.14339 → 0.15715 だった。評価 IoU 0.50 で誤検出矩形は 1,472 件減り、見逃しは 153 件増えた。陰性画像に少なくとも 1 件の予測が残った枚数は 2,772 枚で同じだった。陽性画像のうち最小真値矩形が画像面積の 5% 以上の層では mAP が 0.36997 → 0.41362、5% 未満の層では 0.07368 → 0.07212 だった。
++
++同じ胸部 X 線の対照から信頼度閾値だけを 0.40 に上げた場合は、誤検出した陰性画像が 2,772 枚から 1,268 枚に減り、全体 mAP は +0.00026 だった。長辺 768 px で再学習した比較では、IoU 0.75 の全体スコアは +0.00290、小矩形陽性の mAP は −0.00693 だった。全体スコアの差を読む際は、陰性画像の誤検出、陽性画像内の矩形の見逃し、IoU 閾値別の変化を併せて確認する。
++
+ ## 適用条件
+ 
+ 穂が隣接する圃場画像の単一クラス検出。信頼度閾値0.25、最大検出数300件、撮影元を分けた3-fold で比較した。
+ 
+ 時間イベントでの観測は、1分ビンの独立した入眠・起床スコアと、種別ごとの信頼度順の候補抑制に基づく。重複は、同種の正解が許容幅内にある未マッチ候補として数えた。
+ 
++胸部 X 線では長辺 512 px、信頼度閾値 0.25 を固定し、患者・重複画素でグループ化した開発 3-fold で比較した。誤検出した陰性画像の件数と、画像内の誤検出ボックス数は区別して集計する。
++
+ ## 未検証
+ 
+ 圃場画像で誤検出のうち重複予測が占める割合、別の信頼度閾値との組み合わせ、別の検出器・データへの再現性。
+@@ -33,3 +39,4 @@ NMS の IoU 閾値を上げると、隣接する物体を拾いやすくなる
+ |---|---|---|
+ | [#074 Global Wheat Detection](../competitions/074-global-wheat-detection/report.md) | E00-r2・E04 | 密集画像の見逃し −638件、誤検出 +7,587件 |
+ | [#090 Detect Sleep States](../competitions/090-child-mind-institute-detect-sleep-states/report.md) | E00・E03 | 30分幅の重複 −16,999件、見逃し +1,233件 |
++| [#062 RSNA Pneumonia](../competitions/062-rsna-pneumonia-detection-challenge/report.md) | E00・E02 | NMS IoU 0.50 → 0.35 で OOF mAP +0.01376 |
+diff --git a/knowledge/README.md b/knowledge/README.md
+index 51e0e7c0f9d01832450487d4c40c46d1c410a761..eba20fef7d18ed2054d64298c4a7b6cb83a56568 100644
+--- a/knowledge/README.md
++++ b/knowledge/README.md
+@@ -67,7 +67,7 @@
+ | [K031](K031-absolute-loss-for-mae.md) | 仮説 | #014 の時系列 CV で LightGBM の学習損失を二乗誤差から絶対誤差に変えると MAE が 0.07284 → 0.06913 |
+ | [K032](K032-class-weighting-and-per-class-recall.md) | 仮説 | #059 でクラス頻度の逆平方根を損失に掛けると Accuracy +0.02383。改善への寄与は最多クラスが最大で、クラス別再現率の変化は混在 |
+ | [K033](K033-shrink-probabilities-to-label-priors.md) | 仮説 | MoA で個別確率をラベルの出現率へ 10% 縮小すると、希少ラベル帯の OOF Log Loss が 0.005034 → 0.004564 |
+-| [K034](K034-nms-threshold-for-dense-detection.md) | 再現 | 抑制幅を変えると誤検出と見逃しが逆方向に変わった。#074 は空間、#090 は時間方向で確認 |
++| [K034](K034-nms-threshold-for-dense-detection.md) | 再現 | 抑制幅を変えると誤検出と見逃しが逆方向に変わった。#062・#074 は空間、#090 は時間方向で確認 |
+ | [K035](K035-staged-noisy-supervision.md) | 仮説 | #084 の弱ラベル使用量を揃えると、noisy の後に curated で学習した構成が混合学習より OOF lwlrap +0.01083 |
+ 
+ | [K036](K036-periodic-local-time.md) | 仮説 | #090 で現地時刻を1日周期で符号化すると、系列単位3-fold の OOF AP が +0.049922 |
+diff --git a/pyproject.toml b/pyproject.toml
+index e343be25040a6869e0ae4372b135b30e365e575e..07aae603cc3e4e1703d7c78c55389d0aaf5ac036 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -40,6 +40,7 @@ tabular = [
+ ]
+ vision = [
+     "pillow",
++    "pydicom>=3.0.2",
+     "pyproj>=3.8.0",
+     "timm",
+     "torch",
+diff --git a/uv.lock b/uv.lock
+index 17131fadb0e099e3e9b208d66d7542c1839ff843..d7adba7b638f926554b48bfcfd328712c66e8a5c 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -670,6 +670,7 @@ tabular = [
+ ]
+ vision = [
+     { name = "pillow" },
++    { name = "pydicom" },
+     { name = "pyproj" },
+     { name = "timm" },
+     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'win32'" },
+@@ -717,6 +718,7 @@ tabular = [
+ ]
+ vision = [
+     { name = "pillow" },
++    { name = "pydicom", specifier = ">=3.0.2" },
+     { name = "pyproj", specifier = ">=3.8.0" },
+     { name = "timm" },
+     { name = "torch", marker = "sys_platform != 'win32'", index = "https://download.pytorch.org/whl/cpu" },
+@@ -1283,6 +1285,15 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/e0/8d/4bfbacaf191f7939893d165e18eb301731fa3366c59a6e57336c4f168fbd/pydantic_core-2.50.4-graalpy312-graalpy250_312_native-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:bee28aab5a580eec673f7b68dfa8dece3dd37bd207ef8d22fafe23a8e9837296", size = 2279952, upload-time = "2026-11-05T09:15:00.907Z" },
+ ]
+ 
++[[package]]
++name = "pydicom"
++version = "3.0.2"
++source = { registry = "https://pypi.org/simple" }
++sdist = { url = "https://files.pythonhosted.org/packages/7a/de/52aaf905f1f0ae7aba85996e2592ea2c1fe49157f3cfbcd1871965bdb51d/pydicom-3.0.2.tar.gz", hash = "sha256:5942bfc2d72c6fa4b3b5b62c527f54b7f2355f21d6f5d296df6bb30188df6a4f", size = 2886792, upload-time = "2026-03-19T21:46:20.935Z" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/46/e0/60466c6d712dad2cf807df315e39863e91609ffd1064ecb835994460bbda/pydicom-3.0.2-py3-none-any.whl", hash = "sha256:abf971a5440f84dbaf42c4b6758e30e62480902584f8b270b9a5d146e278a07b", size = 2376822, upload-time = "2026-03-19T21:46:19.042Z" },
++]
++
+ [[package]]
+ name = "pygments"
+ version = "2.21.0"
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/README.md b/competitions/062-rsna-pneumonia-detection-challenge/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..dbc29de75b65bef62cbed2c0e983fe148e2f50dc
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/README.md
+@@ -0,0 +1,46 @@
++# #062 RSNA Pneumonia Detection Challenge
++
++深さは **Standard**。Stage 2 の胸部 X 線 DICOM から肺炎に関連する肺陰影の矩形を検出し、スコア閾値、NMS、入力解像度が位置精度と陰性画像の誤検出に与える影響を比較する。[公式データ](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/data)
++
++## P0–P2
++
++Stage 2 の定数提出は Kaggle で採点され、Public・Private ともに 0.00000 だった。公式指標は画像単位の TP / (TP + FP + FN) を IoU 0.40〜0.75（0.05 刻み）で平均する。各閾値を厳密に超える候補を信頼度順に一対一照合し、真値・予測がともに空の画像は平均から除く。[公式評価仕様](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/overview/evaluation) · [主催者による空画像の扱い](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/discussion/64341)
++
++- 公式原本は D の KaggleKumiteStorage に保持する。ZIP は 3,095,396,352 バイト。キャッシュは C に置き、展開 CSV や DICOM を別に保持せず ZIP から直接読む。
++- 患者識別子と復号画素の完全一致を連結してグループ化する。患者識別子は全 29,684 画像で取得でき、すべて一意だった。復号画素の重複分は 3 枚で、テストに重なる学習 2 枚を除外した。全画像の極性は MONOCHROME2。
++- 学習適格 26,682 枚のうち隔離ホールドアウトは 5,337 枚、開発は 21,345 枚。開発の各 fold は 7,115 枚、うち陽性 1,603 枚。ホールドアウト陽性は 1,203 枚。詳分類を使うグループ層化、seed 42、分割名は pneumonia-group-v1。
++- 画素変換と極性処理の後に画像ごとの 1〜99 パーセンタイルで正規化する。縦横比を保持し、すべての予測を元画像座標へ戻す。
++
++## P3–P4 事前登録
++
++COCO 事前学習済み Faster R-CNN MobileNetV3-FPN の特徴抽出器を固定し、RPN と ROI ヘッドを学習する。病変は 1 クラス。seed 42、8 エポック、バッチ 4、SGD（学習率 0.001、momentum 0.9、weight decay 0.0001）、勾配ノルム上限 5。候補ボックスはスコア 0.01 以上の最大 100 件を保存する。
++
++| Run | 変更 | 予測 |
++|---|---|---|
++| E00 | 長辺 512、スコア閾値 0.25、NMS IoU 0.50 | 位置と陰性画像の誤検出の比較基準 |
++| E01 | スコア閾値 0.40 | 陰性の誤検出の減少が陽性の見逃し増加を上回る |
++| E02 | NMS IoU 0.35 | 重複予測と近接病変の検出が減る |
++| E03 | 長辺 768 で再学習 | 小病変の位置精度が改善し、高 IoU 側の効果が大きい |
++
++OOF 全画像の mAP で選び、0.002 以内なら E00、E01、E02、E03 の順で採用する。IoU 閾値別に加え、陽性は最小真値矩形が画像面積の 5% 未満かどうか、陰性は詳分類ごとに集計する。陰性の採点対象件数は、後処理後に矩形が残った画像数に相当する。P5 は P4 選定後に実施する。P6 の追加候補は左右反転 TTA とし、0.002 以内なら対照を採用する。
++
++## 再現手順
++
++PowerShell でリポジトリ直下から実行する。公式アーカイブを $archive、公式 COCO 重みを $weights に指定する。画素キャッシュの出力先は準備コマンドが作る。[公式 COCO 重み](https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_320_fpn-907ea3f9.pth)
++
++~~~powershell
++$comp = 'competitions/062-rsna-pneumonia-detection-challenge'
++$archive = 'D:/KaggleKumiteStorage/062-rsna-pneumonia-detection-challenge/rsna-pneumonia-detection-challenge.zip'
++uv run python "$comp/src/prepare.py" $archive
++$weights = "$comp/outputs/coco.pth"
++Invoke-WebRequest 'https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_320_fpn-907ea3f9.pth' -OutFile $weights
++foreach ($run in 'E00', 'E01', 'E02', 'E03') {
++    uv run python "$comp/src/experiment.py" cv --run $run --archive $archive --weights $weights
++    if ($LASTEXITCODE -ne 0) { throw "$run failed" }
++}
++uv run python "$comp/src/experiment.py" select --archive $archive --weights $weights
++~~~
++
++P5 の記録に合わせて P4 の採用 ID を p6-parent.txt に固定し、同じコマンドに --stage p6 を付けて S00、S01、select の順に実行する。export --stage p6 --run F00 で、隔離外部評価、適格全学習画像での再適合、保存モデルの再ロード検証を経て提出 CSV を出力する。
++
++完了後は公式 ZIP、outputs/fixed-split の分割とキャッシュ指紋、outputs/runs の OOF と重み、選定記録、F00 のモデルと提出、Kaggle の採点記録を保持した。画素キャッシュを再生成するときは prepare.py の既定出力先を使用し、生成された指紋を outputs/fixed-split/manifest.json と照合する。[実験結果](report.md)
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/experiments.jsonl b/competitions/062-rsna-pneumonia-detection-challenge/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b60d41ddc3b129a3a7a61e512f215fc848a8893
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "062", "run_id": "E00", "created_at": "2026-12-04T13:17:41+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "位置と陰性画像の誤検出を比較する基準", "changed_one_thing": "512 px Faster R-CNN", "model": "Faster R-CNN MobileNetV3", "params": {"side": 512, "threshold": 0.25, "nms": 0.5, "flip": false, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.1531609028664268, 0.1414442411240114, 0.13651066424818611], "oof_score": 0.14339135354049284, "late_score": null, "runtime_sec": 2472.024484399997, "peak_memory_mb": 14248.46484375, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+72f0a8c536c6", "inputs": {}, "artifacts": {"fold-0.pth": "51221682f40deea93b2ec011c79220bf039791ec99ff4139cb9eaad400fb6661", "fold-1.pth": "a2f1fb114b048410202b278e0b143242c962c1f9285a904d091434d908f93aa2", "fold-2.pth": "c7e525662aafc908bc1c091dec6b41ec2e5fb105837b946c082475068c5e6c17", "fold_info.json": "f7055e791a48d28bf8397a39ee679a50ea728703ec44b8e9e0642a827456ce3d", "oof.npy": "c8b5360eb89f23ef710ac4b0f23b186577578f3aaa72e9bf7772b411c74925ca", "raw.npy": "cba39b9e7ac247e060fd49ac7aa78c6729130c8b632b8fb912773b16e78bf763", "cv_evidence.json": "e12ff37ca6271038439a759b57a1c155e703911efd6916b981edf50934cfca0a"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "062", "run_id": "E01", "created_at": "2026-12-04T13:18:07+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "陽性の見逃し増加より陰性の誤検出が減る", "changed_one_thing": "スコア閾値を0.40に上げる", "model": "Faster R-CNN MobileNetV3", "params": {"side": 512, "threshold": 0.4, "nms": 0.5, "flip": false, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.14929147660077718, 0.1236904126645322, 0.155438153961136], "oof_score": 0.14365229554056277, "late_score": null, "runtime_sec": 1.608673099981388, "peak_memory_mb": 960.5625, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+c2e94302d633", "inputs": {"E00/raw.npy": "cba39b9e7ac247e060fd49ac7aa78c6729130c8b632b8fb912773b16e78bf763"}, "artifacts": {"fold_info.json": "c49557e3cca125fc31aee76f3d92b75ea28f993a51fa1ceecb9d24023f5a38f1", "oof.npy": "1ef6540b236cee8cf15a2b428eed89f189507d0a016ac12167c1bd0cf36605e5", "cv_evidence.json": "93bfb9ebbb71fc5dab68bd1f62b3da1adbc7d75658ad14e7602236ed28a1d0f4"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "062", "run_id": "E02", "created_at": "2026-12-04T13:18:33+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "重複予測と近接病変の検出が減る", "changed_one_thing": "NMS IoU を0.35に下げる", "model": "Faster R-CNN MobileNetV3", "params": {"side": 512, "threshold": 0.25, "nms": 0.35, "flip": false, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.1635018954779312, 0.15645612485276797, 0.15221978984238177], "oof_score": 0.15714890295915226, "late_score": null, "runtime_sec": 1.7115471000142861, "peak_memory_mb": 952.2109375, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+2a6af0750707", "inputs": {"E00/raw.npy": "cba39b9e7ac247e060fd49ac7aa78c6729130c8b632b8fb912773b16e78bf763"}, "artifacts": {"fold_info.json": "47e2a4b7a89792f57206d176907cc948358fe160bc8833017160d33713d2e8ff", "oof.npy": "06971a2cfa93b848797fcf8a2966f29af4d63f4af405820f7edc6106f6b33cb6", "cv_evidence.json": "54a5b5cd207142775f72d3b93e2dcb292189d51a558a5771910da25d4d6656d7"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "062", "run_id": "E03", "created_at": "2026-12-04T13:30:24+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "高 IoU で小病変の位置精度が改善する", "changed_one_thing": "長辺768 px", "model": "Faster R-CNN MobileNetV3", "params": {"side": 768, "threshold": 0.25, "nms": 0.5, "flip": false, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.13925129410162104, 0.1488894030541416, 0.13654455344369507], "oof_score": 0.1411883429288603, "late_score": null, "runtime_sec": 2525.279895899992, "peak_memory_mb": 14245.60546875, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+7eb0103d248f", "inputs": {}, "artifacts": {"fold-0.pth": "c3ed996123c4668529daf74304a6a38d5ad6e8a4e941910ec7ac551377d3a4ea", "fold-1.pth": "2bd4ad24213c8561be189e96495c11b2cc5167cdb2ff6d31b5432b027f10794e", "fold-2.pth": "7f83095bad60e2fdbb9df9a8aa4e1229639e4b9fecc1ffe5fe610a533ad4b320", "fold_info.json": "1a1bbbab7bb006135602982f58fc19875386e611c8df0f3dd34fbbe89843c7db", "oof.npy": "77e8e8f033bc5f59470c186f44f83d13168ad6e5a479c9447fd8efb63ee9b628", "raw.npy": "966dfa3bf8e97efd2ff2262f3d456e82075463e41fdcefa10ca2e5dacd341936", "cv_evidence.json": "10713c954ecda6d0d0056c279af6a7e699d5214386dbc222ccf0291c364b1691"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "062", "run_id": "S00", "created_at": "2026-12-04T13:32:40+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "固定された親 run の OOF を再現する", "changed_one_thing": "親 run の再認証", "model": "Faster R-CNN MobileNetV3", "params": {"side": 512, "threshold": 0.25, "nms": 0.35, "flip": false, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.1635018954779312, 0.15645612485276797, 0.15221978984238177], "oof_score": 0.15714890295915226, "late_score": null, "runtime_sec": 1.1254083999956492, "peak_memory_mb": 990.28515625, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+f017a0129b6a", "inputs": {"E02/oof.npy": "06971a2cfa93b848797fcf8a2966f29af4d63f4af405820f7edc6106f6b33cb6"}, "artifacts": {"fold_info.json": "47e2a4b7a89792f57206d176907cc948358fe160bc8833017160d33713d2e8ff", "oof.npy": "06971a2cfa93b848797fcf8a2966f29af4d63f4af405820f7edc6106f6b33cb6", "cv_evidence.json": "6a7c8dede4b335184eb78b143dbe2edf1da6dfcbd166a63cf334985f42520cdd"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "062", "run_id": "S01", "created_at": "2026-12-04T13:34:31+09:00", "metric": "image_map", "greater_is_better": true, "data_version": "official Stage 2", "data_hash": "8de7a4005de81b879b3a8378d40ee2948a26e77688b183939d05ec5a19ea543d", "split_version": "pneumonia-group-v1", "split_hash": "9e7fea4af551da3ae2cd7c981d9898c1db2bbeccc9ef350f5392da2b12679d7e", "seed": 42, "hypothesis": "反転画像の候補で見逃しが減る", "changed_one_thing": "左右反転 TTA を追加", "model": "Faster R-CNN MobileNetV3", "params": {"side": 512, "threshold": 0.25, "nms": 0.35, "flip": true, "pretrained": "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5", "training": "frozen COCO backbone, SGD momentum 0.9", "epochs": 8, "batch": 4, "lr": 0.001, "weight_decay": 0.0001, "seed": 42, "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "final_fit": "all eligible train rows after isolated holdout"}, "fold_scores": [0.15336203069507862, 0.15128947731347397, 0.13574133354153653], "oof_score": 0.14591316034113413, "late_score": null, "runtime_sec": 79.25091879998217, "peak_memory_mb": 13809.7578125, "code_version": "98789941d4128ff9a52b6499fb0bc24efd4188f0+9ebbb3d750aa", "inputs": {"E00/raw.npy": "cba39b9e7ac247e060fd49ac7aa78c6729130c8b632b8fb912773b16e78bf763", "E00/fold-0.pth": "51221682f40deea93b2ec011c79220bf039791ec99ff4139cb9eaad400fb6661", "E00/fold-1.pth": "a2f1fb114b048410202b278e0b143242c962c1f9285a904d091434d908f93aa2", "E00/fold-2.pth": "c7e525662aafc908bc1c091dec6b41ec2e5fb105837b946c082475068c5e6c17", "E02/oof.npy": "06971a2cfa93b848797fcf8a2966f29af4d63f4af405820f7edc6106f6b33cb6"}, "artifacts": {"fold_info.json": "8ff425fb1b8891f889121e699b2dcf559e68ea4866fefa842f0221bf1a6f7529", "oof.npy": "8d60080663812ca612df23163f4bbfb2c865e3cd4307d3e541991555376d8f4d", "cv_evidence.json": "f4ad74e28e7785c37845e58faa80be729f300afafb4caf6f90bd0f9d64b2eb9c"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/notebooks/.gitkeep b/competitions/062-rsna-pneumonia-detection-challenge/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/p6-parent.txt b/competitions/062-rsna-pneumonia-detection-challenge/p6-parent.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a72c10cad8742790a6cc925592f8753307951ab
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/p6-parent.txt
+@@ -0,0 +1 @@
++E02
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/quality-gates.toml b/competitions/062-rsna-pneumonia-detection-challenge/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/report.md b/competitions/062-rsna-pneumonia-detection-challenge/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..44406f8d0144bcd87b55ac5f1f90780b4e0c7768
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/report.md
+@@ -0,0 +1,83 @@
++# #062 RSNA Pneumonia Detection Challenge
++
++## 確認済み
++
++- Stage 2 の定数提出は Public・Private ともに 0.00000。疎通確認として記録する。
++- 公式原本 SHA-256 は 133acacf95aa68c4d219124b17937f31cec073052096b9f9b122180df9d9af18。
++- 公式テスト 3,000 枚、開発 21,345 枚、隔離 5,337 枚。重複除外と詳分類別件数は準備時の manifest.json に保存した。
++
++## 矩形の分布
++
++採点対象の公式学習画像には陽性 6,012 枚、矩形 9,555 個がある。1画像あたりの矩形数と画像数は 1 個が 2,614 枚、2 個が 3,266 枚、3 個が 119 枚、4 個が 13 枚。矩形面積の画像面積に対する割合は第1四分位 3.6%、中央値 6.2%、第3四分位 10.2%。
++
++## 開発 OOF
++
++| Run | mAP | IoU 0.40 | 0.45 | 0.50 | 0.55 | 0.60 | 0.65 | 0.70 | 0.75 |
++|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
++| E00 | 0.14339 | 0.23471 | 0.21406 | 0.19024 | 0.16316 | 0.13344 | 0.10169 | 0.06943 | 0.04040 |
++| E01 | 0.14365 | 0.22537 | 0.20779 | 0.18718 | 0.16356 | 0.13759 | 0.10767 | 0.07456 | 0.04550 |
++| E02 | 0.15715 | 0.25893 | 0.23572 | 0.20877 | 0.17818 | 0.14526 | 0.11077 | 0.07545 | 0.04412 |
++| E03 | 0.14119 | 0.22613 | 0.20739 | 0.18640 | 0.16010 | 0.13240 | 0.10190 | 0.07188 | 0.04330 |
++
++| Run | 陽性・小矩形 2,336 枚 | 陽性・その他 2,473 枚 | 陰性・異常 9,456 枚の誤検出画像 | 陰性・正常 7,080 枚の誤検出画像 |
++|---|---:|---:|---:|---:|
++| E00 | 0.07368 | 0.36997 | 2,638 | 134 |
++| E01 | 0.03677 | 0.31827 | 1,240 | 28 |
++| E02 | 0.07212 | 0.41362 | 2,638 | 134 |
++| E03 | 0.06675 | 0.34635 | 2,283 | 79 |
++
++閾値を 0.40 に上げると、誤検出した陰性画像は 2,772 枚から 1,268 枚に減少した。陽性側もスコアを落とし、全体の差は +0.00026 にとどまった。NMS IoU を 0.35 に下げると、誤検出画像数が同じまま、最小真値矩形が画像面積の 5% 以上の陽性でスコアが +0.04365、全体 mAP が +0.01376 上がった。
++
++IoU 0.50 で照合すると、E02 は E00 より陽性画像の誤検出矩形を 971 件、陰性画像の誤検出矩形を 501 件減らし、真値矩形の見逃しを 153 件増やした。
++
++768 px の E03 は E00 より全体の IoU 0.75 で +0.00290、全体 mAP で −0.00220、小矩形陽性の mAP で −0.00693 だった。高い IoU 閾値では一部改善したが、小矩形の効果は条件間で一貫しなかった。
++
++## P5–P6 上位解法と比較の登録
++
++P4 の保存 OOF 再採点で E02 を採用した。E03 の OOF mAP は 0.14119。
++
++- 1 位の Pan・Cadrin-Chênevert は RetinaNet と Deformable Relation Network などの異なる検出器を組み合わせた。複数の出力から候補を統合する設計を参照した。[著者の実装](https://github.com/i-pan/kaggle-rsna18)
++- 3 位の Cheng は RetinaNet を用い、学習時の小さな回転が予測する矩形サイズに与える影響も検討した。[著者の writeup](https://www.kaggle.com/c/rsna-pneumonia-detection-challenge/discussion/70632) · [著者の実装](https://github.com/pmcheng/rsna-pneumonia)
++- 16bit.ai / Layer 6 は Mask R-CNN、YOLOv3、Faster R-CNN と画像分類器を組み合わせた。左右反転 TTA も探索し、予備結果では効果が見られなかったと報告した。[著者の解法資料](https://layer6.ai/wp-content/uploads/2018/12/16bit_layer6_RSNA_Pneumonia_Detection_Challenge_Winner_Documentation.pdf#page=6)
++
++S00 は E02 の固定 OOF を再採点する対照。S01 は同じ fold モデルで左右反転した画像を追加推論し、元座標へ戻した候補と元画像の候補を結合してスコア 0.25、NMS IoU 0.35 で統合する。同一モデルの推論時反転に効果があるかを比較し、差が 0.002 以内なら S00 を採用する。
++
++| Run | 全体 mAP | 小矩形 mAP | その他の陽性 mAP | 陰性・異常の誤検出画像 | 陰性・正常の誤検出画像 |
++|---|---:|---:|---:|---:|---:|
++| S00 | 0.15715 | 0.07212 | 0.41362 | 2,638 | 134 |
++| S01 | 0.14591 | 0.08086 | 0.41021 | 3,194 | 244 |
++
++S01 の IoU 0.40〜0.75 のスコアは順に 0.24778、0.22376、0.19659、0.16404、0.13122、0.09921、0.06568、0.03902。評価 IoU 0.50 で見逃し矩形が 169 件減り、誤検出矩形が 1,594 件増えた。小矩形陽性では改善したが、全体 mAP が 0.01124 低下したため S00 を採用した。
++
++## P7 隔離ホールドアウト
++
++採用構成は 512 px、スコア閾値 0.25、NMS IoU 0.35、反転なし。開発 21,345 枚で学習し、隔離 5,337 枚を評価した。mAP は 0.15419 で、開発 OOF との差は −0.00296。IoU 0.40〜0.75 のスコアは順に 0.25492、0.23093、0.20426、0.17581、0.14591、0.10730、0.07186、0.04252 だった。
++
++| 区分 | 画像数 | 採点対象画像数 | mAP |
++|---|---:|---:|---:|
++| 陽性・小矩形 | 568 | 568 | 0.06932 |
++| 陽性・その他 | 635 | 635 | 0.43115 |
++| 陰性・異常 | 2,363 | 778 | 0.00000 |
++| 陰性・正常 | 1,771 | 50 | 0.00000 |
++
++## Stage 2 の最終提出
++
++採用構成を適格な学習画像全 26,682 枚で再学習した。F00 の保存モデルを再ロードして提出を再生成し、CSV の SHA-256 が一致することを確認した。公式サンプルに対して 3,000 ID の集合と順序が一致し、935 枚に予測矩形が残った。
++
++| 評価 | mAP |
++|---|---:|
++| 開発 OOF | 0.15715 |
++| 隔離ホールドアウト | 0.15419 |
++| Kaggle Public | 0.11111 |
++| Kaggle Private | 0.08794 |
++
++Kaggle の Public と Private はともに隔離ホールドアウトを下回った。公式テストの正解を使った誤差の内訳は未検証。
++
++- 提出日時は 2026-12-04 14:14 JST、メッセージは `kumite-062 F00 E02 no-flip Stage 2`。
++- 提出 CSV の SHA-256 は `d30f79259c6d349bde0f4e2ab45d363b6dff8e6ae7d2f01cd46009a35aaffa99`。
++- 採用モデルの SHA-256 は `24bbda6cedd6007e4163f51e64fa6897f053606ab9ce197560d04c0517377823`。
++- スコア閾値を上げる変更は陰性画像の誤検出を減らしたが、小矩形陽性の検出性能も下げた。強めの NMS は全体指標を改善したが、低い IoU 閾値での改善が大きかった。未知のデータで再利用する際も、陰性画像の誤検出と陽性画像内の見逃しを個別に確認する。[K034](../../knowledge/K034-nms-threshold-for-dense-detection.md)
++
++## 成果物の保管
++
++整理直前は C に 20.27 GB、D に公式 ZIP 3.10 GB を使用した。2 回の準備で同じ SHA-256 を得た画素キャッシュ 17.51 GB と、モデル公開後に不要になった再開用チェックポイント 1.53 GB を整理した。固定分割の manifest と行データ、候補ボックスと OOF、採用重み、選定と Kaggle 採点の証跡は保持した。
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/src/.gitkeep b/competitions/062-rsna-pneumonia-detection-challenge/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/src/experiment.py b/competitions/062-rsna-pneumonia-detection-challenge/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa30e47fa23c95f6764b1744728b974b4450cdee
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/src/experiment.py
+@@ -0,0 +1,455 @@
++"""患者グループ CV から最終提出までを Quality Gate v2 に接続する。"""
++
++import argparse
++import csv
++import hashlib
++import json
++import time
++from dataclasses import asdict, dataclass, replace
++from io import BytesIO
++from pathlib import Path
++
++import numpy as np
++import torch
++import torchvision
++from model import (
++    BATCH,
++    EPOCHS,
++    LR,
++    MAX_BOXES,
++    WEIGHT_DECAY,
++    create_model,
++    detections,
++    fit,
++    postprocess,
++    predict,
++)
++from prepare import CACHE_SIDE, COMP, SEED, SPLIT, versions
++
++from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.detection import match_counts
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, checked_bytes, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++OUTPUT = COMP / "outputs"
++THRESHOLDS = (0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
++WEIGHT_SHA256 = "907ea3f91ff92242bc1baea8049276a3e76bca48ce7560bd268cc029f37977b5"
++
++
++@dataclass(frozen=True)
++class Recipe:
++    side: int = 512
++    threshold: float = 0.25
++    nms: float = 0.50
++    flip: bool = False
++
++
++P4 = {
++    "E00": Recipe(),
++    "E01": Recipe(threshold=0.40),
++    "E02": Recipe(nms=0.35),
++    "E03": Recipe(side=768),
++}
++DETAILS = {
++    "E00": ("位置と陰性画像の誤検出を比較する基準", "512 px Faster R-CNN"),
++    "E01": ("陽性の見逃し増加より陰性の誤検出が減る", "スコア閾値を0.40に上げる"),
++    "E02": ("重複予測と近接病変の検出が減る", "NMS IoU を0.35に下げる"),
++    "E03": ("高 IoU で小病変の位置精度が改善する", "長辺768 px"),
++    "S00": ("固定された親 run の OOF を再現する", "親 run の再認証"),
++    "S01": ("反転画像の候補で見逃しが減る", "左右反転 TTA を追加"),
++}
++
++
++@dataclass(frozen=True)
++class Prepared:
++    digest: str
++    rows: list[dict]
++    pixels: np.ndarray
++
++
++def load_prepared(path: Path, archive: Path) -> Prepared:
++    payload = (path / "manifest.json").read_bytes()
++    manifest = json.loads(payload)
++    if manifest["source"] != versions() or manifest["split"] != SPLIT:
++        raise ValueError("Prepared generator, split or runtime differs")
++    if file_sha256(archive) != manifest["official"]:
++        raise ValueError("Official archive fingerprint differs")
++    rows = json.loads(checked_bytes(path / "rows.json", manifest["files"]["rows.json"]))
++    pixel_path = path / "pixels.npy"
++    if file_sha256(pixel_path) != manifest["files"]["pixels.npy"]:
++        raise ValueError("Pixel cache fingerprint differs")
++    pixels = np.load(pixel_path, mmap_mode="r", allow_pickle=False)
++    if pixels.dtype != np.uint8 or pixels.shape != (len(rows), CACHE_SIDE, CACHE_SIDE):
++        raise ValueError("Invalid pixel cache")
++    return Prepared(hashlib.sha256(payload).hexdigest(), rows, pixels)
++
++
++def image_scores(boxes: list, array: np.ndarray) -> np.ndarray | None:
++    truth = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
++    p = detections(array).astype(np.float64)
++    if not len(truth) and not len(p):
++        return None
++    matches = np.array(match_counts(truth, p[:, :4], p[:, 4], THRESHOLDS))
++    return matches / (len(truth) + len(p) - matches)
++
++
++def audit(rows: list[dict], ids: np.ndarray, values: np.ndarray) -> dict[str, dict[str, object]]:
++    by_group: dict[str, list[np.ndarray | None]] = {"all": []}
++    for i, array in zip(ids, values, strict=True):
++        record = rows[int(i)]
++        boxes = record["boxes"]
++        pred = detections(array)
++        if (pred[:, 2] > record["width"]).any() or (pred[:, 3] > record["height"]).any():
++            raise ValueError("Prediction exceeds original image bounds")
++        result = image_scores(boxes, array)
++        by_group["all"].append(result)
++        group = record["class"]
++        if boxes:
++            area = np.array(boxes)
++            area_fraction = (
++                (area[:, 2:] - area[:, :2]).prod(axis=1) / (record["width"] * record["height"])
++            ).min()
++            group = "positive_small" if area_fraction < 0.05 else "positive_large"
++        by_group.setdefault(group, []).append(result)
++    report: dict[str, dict[str, object]] = {}
++    for name, group_values in by_group.items():
++        scored = [v for v in group_values if v is not None]
++        report[name] = {
++            "rows": len(group_values),
++            "scored": len(scored),
++            "map": float(np.mean(scored)) if scored else None,
++            "iou_scores": np.mean(scored, axis=0).tolist() if scored else None,
++        }
++    return report
++
++
++def post_all(values: np.ndarray, recipe: Recipe) -> np.ndarray:
++    return np.stack([postprocess(p, recipe.threshold, recipe.nms) for p in values])
++
++
++def settings(recipe: Recipe, digest: str) -> dict[str, object]:
++    return {
++        **asdict(recipe),
++        "pretrained": digest,
++        "training": "frozen COCO backbone, SGD momentum 0.9",
++        "epochs": EPOCHS,
++        "batch": BATCH,
++        "lr": LR,
++        "weight_decay": WEIGHT_DECAY,
++        "seed": SEED,
++        "torch": str(torch.__version__),
++        "torchvision": torchvision.__version__,
++        "final_fit": "all eligible train rows after isolated holdout",
++    }
++
++
++def source(data: Prepared, recipe: Recipe, digest: str, parent: str | None) -> SourceSpec:
++    local = Path(__file__).parent.relative_to(REPO_ROOT).as_posix()
++    shared = (
++        "__init__",
++        "checks",
++        "crossfit",
++        "cv_run",
++        "detection",
++        "experiments",
++        "paths",
++        "provenance",
++        "quality_gates",
++        "runs",
++        "source_audit",
++    )
++    return SourceSpec(
++        REPO_ROOT,
++        (
++            "uv.lock",
++            *(f"src/kumite/{name}.py" for name in shared),
++            *(f"{local}/{name}.py" for name in ("experiment", "model", "prepare")),
++        ),
++        {"parent": parent, "split": SPLIT},
++        ("src", local),
++        execution=ExecutionContract(data.digest, settings(recipe, digest)),
++    )
++
++
++def plan_for(
++    stage: str, digest: str, parent: str | None
++) -> tuple[SelectionPlan, dict[str, Recipe]]:
++    if stage == "p4":
++        recipes = P4
++    else:
++        if parent is None:
++            raise ValueError("Missing P6 parent")
++        recipes = {"S00": P4[parent], "S01": replace(P4[parent], flip=True)}
++    config = {"parent": parent, "recipes": {r: settings(v, digest) for r, v in recipes.items()}}
++    return SelectionPlan(tuple(recipes), 0.002, config), recipes
++
++
++def submission(path: Path, rows: list[dict], ids: np.ndarray, values: np.ndarray) -> None:
++    with path.open("x", newline="", encoding="utf-8") as stream:
++        writer = csv.writer(stream)
++        writer.writerow(["patientId", "PredictionString"])
++        for i, boxes in zip(ids, values, strict=True):
++            predictions = []
++            for x1, y1, x2, y2, score in detections(boxes):
++                predictions.extend(f"{v:.8f}" for v in (score, x1, y1, x2 - x1, y2 - y1))
++            writer.writerow([rows[int(i)]["id"], " ".join(predictions)])
++
++
++def main() -> None:
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("action", choices=("cv", "select", "export"))
++    cli.add_argument("--archive", required=True, type=Path)
++    cli.add_argument("--weights", type=Path, default=OUTPUT / "coco.pth")
++    cli.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    cli.add_argument("--run")
++    args = cli.parse_args()
++    if args.action != "select" and not args.run:
++        cli.error("--run is required")
++    if args.action == "export" and (args.stage != "p6" or args.run != "F00"):
++        cli.error("The isolated holdout is reserved for F00")
++    digest = file_sha256(args.weights)
++    if digest != WEIGHT_SHA256:
++        raise ValueError("Unexpected official torchvision weight fingerprint")
++    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
++    if not torch.cuda.is_available():
++        torch.set_num_threads(4)
++    data = load_prepared(OUTPUT / "prepared", args.archive)
++    dev = np.array([i for i, row in enumerate(data.rows) if row["fold"] >= 0])
++    splits = folds_to_splits(np.array([data.rows[i]["fold"] for i in dev]))
++    shape = (len(dev), MAX_BOXES, 5)
++
++    def score(ids: np.ndarray, values: np.ndarray) -> float:
++        result = audit(data.rows, ids, values)
++        value = result["all"]["map"]
++        if not isinstance(value, float):
++            raise ValueError("No scorable images")
++        return value
++
++    assess = dense_oof(dev, splits, score, expected_shape=shape, data_hash=data.digest)
++    store = RunStore(COMP)
++    parent = None
++    receipt = OUTPUT / "selection.json"
++    if args.stage == "p6":
++        p4_plan, _ = plan_for("p4", digest, None)
++        verified = verify_selection(store, p4_plan, receipt, assess)
++        parent = (COMP / "p6-parent.txt").read_text(encoding="utf-8").strip()
++        if parent != verified.winner:
++            raise ValueError("P6 parent differs from P4 winner")
++        verify_parent_execution(
++            store, parent, ExecutionContract(data.digest, settings(P4[parent], digest))
++        )
++        receipt = OUTPUT / "selection-p6.json"
++    plan, recipes = plan_for(args.stage, digest, parent)
++    if args.action == "select":
++        write_selection(receipt, select_runs(store, plan, assess))
++        return
++    if args.action == "cv":
++        run = args.run
++        recipe = recipes[run]
++        declared = source(data, recipe, digest, parent)
++        model_run = "E03" if recipe.side == 768 else "E00"
++        dependencies: dict[str, str] = {}
++        if run in ("E01", "E02", "S01"):
++            dependencies.update(store.input_hashes(model_run, "raw.npy"))
++        if run == "S01":
++            for k in range(3):
++                dependencies.update(store.input_hashes(model_run, f"fold-{k}.pth"))
++        if parent:
++            dependencies.update(store.input_hashes(parent, "oof.npy"))
++
++        def artifact(dependency: str, name: str) -> bytes:
++            return checked_bytes(
++                store.artifact_path(dependency, name), dependencies[f"{dependency}/{name}"]
++            )
++
++        started = time.perf_counter()
++        with reserve_cv(store, run, declared, dependencies, plan) as (reservation, evidence):
++            checkpoints = (
++                OUTPUT
++                / "training"
++                / hashlib.sha256((evidence.source + data.digest + run).encode()).hexdigest()
++            )
++            checkpoints.mkdir(parents=True, exist_ok=True)
++            raw = np.zeros(shape, dtype=np.float32)
++            fixed = None
++            if run == "S00" and parent:
++                fixed = np.load(BytesIO(artifact(parent, "oof.npy")), allow_pickle=False)
++            elif run in ("E01", "E02", "S01"):
++                raw = np.load(BytesIO(artifact(model_run, "raw.npy")), allow_pickle=False)
++            fold_numbers = {int(valid[0]): k for k, (_, valid) in enumerate(splits)}
++
++            def fold(train: np.ndarray, valid: np.ndarray) -> FoldOutput:
++                k = fold_numbers[int(valid[0])]
++                ids = dev[valid]
++                if fixed is not None:
++                    result = fixed[valid]
++                elif run == "S01":
++                    model = create_model(recipe.side).to(device)
++                    model.load_state_dict(
++                        torch.load(
++                            BytesIO(artifact(model_run, f"fold-{k}.pth")),
++                            map_location=device,
++                            weights_only=True,
++                        )
++                    )
++                    mirrored = predict(
++                        model, data.pixels, data.rows, ids, recipe.side, device, flip=True
++                    )
++                    result = post_all(np.concatenate((raw[valid], mirrored), axis=1), recipe)
++                else:
++                    if run in ("E00", "E03"):
++                        model = fit(
++                            data.pixels,
++                            data.rows,
++                            dev[train],
++                            recipe.side,
++                            args.weights,
++                            device,
++                            checkpoint=checkpoints / f"resume-{k}.pth",
++                        )
++                        torch.save(model.state_dict(), checkpoints / f"fold-{k}.pth")
++                        raw[valid] = predict(
++                            model, data.pixels, data.rows, ids, recipe.side, device
++                        )
++                    result = post_all(raw[valid], recipe)
++                return FoldOutput(result, np.empty(0), audit(data.rows, ids, result))
++
++            results = cross_fit_splits(len(dev), splits, fold)
++            evaluation = Evaluation(
++                "062",
++                "image_map",
++                True,
++                score,
++                data.digest,
++                SPLIT,
++                array_sha256(split_roles(len(dev), splits)),
++                SEED,
++            )
++
++            def write_cv(path: Path) -> None:
++                if run in ("E00", "E03"):
++                    import shutil
++
++                    np.save(path / "raw.npy", raw)
++                    for k in range(3):
++                        shutil.copyfile(checkpoints / f"fold-{k}.pth", path / f"fold-{k}.pth")
++
++            publish_cv_run(
++                store,
++                reservation,
++                evaluation,
++                Trial(
++                    *DETAILS[run],
++                    "Faster R-CNN MobileNetV3",
++                    "official Stage 2",
++                    params=settings(recipe, digest),
++                    inputs=dependencies,
++                ),
++                dev,
++                splits,
++                results,
++                time.perf_counter() - started,
++                write_cv,
++                save_query=False,
++                gate=(declared, evidence, shape),
++            )
++        return
++
++    chosen = verify_selection(store, plan, receipt, assess)
++    recipe = recipes[chosen.winner]
++    declared = source(data, recipe, digest, parent)
++    holdout = np.array([i for i, row in enumerate(data.rows) if row["fold"] == -1])
++    all_train = np.sort(np.concatenate((dev, holdout)))
++    test = np.array([i for i, row in enumerate(data.rows) if row["partition"] == "test"])
++    selection_digest = file_sha256(receipt)
++
++    def infer(model, ids: np.ndarray) -> np.ndarray:
++        raw = predict(model, data.pixels, data.rows, ids, recipe.side, device)
++        if recipe.flip:
++            mirrored = predict(model, data.pixels, data.rows, ids, recipe.side, device, flip=True)
++            raw = np.concatenate((raw, mirrored), axis=1)
++        return post_all(raw, recipe)
++
++    def holdout_evidence(values: np.ndarray) -> dict[str, object]:
++        return {
++            "rows_sha256": array_sha256(holdout),
++            "selection": selection_digest,
++            "audit": audit(data.rows, holdout, values),
++        }
++
++    def write(path: Path, _winner: object) -> None:
++        for role, training in (("holdout", dev), ("final", all_train)):
++            checkpoint_dir = (
++                OUTPUT
++                / "training"
++                / hashlib.sha256(
++                    (declared.snapshot() + selection_digest + role).encode()
++                ).hexdigest()
++            )
++            checkpoint_dir.mkdir(parents=True, exist_ok=True)
++            model = fit(
++                data.pixels,
++                data.rows,
++                training,
++                recipe.side,
++                args.weights,
++                device,
++                checkpoint=checkpoint_dir / "resume.pth",
++            )
++            if role == "holdout":
++                values = infer(model, holdout)
++                np.save(path / "holdout.npy", values)
++                (path / "holdout.json").write_text(
++                    json.dumps(holdout_evidence(values)), encoding="utf-8"
++                )
++            else:
++                torch.save(model.state_dict(), path / "model.pth")
++                submission(path / "submission.csv", data.rows, test, infer(model, test))
++
++    def validate(path: Path) -> None:
++        saved = np.load(path / "holdout.npy", allow_pickle=False)
++        if file_sha256(receipt) != selection_digest or json.loads(
++            (path / "holdout.json").read_bytes()
++        ) != holdout_evidence(saved):
++            raise ValueError("Holdout replay differs")
++        model = create_model(recipe.side).to(device)
++        model.load_state_dict(
++            torch.load(path / "model.pth", map_location=device, weights_only=True)
++        )
++        import tempfile
++
++        with tempfile.TemporaryDirectory(dir=path) as folder:
++            replay = Path(folder) / "submission.csv"
++            submission(replay, data.rows, test, infer(model, test))
++            if file_sha256(replay) != file_sha256(path / "submission.csv"):
++                raise ValueError("Saved model submission differs")
++
++    publish_export(
++        store,
++        args.run,
++        plan=plan,
++        receipt=receipt,
++        assess=assess,
++        source=declared,
++        write=write,
++        validate_outputs=validate,
++        required_outputs=("holdout.npy", "holdout.json", "model.pth", "submission.csv"),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/src/model.py b/competitions/062-rsna-pneumonia-detection-challenge/src/model.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..20e7a99bc012313479d5002274ae9f9306f28d57
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/src/model.py
+@@ -0,0 +1,217 @@
++"""CPU/CUDA での矩形検出と共通の候補後処理。"""
++
++from pathlib import Path
++
++import numpy as np
++import torch
++from prepare import CACHE_SIDE, SEED, box_scale, size_for
++from torch import Tensor
++from torchvision.models.detection import fasterrcnn_mobilenet_v3_large_320_fpn
++from torchvision.models.detection.faster_rcnn import FasterRCNN, FastRCNNPredictor
++from torchvision.ops import nms
++
++MAX_BOXES = 100
++EPOCHS = 8
++BATCH = 4
++LR = 0.001
++WEIGHT_DECAY = 0.0001
++
++
++def create_model(size: int, weights: Path | None = None) -> FasterRCNN:
++    model = fasterrcnn_mobilenet_v3_large_320_fpn(
++        weights=None,
++        weights_backbone=None,
++        min_size=size,
++        max_size=size,
++        box_score_thresh=0.01,
++        box_nms_thresh=1.0,
++        box_detections_per_img=MAX_BOXES,
++    )
++    if weights is not None:
++        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
++    predictor = model.roi_heads.box_predictor
++    if not isinstance(predictor, FastRCNNPredictor):
++        raise TypeError("Unexpected torchvision box predictor")
++    model.roi_heads.box_predictor = FastRCNNPredictor(predictor.cls_score.in_features, 2)
++    return model
++
++
++def flip_boxes(boxes: np.ndarray, width: int) -> np.ndarray:
++    flipped = boxes.copy()
++    flipped[:, [0, 2]] = width - boxes[:, [2, 0]]
++    return flipped
++
++
++def pack(boxes: np.ndarray, confidence: np.ndarray) -> np.ndarray:
++    if len(boxes) > MAX_BOXES:
++        raise ValueError("Too many candidates for padded OOF")
++    result = np.zeros((MAX_BOXES, 5), dtype=np.float32)
++    result[: len(boxes), :4] = boxes
++    result[: len(boxes), 4] = confidence
++    return result
++
++
++def detections(values: np.ndarray) -> np.ndarray:
++    if values.ndim != 2 or values.shape[1] != 5 or not np.isfinite(values).all():
++        raise ValueError("Invalid detection array")
++    conf = values[:, 4]
++    boxes = values[conf > 0]
++    if (
++        (conf < 0).any()
++        or (conf > 1).any()
++        or (values[conf == 0, :4] != 0).any()
++        or (boxes[:, :4] < 0).any()
++        or (boxes[:, 2:4] <= boxes[:, :2]).any()
++    ):
++        raise ValueError("Invalid detection coordinates or confidence")
++    return boxes
++
++
++def postprocess(values: np.ndarray, threshold: float, overlap: float) -> np.ndarray:
++    rows = detections(values)
++    rows = rows[rows[:, 4] >= threshold]
++    indices = nms(torch.from_numpy(rows[:, :4]), torch.from_numpy(rows[:, 4]), overlap)
++    kept = rows[indices.numpy()[:MAX_BOXES]]
++    return pack(kept[:, :4], kept[:, 4])
++
++
++def batch_images(
++    pixels: np.ndarray,
++    records: list[dict],
++    rows: np.ndarray,
++    side: int,
++    device: torch.device,
++    *,
++    flip: bool = False,
++    include_targets: bool = False,
++) -> tuple[list[Tensor], list[dict[str, Tensor]]]:
++    data = torch.as_tensor(pixels[rows], device=device).unsqueeze(1).float() / 255
++    images, targets = [], []
++    for pixel, i in zip(data, rows, strict=True):
++        row = records[int(i)]
++        width, height = row["width"], row["height"]
++        cache_w, cache_h = size_for(width, height, CACHE_SIDE)
++        w, h = size_for(width, height, side)
++        image = pixel[:, :cache_h, :cache_w].unsqueeze(0)
++        if (w, h) != (cache_w, cache_h):
++            image = torch.nn.functional.interpolate(
++                image, size=(h, w), mode="bilinear", align_corners=False, antialias=True
++            )
++        image = image.squeeze(0).expand(3, -1, -1)
++        images.append(image.flip(-1) if flip else image)
++        if not include_targets:
++            continue
++        boxes = box_scale(np.asarray(row["boxes"]).reshape(-1, 4), width, height, side)
++        targets.append(
++            {
++                "boxes": torch.from_numpy(boxes).to(device),
++                "labels": torch.ones(len(boxes), dtype=torch.int64, device=device),
++            }
++        )
++    return images, targets
++
++
++def fit(
++    pixels: np.ndarray,
++    records: list[dict],
++    rows: np.ndarray,
++    size: int,
++    weights: Path | None,
++    device: torch.device,
++    *,
++    epochs: int = EPOCHS,
++    checkpoint: Path | None = None,
++) -> FasterRCNN:
++    torch.manual_seed(SEED)
++    if device.type == "cuda":
++        torch.set_float32_matmul_precision("high")
++    generator = np.random.default_rng(SEED)
++    model = create_model(size, weights).to(device)
++    # COCO による特徴抽出器を固定して、各 fold で検出ヘッドだけを適合する。
++    model.backbone.requires_grad_(False)
++    optimizer = torch.optim.SGD(
++        [p for p in model.parameters() if p.requires_grad],
++        lr=LR,
++        momentum=0.9,
++        weight_decay=WEIGHT_DECAY,
++    )
++    start_epoch = 0
++    if checkpoint is not None and checkpoint.is_file():
++        saved = torch.load(checkpoint, map_location=device, weights_only=True)
++        model.load_state_dict(saved["model"])
++        optimizer.load_state_dict(saved["optimizer"])
++        torch.set_rng_state(saved["rng"].cpu())
++        if device.type == "cuda":
++            torch.cuda.set_rng_state(saved["cuda_rng"].cpu())
++        start_epoch = saved["epoch"]
++        for _ in range(start_epoch):
++            generator.permutation(rows)
++    for epoch in range(start_epoch, epochs):
++        model.train()
++        model.backbone.eval()
++        order = generator.permutation(rows)
++        total = torch.zeros((), device=device)
++        for start in range(0, len(order), BATCH):
++            images, targets = batch_images(
++                pixels, records, order[start : start + BATCH], size, device, include_targets=True
++            )
++            optimizer.zero_grad(set_to_none=True)
++            losses = model(images, targets)
++            loss = sum(losses.values())
++            if not isinstance(loss, Tensor):
++                raise ValueError("Detector did not return training losses")
++            loss.backward()
++            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=5.0)
++            optimizer.step()
++            total += loss.detach()
++        if not torch.isfinite(total):
++            raise ValueError("Nonfinite training loss")
++        print(
++            f"epoch {epoch + 1}/{epochs} loss={total.item() / ((len(order) + BATCH - 1) // BATCH):.5f}",
++            flush=True,
++        )
++        if checkpoint is not None:
++            next_file = checkpoint.with_suffix(".tmp")
++            torch.save(
++                {
++                    "model": model.state_dict(),
++                    "optimizer": optimizer.state_dict(),
++                    "rng": torch.get_rng_state(),
++                    "cuda_rng": torch.cuda.get_rng_state() if device.type == "cuda" else None,
++                    "epoch": epoch + 1,
++                },
++                next_file,
++            )
++            next_file.replace(checkpoint)
++    return model
++
++
++@torch.inference_mode()
++def predict(
++    model: FasterRCNN,
++    pixels: np.ndarray,
++    records: list[dict],
++    rows: np.ndarray,
++    side: int,
++    device: torch.device,
++    *,
++    flip: bool = False,
++) -> np.ndarray:
++    model.eval()
++    result = []
++    for start in range(0, len(rows), BATCH):
++        subset = rows[start : start + BATCH]
++        images, _ = batch_images(pixels, records, subset, side, device, flip=flip)
++        for i, prediction in zip(subset, model(images), strict=True):
++            row = records[int(i)]
++            width, height = row["width"], row["height"]
++            w, h = size_for(width, height, side)
++            boxes = prediction["boxes"].cpu().numpy()
++            if flip:
++                boxes = flip_boxes(boxes, w)
++            boxes *= [width / w, height / h, width / w, height / h]
++            boxes[:, [0, 2]] = np.clip(boxes[:, [0, 2]], 0, width)
++            boxes[:, [1, 3]] = np.clip(boxes[:, [1, 3]], 0, height)
++            valid = (boxes[:, 2:] > boxes[:, :2]).all(axis=1)
++            result.append(pack(boxes[valid], prediction["scores"].cpu().numpy()[valid]))
++    return np.stack(result)
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/src/prepare.py b/competitions/062-rsna-pneumonia-detection-challenge/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a77f74de0445a0e24f2bbe6a54d202e892041f30
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/src/prepare.py
+@@ -0,0 +1,262 @@
++"""Stage 2 の公式 DICOM とアノテーションを監査して固定する。"""
++
++import argparse
++import csv
++import hashlib
++import io
++import json
++import tempfile
++from collections import Counter
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path, PurePosixPath
++from zipfile import ZipFile
++
++import numpy as np
++import PIL
++import pydicom
++import sklearn
++from PIL import Image
++from pydicom.pixels.processing import apply_modality_lut
++from sklearn.model_selection import StratifiedGroupKFold
++
++from kumite.provenance import array_sha256, file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++SEED = 42
++SPLIT = "pneumonia-group-v1"
++CACHE_SIDE = 768
++LABELS = "stage_2_train_labels.csv"
++CLASSES = "stage_2_detailed_class_info.csv"
++SAMPLE = "stage_2_sample_submission.csv"
++
++
++def versions() -> dict[str, str]:
++    return {
++        "numpy": np.__version__,
++        "pydicom": pydicom.__version__,
++        "pillow": PIL.__version__,
++        "sklearn": sklearn.__version__,
++        "generator": file_sha256(Path(__file__)),
++    }
++
++
++def normal_pixels(values: np.ndarray, photometric: str) -> np.ndarray:
++    if values.ndim != 2 or photometric not in ("MONOCHROME1", "MONOCHROME2"):
++        raise ValueError("Expected a single monochrome DICOM image")
++    if not np.isfinite(values).all():
++        raise ValueError("Nonfinite DICOM pixels")
++    lo, hi = np.percentile(values, [1, 99])
++    if hi <= lo:
++        return np.zeros(values.shape, dtype=np.uint8)
++    normalized = np.clip((values.astype(np.float32) - lo) / (hi - lo), 0, 1)
++    if photometric == "MONOCHROME1":
++        normalized = 1 - normalized
++    return np.rint(255 * normalized).astype(np.uint8)
++
++
++def size_for(width: int, height: int, side: int) -> tuple[int, int]:
++    longest = max(width, height)
++    return max(1, round(width * side / longest)), max(1, round(height * side / longest))
++
++
++def box_scale(boxes: np.ndarray, width: int, height: int, side: int) -> np.ndarray:
++    new_w, new_h = size_for(width, height, side)
++    return (boxes * [new_w / width, new_h / height, new_w / width, new_h / height]).astype(
++        np.float32
++    )
++
++
++def read_csv(archive: ZipFile, name: str) -> list[dict[str, str]]:
++    return list(csv.DictReader(io.StringIO(archive.read(name).decode("utf-8-sig"))))
++
++
++def inventory(archive: ZipFile) -> dict[str, dict[str, str]]:
++    entries = archive.infolist()
++    if sum(entry.file_size for entry in entries) > 8_000_000_000:
++        raise ValueError("DICOM archive exceeds uncompressed budget")
++    if len({entry.filename for entry in entries}) != len(entries):
++        raise ValueError("Duplicate archive member")
++    result: dict[str, dict[str, str]] = {"train": {}, "test": {}}
++    for entry in entries:
++        name = PurePosixPath(entry.filename)
++        if name.is_absolute() or ".." in name.parts:
++            raise ValueError("Unsafe archive member")
++        for partition in result:
++            if (
++                len(name.parts) == 2
++                and name.parts[0] == f"stage_2_{partition}_images"
++                and name.suffix == ".dcm"
++            ):
++                result[partition][name.stem] = entry.filename
++    return result
++
++
++def grouped(rows: list[dict]) -> list[int]:
++    parent = list(range(len(rows)))
++
++    def root(i: int) -> int:
++        while parent[i] != i:
++            parent[i] = parent[parent[i]]
++            i = parent[i]
++        return i
++
++    keys: dict[tuple[str, str], int] = {}
++    for i, row in enumerate(rows):
++        for field in ("pixels", "patient"):
++            value = row[field]
++            if value:
++                prior = keys.setdefault((field, value), i)
++                parent[root(i)] = root(prior)
++    return [root(i) for i in range(len(rows))]
++
++
++def split_rows(rows: list[dict]) -> None:
++    groups = np.asarray(grouped(rows))
++    test_groups = {groups[i] for i, row in enumerate(rows) if row["partition"] == "test"}
++    eligible = np.array(
++        [
++            i
++            for i, row in enumerate(rows)
++            if row["partition"] == "train" and groups[i] not in test_groups
++        ]
++    )
++    labels = np.array([row["class"] for row in rows])
++    hold_split = StratifiedGroupKFold(5, shuffle=True, random_state=SEED)
++    dev, hold = next(hold_split.split(eligible, labels[eligible], groups[eligible]))
++    for i, row in enumerate(rows):
++        row["group"], row["fold"] = int(groups[i]), -2
++    for i in eligible[hold]:
++        rows[i]["fold"] = -1
++    dev_indices = eligible[dev]
++    folds = StratifiedGroupKFold(3, shuffle=True, random_state=SEED)
++    for fold, (_, val) in enumerate(
++        folds.split(dev_indices, labels[dev_indices], groups[dev_indices])
++    ):
++        for i in dev_indices[val]:
++            rows[i]["fold"] = fold
++    if any(
++        set(labels[[i for i, row in enumerate(rows) if row["fold"] == fold]])
++        != set(labels[eligible])
++        for fold in (-1, 0, 1, 2)
++    ):
++        raise ValueError("A partition lacks a detailed class")
++    seen: dict[int, int] = {}
++    for row in rows:
++        if row["fold"] >= -1 and seen.setdefault(row["group"], row["fold"]) != row["fold"]:
++            raise ValueError("Patient or image group crossed evaluation partitions")
++
++
++def prepare(archive_path: Path, output: Path) -> None:
++    if output.exists():
++        raise FileExistsError(output)
++    if archive_path.stat().st_size > 8_000_000_000:
++        raise ValueError("Official archive exceeds D allocation")
++    output.parent.mkdir(parents=True, exist_ok=True)
++    source = versions()
++    digest = file_sha256(archive_path)
++    with ZipFile(archive_path) as archive, tempfile.TemporaryDirectory(dir=output.parent) as folder:
++        stage = Path(folder) / "ready"
++        stage.mkdir()
++        members = inventory(archive)
++        labels: dict[str, list[list[float]]] = {}
++        target: dict[str, int] = {}
++        for row in read_csv(archive, LABELS):
++            image_id, positive = row["patientId"], int(row["Target"])
++            if target.setdefault(image_id, positive) != positive or positive not in (0, 1):
++                raise ValueError("Conflicting image label")
++            boxes = labels.setdefault(image_id, [])
++            if positive:
++                x, y, w, h = (float(row[k]) for k in ("x", "y", "width", "height"))
++                boxes.append([x, y, x + w, y + h])
++        classes = {}
++        for row in read_csv(archive, CLASSES):
++            image_id = row["patientId"]
++            if classes.setdefault(image_id, row["class"]) != row["class"]:
++                raise ValueError("Conflicting detailed class")
++        test_ids = [row["patientId"] for row in read_csv(archive, SAMPLE)]
++        if not (
++            set(labels) == set(classes) == set(members["train"])
++            and len(test_ids) == len(set(test_ids))
++            and set(test_ids) == set(members["test"])
++            and not set(labels) & set(test_ids)
++        ):
++            raise ValueError("Official labels, DICOMs or sample IDs disagree")
++        keys = [("train", name) for name in sorted(labels)] + [("test", name) for name in test_ids]
++        if len(keys) * CACHE_SIDE**2 > 24_000_000_000:
++            raise ValueError("Pixel cache exceeds C allocation")
++
++        def decode(key: tuple[str, str]) -> tuple[dict, np.ndarray]:
++            partition, image_id = key
++            ds = pydicom.dcmread(io.BytesIO(archive.read(members[partition][image_id])))
++            pixels = ds.pixel_array
++            height, width = pixels.shape
++            photometric = str(ds.PhotometricInterpretation)
++            values = normal_pixels(apply_modality_lut(pixels, ds), photometric)
++            result = np.asarray(
++                Image.fromarray(values).resize(
++                    size_for(width, height, CACHE_SIDE), Image.Resampling.BILINEAR
++                )
++            )
++            boxes = labels.get(image_id, [])
++            for x1, y1, x2, y2 in boxes:
++                if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
++                    raise ValueError(f"Ground truth box outside image: {image_id}")
++            patient = str(ds.get("PatientID", "")).strip()
++            return {
++                "id": image_id,
++                "partition": partition,
++                "class": classes.get(image_id, ""),
++                "boxes": boxes,
++                "width": width,
++                "height": height,
++                "polarity": photometric,
++                "pixels": array_sha256(pixels),
++                "patient": hashlib.sha256(patient.encode()).hexdigest() if patient else "",
++            }, result
++
++        array = np.lib.format.open_memmap(
++            stage / "pixels.npy",
++            mode="w+",
++            dtype=np.uint8,
++            shape=(len(keys), CACHE_SIDE, CACHE_SIDE),
++        )
++        records = []
++        with ThreadPoolExecutor(max_workers=8) as executor:
++            for start in range(0, len(keys), 64):
++                for row, image in executor.map(decode, keys[start : start + 64]):
++                    array[len(records), : image.shape[0], : image.shape[1]] = image
++                    records.append(row)
++                if start % 2048 == 0:
++                    print(f"Decoded {len(records):,}/{len(keys):,}", flush=True)
++        array.flush()
++        del array
++        split_rows(records)
++        (stage / "rows.json").write_text(json.dumps(records, sort_keys=True), encoding="utf-8")
++        if versions() != source or file_sha256(archive_path) != digest:
++            raise ValueError("Source or archive changed during preparation")
++        manifest = {
++            "source": source,
++            "official": digest,
++            "split": SPLIT,
++            "files": {name: file_sha256(stage / name) for name in ("pixels.npy", "rows.json")},
++            "audit": {
++                "patient_coverage": sum(bool(row["patient"]) for row in records),
++                "unique_patients": len({row["patient"] for row in records if row["patient"]}),
++                "pixel_duplicates": len(records) - len({row["pixels"] for row in records}),
++                "polarity": dict(Counter(row["polarity"] for row in records)),
++                "partitions": dict(
++                    Counter(f"{row['partition']}/{row['fold']}/{row['class']}" for row in records)
++                ),
++                "boxes": sum(len(row["boxes"]) for row in records),
++            },
++        }
++        (stage / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
++        stage.rename(output)
++
++
++if __name__ == "__main__":
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("archive", type=Path)
++    cli.add_argument("--output", type=Path, default=COMP / "outputs/prepared")
++    args = cli.parse_args()
++    prepare(args.archive, args.output)
+diff --git a/competitions/062-rsna-pneumonia-detection-challenge/src/test_pipeline.py b/competitions/062-rsna-pneumonia-detection-challenge/src/test_pipeline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..000f403e8d07b5c919fcfbca1372e7afc1fb7fed
+--- /dev/null
++++ b/competitions/062-rsna-pneumonia-detection-challenge/src/test_pipeline.py
+@@ -0,0 +1,132 @@
++import csv
++import io
++import json
++from zipfile import ZipFile
++
++import numpy as np
++import pytest
++from experiment import image_scores, load_prepared, submission
++from model import flip_boxes, pack, postprocess
++from prepare import (
++    CACHE_SIDE,
++    CLASSES,
++    LABELS,
++    SAMPLE,
++    SPLIT,
++    box_scale,
++    normal_pixels,
++    prepare,
++    size_for,
++    split_rows,
++    versions,
++)
++from pydicom.dataset import Dataset, FileMetaDataset
++from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
++
++from kumite.provenance import file_sha256
++
++
++def test_pixel_polarity_and_coordinate_round_trip():
++    ramp = np.arange(100, dtype=np.uint16).reshape(10, 10)
++    bright = normal_pixels(ramp, "MONOCHROME2")
++    dark = normal_pixels(ramp, "MONOCHROME1")
++    np.testing.assert_allclose(bright.astype(int) + dark, 255, atol=1)
++    boxes = np.array([[30, 40, 80, 105]])
++    w, h = size_for(301, 601, 512)
++    scaled = box_scale(boxes, 301, 601, 512)
++    np.testing.assert_allclose(flip_boxes(flip_boxes(scaled, w), w), scaled, atol=0.0001)
++    np.testing.assert_allclose(scaled * [301 / w, 601 / h, 301 / w, 601 / h], boxes)
++
++
++def test_official_image_scores():
++    truth = [[0, 0, 10, 10]]
++    empty = np.zeros((0, 5))
++    assert image_scores([], empty) is None
++    boundary = pack(np.array([[0, 0, 4, 10]]), np.array([0.9]))
++    np.testing.assert_array_equal(image_scores(truth, boundary), np.zeros(8))
++    duplicates = pack(np.array(truth * 2), np.array([0.9, 0.8]))
++    np.testing.assert_array_equal(image_scores(truth, duplicates), np.full(8, 0.5))
++    np.testing.assert_array_equal(image_scores([], duplicates), np.zeros(8))
++    np.testing.assert_array_equal(image_scores(truth, empty), np.zeros(8))
++    np.testing.assert_array_equal(
++        image_scores(truth, postprocess(duplicates, 0.25, 0.5)), np.ones(8)
++    )
++
++
++def test_patient_and_pixel_groups():
++    rows = [
++        {"partition": "train", "patient": str(i), "pixels": str(i), "class": str(i % 3)}
++        for i in range(90)
++    ]
++    rows[3]["patient"] = rows[0]["patient"]
++    rows.append({"partition": "test", "patient": "", "pixels": "3", "class": ""})
++    rows[7]["pixels"] = rows[4]["pixels"]
++    split_rows(rows)
++    assert rows[0]["fold"] == rows[3]["fold"] == -2
++    assert rows[4]["fold"] == rows[7]["fold"] >= -1
++    assert {r["fold"] for r in rows} == {-2, -1, 0, 1, 2}
++
++
++def test_cache_fingerprint_and_submission_order(tmp_path):
++    archive = tmp_path / "official.zip"
++    archive.write_bytes(b"fixture")
++    rows = [{"id": "a"}, {"id": "b"}]
++    path = tmp_path / "prepared"
++    path.mkdir()
++    (path / "rows.json").write_text(json.dumps(rows), encoding="utf-8")
++    pixels = path / "pixels.npy"
++    np.save(pixels, np.zeros((len(rows), CACHE_SIDE, CACHE_SIDE), dtype=np.uint8))
++    manifest = {
++        "source": versions(),
++        "split": SPLIT,
++        "official": file_sha256(archive),
++        "files": {f.name: file_sha256(f) for f in path.iterdir()},
++    }
++    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
++    assert load_prepared(path, archive).rows == rows
++    with pixels.open("ab") as file:
++        file.write(b"x")
++    with pytest.raises(ValueError, match="Pixel cache fingerprint"):
++        load_prepared(path, archive)
++    out = tmp_path / "submission.csv"
++    submission(out, rows, np.array([1, 0]), np.zeros((2, 1, 5)))
++    with out.open(newline="", encoding="utf-8") as file:
++        assert list(csv.reader(file)) == [["patientId", "PredictionString"], ["b", ""], ["a", ""]]
++
++
++def test_prepare_creates_parent_from_stage2_zip(tmp_path):
++    archive = tmp_path / "stage2.zip"
++    labels = ["patientId,x,y,width,height,Target"]
++    classes = ["patientId,class"]
++    detail = ("Lung Opacity", "Normal", "No Lung Opacity / Not Normal")
++    with ZipFile(archive, "w") as z:
++        for i in range(47):
++            dataset = Dataset()
++            dataset.file_meta = FileMetaDataset()
++            dataset.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
++            dataset.SOPClassUID = SecondaryCaptureImageStorage
++            dataset.SOPInstanceUID = generate_uid()
++            dataset.PatientID = str(i)
++            dataset.Rows = dataset.Columns = 8
++            dataset.SamplesPerPixel = 1
++            dataset.PhotometricInterpretation = "MONOCHROME1" if i % 2 else "MONOCHROME2"
++            dataset.BitsAllocated = dataset.BitsStored = 8
++            dataset.HighBit = 7
++            dataset.PixelRepresentation = 0
++            dataset.PixelData = (np.arange(64, dtype=np.uint8) + i).tobytes()
++            buffer = io.BytesIO()
++            dataset.save_as(buffer, enforce_file_format=True)
++            partition = "train" if i < 45 else "test"
++            z.writestr(f"stage_2_{partition}_images/{i}.dcm", buffer.getvalue())
++            if partition == "train":
++                labels.append(f"{i},1,1,4,4,1" if i % 3 == 0 else f"{i},,,,,0")
++                classes.append(f"{i},{detail[i % 3]}")
++        z.writestr(LABELS, "\n".join(labels))
++        z.writestr(CLASSES, "\n".join(classes))
++        z.writestr(SAMPLE, "patientId,PredictionString\n46,\n45,\n")
++    prepared = tmp_path / "outputs" / "prepared"
++    prepare(archive, prepared)
++    data = load_prepared(prepared, archive)
++    assert data.pixels.shape == (47, CACHE_SIDE, CACHE_SIDE)
++    assert [r["id"] for r in data.rows if r["partition"] == "test"] == ["46", "45"]
++    assert {r["fold"] for r in data.rows if r["partition"] == "train"} == {-1, 0, 1, 2}
+diff --git a/src/kumite/detection.py b/src/kumite/detection.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..70d9ae10e4f989bf977f632274384f358897db75
+--- /dev/null
++++ b/src/kumite/detection.py
+@@ -0,0 +1,34 @@
++"""画像単位の検出評価で使う矩形の一対一照合。"""
++
++import numpy as np
++from numpy.typing import NDArray
++
++
++def match_counts(
++    truth: NDArray[np.float64],
++    boxes: NDArray[np.float64],
++    scores: NDArray[np.float64],
++    thresholds: tuple[float, ...],
++) -> list[int]:
++    if not len(truth) or not len(boxes):
++        return [0] * len(thresholds)
++    ordered = boxes[np.argsort(-scores, kind="stable")]
++    lower = np.maximum(ordered[:, None, :2], truth[None, :, :2])
++    upper = np.minimum(ordered[:, None, 2:], truth[None, :, 2:])
++    intersection = np.maximum(upper - lower, 0).prod(axis=2)
++    predicted_area = (ordered[:, 2:] - ordered[:, :2]).prod(axis=1)
++    true_area = (truth[:, 2:] - truth[:, :2]).prod(axis=1)
++    iou = intersection / (predicted_area[:, None] + true_area[None, :] - intersection)
++
++    counts: list[int] = []
++    for threshold in thresholds:
++        available = np.ones(len(truth), dtype=bool)
++        matches = 0
++        for overlaps in iou:
++            candidates = np.where(available, overlaps, -1)
++            best = int(candidates.argmax())
++            if candidates[best] > threshold:
++                available[best] = False
++                matches += 1
++        counts.append(matches)
++    return counts

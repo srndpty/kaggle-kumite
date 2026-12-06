@@ -1,0 +1,1145 @@
+diff --git a/knowledge/K061-label-availability-in-temporal-validation.md b/knowledge/K061-label-availability-in-temporal-validation.md
+index 65de37a0066bc649227d7a5dd4504909d8cae74c..99fbbf9ee531c4162f6d88c3f07ce9dee9b390d7 100644
+--- a/knowledge/K061-label-availability-in-temporal-validation.md
++++ b/knowledge/K061-label-availability-in-temporal-validation.md
+@@ -13,6 +13,8 @@
+ 
+ #009 では各検証開始の24時間前までのクリックで学習し、クリック後24時間以内に帰属したかを教師にした。公式陽性456,846件の帰属遅延は最大86,110秒で、24時間教師と公式陽性は一致した。教師の成熟待ちと、クリック時点より前の特徴履歴を別々に制御した。配布外の帰属や本番での陰性確定時刻は観測できず、24時間の待ち時間の効果は比較していない。
+ 
++#017 では前バッチの正誤が配信されてから状態を更新し、同じコンテナの回答をまとめて予測した。行動履歴に配信済みのユーザー正誤を加えると開発 OOF AUC は 0.73453 → 0.75673、part 別集計も加えると 0.75876 だった。行動履歴から part 別集計までの差は、正誤観測0件で +0.00151、20件以上で +0.02599。配信済み直近20問の集計を加えた差は +0.00034 で、事前登録した同点幅に収まった。ユーザーごとの履歴が分離でき、配信順が分かる再生で確認した。
++
+ ## 未検証
+ 
+ 締切時点で利用可能だったラベルに学習行を限定した場合のスコア差。必要な観測期間に加え、実運用ではラベル処理の遅延も確認する。
+@@ -22,3 +24,5 @@
+ [#036 の時点設計](../competitions/036-kkbox-churn-prediction-challenge/README.md)
+ 
+ [#009 の時系列分割と帰属遅延監査](../competitions/009-talkingdata-adtracking-fraud-detection/report.md)
++
++[#017 の逐次更新と履歴量別評価](../competitions/017-riiid-test-answer-prediction/report.md)
+diff --git a/pyproject.toml b/pyproject.toml
+index 07aae603cc3e4e1703d7c78c55389d0aaf5ac036..81073f09af9527bd9e67cdf60ad76fb5384fc0ca 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -31,6 +31,7 @@ tabular = [
+     "ipykernel",
+     "lightgbm",
+     "matplotlib",
++    "numba>=0.68",
+     "numpy",
+     "pandas",
+     "pandas-stubs",
+diff --git a/src/kumite/crossfit.py b/src/kumite/crossfit.py
+index a626298be9ace39a106f1b8d19246849f2678711..dae5dbdbaf890f34d8e191c59e97296803b51190 100644
+--- a/src/kumite/crossfit.py
++++ b/src/kumite/crossfit.py
+@@ -62,7 +62,10 @@ def split_roles(n_rows: int, splits: Sequence[Split]) -> np.ndarray:
+         for name, idx in (("学習行", train_idx), ("検証行", valid_idx)):
+             if idx.ndim != 1 or len(idx) == 0 or not np.issubdtype(idx.dtype, np.integer):
+                 raise ValueError(f"分割 {k}: {name}は空でない 1 次元の整数配列である必要があります")
+-            if idx.min() < 0 or idx.max() >= n_rows or len(np.unique(idx)) != len(idx):
++            # 昇順の分割では隣接比較だけで一意性を証明できる。
++            ordered = bool((idx[1:] > idx[:-1]).all())
++            has_duplicates = not ordered and len(np.unique(idx)) != len(idx)
++            if idx.min() < 0 or idx.max() >= n_rows or has_duplicates:
+                 raise ValueError(f"分割 {k}: {name}に範囲外または重複した行番号があります")
+         roles[k, train_idx] = 1
+         if (roles[k, valid_idx] == 1).any():
+diff --git a/uv.lock b/uv.lock
+index d7adba7b638f926554b48bfcfd328712c66e8a5c..ead89ba31e65dc5d48394c20299ad4618ca8002a 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -661,6 +661,7 @@ tabular = [
+     { name = "ipykernel" },
+     { name = "lightgbm" },
+     { name = "matplotlib" },
++    { name = "numba" },
+     { name = "numpy" },
+     { name = "pandas" },
+     { name = "pandas-stubs" },
+@@ -709,6 +710,7 @@ tabular = [
+     { name = "ipykernel" },
+     { name = "lightgbm" },
+     { name = "matplotlib" },
++    { name = "numba", specifier = ">=0.68" },
+     { name = "numpy" },
+     { name = "pandas" },
+     { name = "pandas-stubs" },
+diff --git a/competitions/017-riiid-test-answer-prediction/README.md b/competitions/017-riiid-test-answer-prediction/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..36d483e6646284fafaf6a015304e7808c907f6aa
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/README.md
+@@ -0,0 +1,39 @@
++# #017 Riiid Answer Correctness Prediction
++
++深さは **Standard**。問題への次の回答が正解する確率を予測し、ラベルが配信される前後で利用できる履歴を比較する。[公式データ・逐次 API](https://www.kaggle.com/competitions/riiid-test-answer-prediction/data)
++
++## 評価設計と事前登録
++
++固定分割 user-replay-v1 は seed 42 の 64 bit ハッシュでユーザーの20%を隔離し、開発を3 fold に分ける。各ユーザーは最初のコンテナから採点する。同じユーザーの連続する task_container_id を一括予測し、次のコンテナの前にのみ正誤を反映する。講義は観測履歴には入れ、学習ラベルと提出行から外す。ユーザーをまたぐ時刻の比較は行わない。
++
++ローカル再生でユーザー間の状態は独立しているため、最大1,000ユーザー・1ユーザーにつき1コンテナのバッチを再生した場合と同じ特徴を、ユーザーごとに計算する。バッチ経路との一致を回帰テストで確認する。
++
++CPU LightGBM は seed 42、300ラウンド、学習率0.05、31葉。履歴を全イベントで作ってから、適格な学習質問を元行IDの固定ハッシュ順で最大500万件抽出する。問題 ID と part はカテゴリ特徴。後続コンテナを使った補完は行わない。
++
++| Run | 変更 | 仮説 |
++|---|---|---|
++| E00 | 問題 ID・part・タグ数・前コンテナ所要時間と解説有無 | 問題属性と直前の観測で識別できる |
++| E01 | 過去質問数・講義数・間隔を追加 | 行動履歴が識別に寄与する |
++| E02 | 配信済みのユーザー別累積正答率と件数を追加 | 正誤観測が蓄積すると改善する |
++| E03 | ユーザー×part の正答率と件数を追加 | 同じ part の履歴がある質問で改善する |
++
++P4 は全質問の OOF ROC AUC、許容差 0.0005、優先順 E00 → E01 → E02 → E03。P5 は P4 確定後に行う。P6 は P4 採用構成と、直近20質問の配信済み正答率・件数を追加した候補を比較し、同点幅内では対照を優先する。
++
++## 再現
++
++~~~powershell
++$comp = 'competitions/017-riiid-test-answer-prediction'
++$archive = 'D:/KaggleKumiteStorage/017-riiid-test-answer-prediction/riiid-test-answer-prediction.zip'
++uv run python "$comp/src/prepare.py" $archive
++foreach ($run in 'E00','E01','E02','E03') {
++    uv run python "$comp/src/experiment.py" cv --run $run --archive $archive
++    if ($LASTEXITCODE) { throw "$run failed" }
++}
++uv run python "$comp/src/experiment.py" select --archive $archive
++~~~
++
++P4 採用 ID を p6-parent.txt に固定し、CV と select に --stage p6 を付けて S00、S01、select の順に実行する。export --stage p6 --run F00 で隔離評価、全学習ユーザーを対象とした再適合、保存モデルの公式サンプル再生を行う。
++
++公式逐次 API 用の入口は `notebooks/predict.py`。F00 の出力ディレクトリを引数に指定し、`src/replay.py` の状態更新で公式バッチを処理する。現行 Kaggle Notebook では添付 API のネイティブ拡張を読み込めず、保存モデルの実地確認には公式サンプル再生を使う。
++
++完了後は固定分割と準備 manifest を `outputs/fixed-split` に保管した。準備キャッシュを使う再検証では既定条件で `prepare.py` を実行し、再生成した manifest を保管済みの `preparation-manifest.json` と照合する。[実験結果](report.md)
+diff --git a/competitions/017-riiid-test-answer-prediction/experiments.jsonl b/competitions/017-riiid-test-answer-prediction/experiments.jsonl
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0b179c5a53270d9b7f9756f33448c729f4715b9
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/experiments.jsonl
+@@ -0,0 +1,6 @@
++{"competition_id": "017", "run_id": "E01", "created_at": "2026-12-04T22:31:45+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "履歴量と間隔が識別に寄与する", "changed_one_thing": "過去質問数・講義数・間隔", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation", "questions", "lectures", "gap"]}, "fold_scores": [0.7345774241137275, 0.7348424070583521, 0.7341940982563246], "oof_score": 0.7345317812646521, "late_score": null, "runtime_sec": 1015.7388880999933, "peak_memory_mb": 15649.88671875, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+c994f5ab6664", "inputs": {}, "artifacts": {"fold_info.json": "c5cfaf67e9623805fea34e3ef4b1f4857453000f5a9b47cf9e1fab78fbc3080a", "oof.npy": "ab5f0a3c884a26b8912dbd7268ce0905186422589865e50cd299c4c052f067ee", "cv_evidence.json": "808162a9bf9bbff2a53bbf19d9f247c72eb63002defa0a104b614300df12bc41"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "017", "run_id": "E00", "created_at": "2026-12-04T22:32:50+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "問題属性と直前の行動で識別できる", "changed_one_thing": "問題と前コンテナ属性", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation"]}, "fold_scores": [0.7167083536450093, 0.7170856181576448, 0.7170330752408861], "oof_score": 0.716920458997449, "late_score": null, "runtime_sec": 1109.961518199998, "peak_memory_mb": 14952.6484375, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+c994f5ab6664", "inputs": {}, "artifacts": {"fold_info.json": "765fa090b01fd33270b5ae14096e7277c83de078b9b7d6103fe07beb5dfed780", "oof.npy": "dacf17daed8e4ffc9fae43a84553a86e1472dc777aa51de3f7d923bb2ac68378", "cv_evidence.json": "7b4a5e1d02b37807c24a6f9d61c07b43565d4b9c4005e97f6bf112e75d8cbc9d"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "017", "run_id": "E03", "created_at": "2026-12-04T22:47:12+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "同じ part の履歴から改善する", "changed_one_thing": "配信済みユーザー×part 正答率と件数", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation", "questions", "lectures", "gap", "accuracy", "answered", "part_accuracy", "part_answered"]}, "fold_scores": [0.7588606957479116, 0.7592780114004913, 0.7581669736188204], "oof_score": 0.7587626775880413, "late_score": null, "runtime_sec": 761.8741994999873, "peak_memory_mb": 16135.67578125, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+5aa71cb367bb", "inputs": {}, "artifacts": {"fold_info.json": "658663b092de498708b8152f02399bf9546e29f2be9aa03efec30d6dd84d80ab", "oof.npy": "106a301ca92a54605aeffb67c856584c1f7e9028f827ddeaf836b015cf793230", "cv_evidence.json": "406e75c01025697df5342a803f4062b63ee4e8a0fd9be8588a77ae37143d4508"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "017", "run_id": "E02", "created_at": "2026-12-04T22:49:09+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "正誤観測の多い利用者で改善する", "changed_one_thing": "配信済みユーザー正答率と件数", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation", "questions", "lectures", "gap", "accuracy", "answered"]}, "fold_scores": [0.7566028659573991, 0.7574145299708939, 0.7561876360416516], "oof_score": 0.7567272705189851, "late_score": null, "runtime_sec": 809.3865346999955, "peak_memory_mb": 15811.765625, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+20fff94603bd", "inputs": {}, "artifacts": {"fold_info.json": "d9879f7df03abe7df85166e1c710c3451492f76b6c1e7428c51e65825229c938", "oof.npy": "6b59b8b6bca159628885998f04ea3125d0c71ff11fe3eb23ef1af798928db5a1", "cv_evidence.json": "cc90926d7d00704b293e9a75dcacab391fd3e4da0d200f99953f410643a176b6"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "017", "run_id": "S00", "created_at": "2026-12-04T23:03:05+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "P4 採用構成を再認証できる", "changed_one_thing": "P4 保存 OOF の再利用", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation", "questions", "lectures", "gap", "accuracy", "answered", "part_accuracy", "part_answered"]}, "fold_scores": [0.7588606957479116, 0.7592780114004913, 0.7581669736188204], "oof_score": 0.7587626775880413, "late_score": null, "runtime_sec": 79.37397270000656, "peak_memory_mb": 16649.96875, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+e5408fbbe1d2", "inputs": {"E03/oof.npy": "106a301ca92a54605aeffb67c856584c1f7e9028f827ddeaf836b015cf793230"}, "artifacts": {"fold_info.json": "658663b092de498708b8152f02399bf9546e29f2be9aa03efec30d6dd84d80ab", "oof.npy": "106a301ca92a54605aeffb67c856584c1f7e9028f827ddeaf836b015cf793230", "cv_evidence.json": "b7796f63725a77c7da1732542a6b00b6db831fe75da0184f9ca003f2e570bf75"}, "conclusion": "", "next_experiment": ""}
++{"competition_id": "017", "run_id": "S01", "created_at": "2026-12-04T23:10:16+09:00", "metric": "roc_auc", "greater_is_better": true, "data_version": "official", "data_hash": "81cbcf03c7c708e1e58b03053bd9afdc20fadfd4f79c859aee8bf6d430fafe59", "split_version": "user-replay-v1", "split_hash": "4d418fa238a61120d4585b13fa5545539453d25ed5958600e26e382eff5e18d5", "seed": 42, "hypothesis": "直近の実績が現在の回答に寄与する", "changed_one_thing": "配信済み直近20質問の正答率と件数", "model": "LightGBM", "params": {"params": {"objective": "binary", "learning_rate": 0.05, "num_leaves": 31, "seed": 42, "num_threads": 12, "deterministic": true, "force_col_wise": true, "verbosity": -1}, "rounds": 300, "lightgbm": "4.7.0", "cap": 5000000, "fold_fit_ids": ["e5b616d97d69478e9c7578d39b38820391950f8ff8465e4ad75f6178a6b0dd9d", "b48de02d534aa8476b5d8e0fb151a50fbd57645747864e6eb63c411ea5983b8d", "3645d5afd0db64c46ead1d7ac3dd0014ad41d35978fe871442346896ebea4100"], "final_fit": "top 5m row-id hash of all eligible official questions", "columns": ["content_id", "part", "tags", "prior_elapsed", "prior_explanation", "questions", "lectures", "gap", "accuracy", "answered", "part_accuracy", "part_answered", "recent_accuracy", "recent_answered"]}, "fold_scores": [0.75932417813444, 0.7592928735654774, 0.7586843562931949], "oof_score": 0.7590978338971901, "late_score": null, "runtime_sec": 513.1178351999843, "peak_memory_mb": 16265.89453125, "code_version": "c1010c0e6d588817b4c23018fe7c2aaac813ed89+61e48ab4e2df", "inputs": {"E03/oof.npy": "106a301ca92a54605aeffb67c856584c1f7e9028f827ddeaf836b015cf793230"}, "artifacts": {"fold_info.json": "e39b74b13996a33a3aef1f29244a8f44019272550741ff9837d2cea459277718", "oof.npy": "1c0c171dc13a7bcd62219a04a9e1953ac60d71c99c7410d3552db3557c929b03", "cv_evidence.json": "76268c6d20839d5102c85b2e5827d815abf4f8d0e079ccad9cb866e9f3b0aa51"}, "conclusion": "", "next_experiment": ""}
+diff --git a/competitions/017-riiid-test-answer-prediction/notebooks/.gitkeep b/competitions/017-riiid-test-answer-prediction/notebooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/017-riiid-test-answer-prediction/notebooks/predict.py b/competitions/017-riiid-test-answer-prediction/notebooks/predict.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a1639904c930d0a9edd15e3526be116e690c505
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/notebooks/predict.py
+@@ -0,0 +1,63 @@
++"""公式逐次 API 用の推論入口。F00 とコンペの src を Notebook に配置する。"""
++
++import argparse
++import importlib
++import json
++import sys
++from pathlib import Path
++
++import lightgbm as lgb
++import numpy as np
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("export", type=Path)
++    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1] / "src")
++    args = parser.parse_args()
++    sys.path.insert(0, str(args.source))
++    replay_module = importlib.import_module("replay")
++    path = args.export
++    model = lgb.Booster(model_file=str(path / "model.txt"))
++    columns = json.loads((path / "columns.json").read_bytes())
++    if columns != model.feature_name():
++        raise ValueError("Export columns differ from model")
++    feature_indices = [replay_module.COLUMNS.index(name) for name in columns]
++    with np.load(path / "questions.npz", allow_pickle=False) as question:
++        replay = replay_module.Replay(question["parts"], question["tags"])
++    with np.load(path / "initial.npz", allow_pickle=False) as initial:
++        for role in (-1, 0, 1, 2):
++            for state, ring in zip(initial[f"state_{role}"], initial[f"rings_{role}"], strict=True):
++                replay.states[int(state[0])] = state[1:].copy(), ring.copy()
++    environment = importlib.import_module("riiideducation").make_env()
++    for batch, sample in environment.iter_test():
++        events = np.column_stack(
++            [
++                batch[name].to_numpy(dtype=np.float64, na_value=np.nan)
++                for name in replay_module.INPUTS
++            ]
++        )
++        ids, features = replay.step(
++            events,
++            batch["user_id"].to_numpy(),
++            batch["task_container_id"].to_numpy(),
++            batch["prior_group_answers_correct"].iloc[0],
++        )
++        if not np.array_equal(ids, sample["row_id"].to_numpy()):
++            raise ValueError("Official sample row IDs differ from predicted question rows")
++        if len(ids):
++            prediction = np.asarray(model.predict(features[:, feature_indices]))
++        else:
++            prediction = np.empty(0, dtype=np.float64)
++        if (
++            prediction.shape != ids.shape
++            or not np.isfinite(prediction).all()
++            or ((prediction < 0) | (prediction > 1)).any()
++        ):
++            raise ValueError("Invalid submission probability")
++        sample["answered_correctly"] = prediction
++        environment.predict(sample[["row_id", "answered_correctly"]])
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/017-riiid-test-answer-prediction/p6-parent.txt b/competitions/017-riiid-test-answer-prediction/p6-parent.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..78f84c0dda00b3501849d16153741f7c6f42d5b5
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/p6-parent.txt
+@@ -0,0 +1 @@
++E03
+diff --git a/competitions/017-riiid-test-answer-prediction/quality-gates.toml b/competitions/017-riiid-test-answer-prediction/quality-gates.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2938ccef354be5da46ee9d900bb2cf19571d7390
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/quality-gates.toml
+@@ -0,0 +1,2 @@
++# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
++version = 2
+diff --git a/competitions/017-riiid-test-answer-prediction/report.md b/competitions/017-riiid-test-answer-prediction/report.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..42f28106bd810347d86d2044371a08c230b01599
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/report.md
+@@ -0,0 +1,77 @@
++# #017 Riiid Answer Correctness Prediction
++
++## P0 評価経路
++
++公式サンプルを再生し、質問104行の ID と順序が提出見本に一致した。前バッチの正誤を反映し、講義行を提出から除外した。公式 ZIP は 1,386,476,890 バイト、train.csv は展開前の目録で 5,846,760,913 バイト。取得前の公開 HEAD は 404 だったため、取得容量の見積もりには認証済み公式ファイル一覧を使用した。[公式データ](https://www.kaggle.com/competitions/riiid-test-answer-prediction/data)
++
++定数 Notebook は Python 3.13 の実行環境で `riiideducation.competition` を import できなかった。公式 ZIP 内のネイティブ拡張は CPython 3.7 用で、Late 提出の API は HTTP 400 を返した。最終評価は隔離ホールドアウトで行う。[定数 Notebook](https://www.kaggle.com/code/shion5/kumite-017-p0)
++
++## P1–P2 固定分割
++
++| 区分 | ユーザー | 全イベント | 質問 | 正答 |
++|---|---:|---:|---:|---:|
++| 開発 0 | 105,028 | 27,253,856 | 26,728,533 | 17,579,741 |
++| 開発 1 | 104,850 | 26,361,174 | 25,852,806 | 16,974,411 |
++| 開発 2 | 104,654 | 27,235,162 | 26,704,266 | 17,542,910 |
++| 隔離 | 79,124 | 20,380,140 | 19,985,695 | 13,147,565 |
++
++ユーザーあたり全イベント数の中央値は各区分で40〜41件。公式データの元行順と各ユーザー内の相対時刻を確認し、ユーザー単位の固定分割で正答・誤答の両方を確認した。
++
++## P3–P4 開発 OOF
++
++E00 の全質問 AUC は 0.71692。過去質問数・講義数・直前コンテナからの間隔を追加した E01 は 0.73453 で、差は +0.01761 だった。
++
++| Run | Fold 0 | Fold 1 | Fold 2 | 全質問 OOF |
++|---|---:|---:|---:|---:|
++| E00 | 0.71671 | 0.71709 | 0.71703 | 0.71692 |
++| E01 | 0.73458 | 0.73484 | 0.73419 | 0.73453 |
++| E02 | 0.75660 | 0.75741 | 0.75619 | 0.75673 |
++| E03 | 0.75886 | 0.75928 | 0.75817 | 0.75876 |
++
++| Run | 正誤観測0件（316,776質問） | 1–19件（5,772,995質問） | 20件以上（73,195,834質問） |
++|---|---:|---:|---:|
++| E00 | 0.72083 | 0.71811 | 0.71107 |
++| E01 | 0.72155 | 0.72910 | 0.72970 |
++| E02 | 0.72322 | 0.74282 | 0.75330 |
++| E03 | 0.72306 | 0.74173 | 0.75568 |
++
++配信済みのユーザー正誤を加えた E02 は E01 から +0.02220、ユーザー×part の履歴を加えた E03 は E02 から +0.00204。E01 から E03 への差は、正誤観測0件で +0.00151、20件以上で +0.02599 だった。
++
++## P5–P6 上位解法と比較の登録
++
++保存 OOF の再採点で E03 を採用した。
++
++- 3位の Noisy Students は Transformer で解答系列を表現した。できるだけ関連の強い過去イベントを使うという系列モデルの着眼点を参照した。[著者の解法](https://www.kaggle.com/competitions/riiid-test-answer-prediction/writeups/noisy-students-3rd-place-solution-0-818-lb-the-tra) · [公開コード](https://github.com/jamarju/riiid-acp-pub)
++- 18位は CatBoost の特徴量に累積およびローリングのユーザー統計を採用し、Transformer と組み合わせた。直近の正誤を別集計する今回の比較に対応する。[著者の解法](https://www.kaggle.com/competitions/riiid-test-answer-prediction/writeups/westq-18th-place-solution)
++- 21位の Ancient Magics は SAINT++ を組み合わせ、ユーザーの累積・part 別・時間窓の集計も実装した。集計する履歴の範囲を変える視点を確認した。[著者の解法](https://www.kaggle.com/competitions/riiid-test-answer-prediction/writeups/ancient-magics-21st-place-solution-ensemble-of-3-s) · [特徴量の公開コード](https://github.com/gautierdag/riiid/blob/main/dataset.py)
++
++S00 は E03 の保存 OOF を再認証する対照。S01 は同じ LightGBM 構成に、配信済みの直近20質問の正答率と件数を追加する。全質問 OOF の ROC AUC で比較し、差が 0.0005 以内なら S00 を選ぶ。この比較で検証するのは、固定長の履歴統計を足した効果。
++
++| Run | Fold 0 | Fold 1 | Fold 2 | 全質問 OOF |
++|---|---:|---:|---:|---:|
++| S00 | 0.75886 | 0.75928 | 0.75817 | 0.75876 |
++| S01 | 0.75932 | 0.75929 | 0.75868 | 0.75910 |
++
++直近20質問の追加による差は +0.00034 で、事前登録した同点幅に収まった。保存 OOF の再採点で S00 を最終採用した。S01 の正誤観測数0件・1–19件・20件以上の AUC は順に 0.72281、0.74198、0.75605 だった。各層の質問数は開発 OOF 表と同じ。
++
++## P7 隔離評価
++
++選定済みの S00 を開発ユーザーの適格質問から抽出した500万件で適合し、隔離79,124ユーザーを評価した。全質問 AUC は **0.75888**。開発 OOF との差は +0.00012 だった。
++
++| 配信済み正誤 | 質問 | 正答 | AUC |
++|---|---:|---:|---:|
++| 全体 | 19,985,695 | 13,147,565 | 0.75888 |
++| 0件 | 79,680 | 54,221 | 0.72365 |
++| 1–19件 | 1,452,352 | 720,628 | 0.74139 |
++| 20件以上 | 18,453,663 | 12,372,716 | 0.75584 |
++
++配信済みの正誤を使う改善は、履歴が蓄積した質問で大きかった。隔離評価はユーザーを分離し、最初のコンテナから時系列に沿って正誤を開示した条件である。公式隠しテストでの性能は未計測。
++
++## 最終モデルと保管
++
++F00 は適格な全公式学習ユーザーの質問を抽出対象とし、固定ハッシュ順の500万件で再適合した。393,656人の学習履歴から推論初期状態を作成した。保存モデルの再ロードで公式サンプル104質問の提出 CSV を再生成し、公開済みファイルと一致した。
++
++- モデル SHA-256 は `dfbe2b74431d340d10bfcc4b7eef59df0473ee9809cb8bdad233b8242fcd4390`。
++- 公式サンプル提出 SHA-256 は `ae06faf9ebbf24a52d78830293c97792a418f4da015f6470d111d55b1a299f12`。
++- D の公式原本と C の固定分割、6 run の OOF、F00、選定・提出経路の証跡を保持した。既定条件の再生成で準備 manifest の SHA-256 が一致し、準備キャッシュ2組の計2.90 GBを整理した。整理後の C の成果物は4.32 GB、D の原本は1.39 GB。
++- `dev check`、合成データの学習・選定・export、保存 OOF の再採点、Notebook 用の入口での公式サンプル再生を確認した。共通の分割検査では、昇順の行番号の重複を隣接比較で検査するようにし、同じ7,929万行で約232秒から約2.4秒になった。
+diff --git a/competitions/017-riiid-test-answer-prediction/src/.gitkeep b/competitions/017-riiid-test-answer-prediction/src/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/competitions/017-riiid-test-answer-prediction/src/experiment.py b/competitions/017-riiid-test-answer-prediction/src/experiment.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..77373a5622c0c5034b8f03f062c3fe572139b050
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/src/experiment.py
+@@ -0,0 +1,387 @@
++"""固定ユーザー CV、選定、全量再学習を Quality Gate v2 に接続する。"""
++
++import argparse
++import json
++import shutil
++import time
++from pathlib import Path
++from typing import cast
++
++import lightgbm as lgb
++import numpy as np
++import polars as pl
++from prepare import CAP, COMP, OUTPUT, SEED, SPLIT, events_of, hash_ids
++from replay import COLUMNS, Replay
++from sklearn.metrics import roc_auc_score
++
++from kumite.crossfit import FoldOutput, cross_fit_splits, folds_to_splits, split_roles
++from kumite.cv_run import Evaluation, Trial, publish_cv_run
++from kumite.paths import REPO_ROOT
++from kumite.provenance import array_sha256, file_sha256
++from kumite.quality_gates import (
++    ExecutionContract,
++    SelectionPlan,
++    SourceSpec,
++    dense_oof,
++    publish_export,
++    reserve_cv,
++    select_runs,
++    verify_parent_execution,
++    verify_selection,
++    write_selection,
++)
++from kumite.runs import RunStore
++
++PARAMS = {
++    "objective": "binary",
++    "learning_rate": 0.05,
++    "num_leaves": 31,
++    "seed": SEED,
++    "num_threads": 12,
++    "deterministic": True,
++    "force_col_wise": True,
++    "verbosity": -1,
++}
++ROUNDS = 300
++P4 = {"E00": COLUMNS[:5], "E01": COLUMNS[:8], "E02": COLUMNS[:10], "E03": COLUMNS[:12]}
++DETAILS = {
++    "E00": ("問題属性と直前の行動で識別できる", "問題と前コンテナ属性"),
++    "E01": ("履歴量と間隔が識別に寄与する", "過去質問数・講義数・間隔"),
++    "E02": ("正誤観測の多い利用者で改善する", "配信済みユーザー正答率と件数"),
++    "E03": ("同じ part の履歴から改善する", "配信済みユーザー×part 正答率と件数"),
++    "S00": ("P4 採用構成を再認証できる", "P4 保存 OOF の再利用"),
++    "S01": ("直近の実績が現在の回答に寄与する", "配信済み直近20質問の正答率と件数"),
++}
++
++
++def score(y: np.ndarray, values: np.ndarray) -> float:
++    if (
++        values.shape != y.shape
++        or not np.isfinite(values).all()
++        or (values < 0).any()
++        or (values > 1).any()
++    ):
++        raise ValueError("Invalid prediction probabilities")
++    return float(roc_auc_score(y, values))
++
++
++def audit(y: np.ndarray, pred: np.ndarray, counts: np.ndarray) -> dict[str, object]:
++    groups = {
++        "all": np.ones(len(y), dtype=bool),
++        "0": counts == 0,
++        "1-19": (counts >= 1) & (counts < 20),
++        "20+": counts >= 20,
++    }
++    result = {}
++    for name, mask in groups.items():
++        target = y[mask]
++        positives = int(target.sum())
++        result[name] = {
++            "rows": len(target),
++            "positives": positives,
++            "auc": score(target, pred[mask]) if 0 < positives < len(target) else None,
++        }
++    return result
++
++
++def select_ids(ids: np.ndarray) -> np.ndarray:
++    ranks = hash_ids(ids, SEED + 2)
++    idx = np.argpartition(ranks, CAP - 1)[:CAP] if len(ids) > CAP else np.arange(len(ids))
++    return np.sort(ids[idx])
++
++
++def fit(frame: pl.DataFrame, columns: list[str], ids: np.ndarray) -> lgb.Booster:
++    sample = frame.filter(pl.col("row_id").is_in(pl.Series(ids).implode())).sort("row_id")
++    if not np.array_equal(sample["row_id"].to_numpy(), ids):
++        raise ValueError("Selected training row IDs differ")
++    data = lgb.Dataset(
++        sample.select(columns).to_numpy(),
++        label=sample["y"].to_numpy(),
++        feature_name=columns,
++        categorical_feature=["content_id", "part"],
++    )
++    return lgb.train(PARAMS, data, num_boost_round=ROUNDS)
++
++
++def predict(model: lgb.Booster, frame: pl.DataFrame, columns: list[str]) -> np.ndarray:
++    return np.asarray(model.predict(frame.select(columns).to_numpy(), num_threads=12))
++
++
++def sample_replay(path: Path, model: lgb.Booster, columns: list[str]) -> pl.DataFrame:
++    with np.load(path / "questions.npz", allow_pickle=False) as metadata:
++        replay = Replay(metadata["parts"], metadata["tags"])
++    with np.load(path / "initial.npz", allow_pickle=False) as state:
++        for role in (-1, 0, 1, 2):
++            for user, ring in zip(state[f"state_{role}"], state[f"rings_{role}"], strict=True):
++                replay.states[int(user[0])] = user[1:].copy(), ring.copy()
++    example = pl.read_csv(path / "example_test.csv")
++    results = []
++    for batch in example.partition_by("group_num", maintain_order=True):
++        ids, values = replay.step(
++            events_of(batch),
++            batch["user_id"].to_numpy(),
++            batch["task_container_id"].to_numpy(),
++            cast(str, batch["prior_group_answers_correct"][0]),
++        )
++        frame = pl.DataFrame(values, schema=COLUMNS)
++        prediction = predict(model, frame, columns)
++        if (
++            prediction.shape != ids.shape
++            or not np.isfinite(prediction).all()
++            or ((prediction < 0) | (prediction > 1)).any()
++        ):
++            raise ValueError("Invalid sample prediction")
++        results.append(pl.DataFrame({"row_id": ids, "answered_correctly": prediction}))
++    result = pl.concat(results)
++    expected = pl.read_csv(path / "example_sample_submission.csv")["row_id"]
++    if not result["row_id"].equals(expected):
++        raise ValueError("Example submission IDs or order differ")
++    return result
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("action", choices=("cv", "select", "export"))
++    parser.add_argument("--archive", required=True, type=Path)
++    parser.add_argument("--stage", choices=("p4", "p6"), default="p4")
++    parser.add_argument("--run")
++    args = parser.parse_args()
++    if args.action == "export" and (args.run != "F00" or args.stage != "p6"):
++        parser.error("Only F00 can access isolated holdout predictions")
++    if args.action == "cv" and args.run is None:
++        parser.error("CV requires --run")
++    path = OUTPUT / "prepared"
++    manifest_path = path / "manifest.json"
++    manifest = json.loads(manifest_path.read_bytes())
++    if (
++        manifest["archive"] != file_sha256(args.archive)
++        or manifest["split"] != SPLIT
++        or any(
++            manifest[name] != file_sha256(Path(__file__).with_name(f"{name}.py"))
++            for name in ("prepare", "replay")
++        )
++        or any(file_sha256(path / name) != sha for name, sha in manifest["files"].items())
++    ):
++        raise ValueError("Prepared data fingerprint differs")
++    digest = file_sha256(manifest_path)
++    frames = [pl.read_parquet(path / f"role-{role}.parquet") for role in range(3)]
++    ids = [frame["row_id"].to_numpy() for frame in frames]
++    y = np.concatenate([frame["y"].to_numpy() for frame in frames])
++    folds = np.repeat(np.arange(3), [len(x) for x in ids])
++    splits = folds_to_splits(folds)
++    training = [
++        select_ids(np.concatenate([x for j, x in enumerate(ids) if j != k])) for k in range(3)
++    ]
++    assess = dense_oof(y, splits, score, expected_shape=y.shape, data_hash=digest)
++    store = RunStore(COMP)
++    parent = None
++    receipt = OUTPUT / "selection.json"
++    fixed_settings = {
++        "params": PARAMS,
++        "rounds": ROUNDS,
++        "lightgbm": lgb.__version__,
++        "cap": CAP,
++        "fold_fit_ids": [array_sha256(x) for x in training],
++        "final_fit": "top 5m row-id hash of all eligible official questions",
++    }
++
++    def settings(columns: list[str]) -> dict[str, object]:
++        return {**fixed_settings, "columns": columns}
++
++    def contract(columns: list[str]) -> ExecutionContract:
++        return ExecutionContract(digest, settings(columns))
++
++    def plan_for(recipes: dict[str, list[str]], donor: str | None) -> SelectionPlan:
++        return SelectionPlan(
++            tuple(recipes),
++            0.0005,
++            {"parent": donor, "recipes": {k: settings(v) for k, v in recipes.items()}},
++        )
++
++    recipes = P4
++    if args.stage == "p6":
++        parent = (COMP / "p6-parent.txt").read_text(encoding="utf-8").strip()
++        prior = verify_selection(store, plan_for(P4, None), receipt, assess)
++        if prior.winner != parent:
++            raise ValueError("P6 parent differs from P4 selection")
++        verify_parent_execution(store, parent, contract(P4[parent]))
++        recipes = {"S00": P4[parent], "S01": [*P4[parent], *COLUMNS[-2:]]}
++        receipt = OUTPUT / "selection-p6.json"
++    plan = plan_for(recipes, parent)
++    if args.action == "select":
++        write_selection(receipt, select_runs(store, plan, assess))
++        return
++
++    def source(columns: list[str]) -> SourceSpec:
++        here = Path(__file__).resolve().parent.relative_to(REPO_ROOT).as_posix()
++        shared = (
++            "__init__",
++            "checks",
++            "crossfit",
++            "cv_run",
++            "experiments",
++            "paths",
++            "provenance",
++            "quality_gates",
++            "runs",
++            "source_audit",
++        )
++        files = (
++            "uv.lock",
++            *(f"src/kumite/{name}.py" for name in shared),
++            *(f"{here}/{name}.py" for name in ("experiment", "prepare", "replay")),
++        )
++        return SourceSpec(
++            REPO_ROOT,
++            files,
++            {"parent": parent, "split": SPLIT},
++            ("src", here),
++            execution=contract(columns),
++        )
++
++    if args.action == "cv":
++        run = cast(str, args.run)
++        columns = recipes[run]
++        spec = source(columns)
++        dependencies = store.input_hashes(parent, "oof.npy") if parent else {}
++        started = time.perf_counter()
++        with reserve_cv(store, run, spec, dependencies, plan) as (reservation, evidence):
++            control = None
++            if run == "S00" and parent is not None:
++                oof = store.artifact_path(parent, "oof.npy")
++                if file_sha256(oof) != dependencies[f"{parent}/oof.npy"]:
++                    raise ValueError("Control OOF fingerprint differs")
++                control = np.load(oof, allow_pickle=False)
++            first = {int(valid[0]): k for k, (_, valid) in enumerate(splits)}
++
++            def fold(_train: np.ndarray, valid: np.ndarray) -> FoldOutput:
++                k = first[int(valid[0])]
++                frame = frames[k]
++                if control is None:
++                    print(f"{run} fold {k}: fit {len(training[k]):,} questions", flush=True)
++                    model = fit(
++                        pl.concat([f for i, f in enumerate(frames) if i != k]), columns, training[k]
++                    )
++                    values = predict(model, frame, columns)
++                else:
++                    values = control[valid]
++                print(f"{run} fold {k}: score {len(valid):,} questions", flush=True)
++                return FoldOutput(
++                    values, np.empty(0), audit(y[valid], values, frame["answered"].to_numpy())
++                )
++
++            result = cross_fit_splits(len(y), splits, fold)
++            eval_spec = Evaluation(
++                "017",
++                "roc_auc",
++                True,
++                score,
++                digest,
++                SPLIT,
++                array_sha256(split_roles(len(y), splits)),
++                SEED,
++            )
++            publish_cv_run(
++                store,
++                reservation,
++                eval_spec,
++                Trial(
++                    *DETAILS[run],
++                    "LightGBM",
++                    "official",
++                    params=settings(columns),
++                    inputs=dependencies,
++                ),
++                y,
++                splits,
++                result,
++                time.perf_counter() - started,
++                lambda _: None,
++                save_query=False,
++                gate=(spec, evidence, y.shape),
++            )
++        return
++
++    selected = verify_selection(store, plan, receipt, assess)
++    columns = recipes[selected.winner]
++    holdout = pl.read_parquet(path / "role--1.parquet")
++    hold_y, hold_ids = holdout["y"].to_numpy(), holdout["row_id"].to_numpy()
++    selection_sha = file_sha256(receipt)
++    dev_fit = select_ids(np.concatenate(ids))
++    final_ids = select_ids(np.concatenate([*ids, hold_ids]))
++
++    def holdout_evidence(prediction: np.ndarray) -> dict[str, object]:
++        return {
++            "selection": selection_sha,
++            "rows": array_sha256(hold_ids),
++            "audit": audit(hold_y, prediction, holdout["answered"].to_numpy()),
++        }
++
++    def write(dest: Path, _winner: object) -> None:
++        model = fit(pl.concat(frames), columns, dev_fit)
++        prediction = predict(model, holdout, columns)
++        np.save(dest / "holdout.npy", prediction)
++        (dest / "holdout.json").write_text(
++            json.dumps(holdout_evidence(prediction)), encoding="utf-8"
++        )
++        final = fit(pl.concat([*frames, holdout]), columns, final_ids)
++        final.save_model(str(dest / "model.txt"))
++        np.save(dest / "fit-ids.npy", final_ids)
++        (dest / "columns.json").write_text(json.dumps(columns), encoding="utf-8")
++        for name in (
++            "initial.npz",
++            "questions.npz",
++            "example_test.csv",
++            "example_sample_submission.csv",
++        ):
++            shutil.copyfile(path / name, dest / name)
++        sample_replay(dest, final, columns).write_csv(dest / "example_submission.csv")
++
++    def validate(dest: Path) -> None:
++        if (
++            file_sha256(receipt) != selection_sha
++            or not np.array_equal(np.load(dest / "fit-ids.npy", allow_pickle=False), final_ids)
++            or any(
++                file_sha256(dest / name) != manifest["files"][name]
++                for name in (
++                    "initial.npz",
++                    "questions.npz",
++                    "example_test.csv",
++                    "example_sample_submission.csv",
++                )
++            )
++            or json.loads((dest / "columns.json").read_bytes()) != columns
++            or json.loads((dest / "holdout.json").read_bytes())
++            != holdout_evidence(np.load(dest / "holdout.npy", allow_pickle=False))
++        ):
++            raise ValueError("Export evidence differs")
++        reloaded = lgb.Booster(model_file=str(dest / "model.txt"))
++        if sample_replay(dest, reloaded, columns).write_csv() != (
++            dest / "example_submission.csv"
++        ).read_text(encoding="utf-8"):
++            raise ValueError("Reloaded model changed sample replay")
++
++    publish_export(
++        store,
++        args.run,
++        plan=plan,
++        receipt=receipt,
++        assess=assess,
++        source=source(columns),
++        write=write,
++        validate_outputs=validate,
++        required_outputs=(
++            "model.txt",
++            "initial.npz",
++            "questions.npz",
++            "fit-ids.npy",
++            "columns.json",
++            "holdout.json",
++            "holdout.npy",
++            "example_submission.csv",
++        ),
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/competitions/017-riiid-test-answer-prediction/src/prepare.py b/competitions/017-riiid-test-answer-prediction/src/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..47c963d917721bc30275702f8921032d7ca52ac2
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/src/prepare.py
+@@ -0,0 +1,157 @@
++"""公式 ZIP からユーザー分割とコンテナ時点の特徴量を固定する。"""
++
++import argparse
++import json
++import shutil
++import tempfile
++from pathlib import Path
++from zipfile import ZipFile
++
++import numpy as np
++import polars as pl
++from replay import COLUMNS, INPUTS, offline
++
++from kumite.provenance import file_sha256
++
++COMP = Path(__file__).resolve().parents[1]
++OUTPUT = COMP / "outputs"
++SEED = 42
++CAP = 5_000_000
++SPLIT = "user-replay-v1"
++SCHEMA = {
++    "row_id": pl.UInt32,
++    "timestamp": pl.Int64,
++    "user_id": pl.UInt32,
++    "content_id": pl.UInt16,
++    "content_type_id": pl.UInt8,
++    "task_container_id": pl.UInt16,
++    "answered_correctly": pl.Int8,
++    "prior_question_elapsed_time": pl.Float32,
++    "prior_question_had_explanation": pl.Boolean,
++}
++
++
++def hash_ids(values: np.ndarray, salt: int) -> np.ndarray:
++    values = values.astype(np.uint64) + np.uint64(salt + 0x9E3779B97F4A7C15)
++    values = (values ^ (values >> 30)) * np.uint64(0xBF58476D1CE4E5B9)
++    values = (values ^ (values >> 27)) * np.uint64(0x94D049BB133111EB)
++    return values ^ (values >> 31)
++
++
++def role_of(users: np.ndarray) -> np.ndarray:
++    return np.where(
++        hash_ids(users, SEED) % 5 == 0, -1, (hash_ids(users, SEED + 1) % 3).astype(np.int8)
++    ).astype(np.int8)
++
++
++def events_of(frame: pl.DataFrame) -> np.ndarray:
++    return frame.select(INPUTS).cast(pl.Float64).to_numpy(order="c")
++
++
++def prepare(archive: Path, output: Path) -> None:
++    if archive.stat().st_size > 8_000_000_000 or output.exists():
++        raise ValueError("Archive exceeds budget or output already exists")
++    output.parent.mkdir(parents=True, exist_ok=True)
++    with ZipFile(archive) as z, tempfile.TemporaryDirectory(dir=output.parent) as folder:
++        if sum(x.file_size for x in z.infolist()) > 8_000_000_000:
++            raise ValueError("Archive inventory exceeds budget")
++        required = (
++            "train.csv",
++            "questions.csv",
++            "lectures.csv",
++            "example_test.csv",
++            "example_sample_submission.csv",
++        )
++        if any(z.namelist().count(name) != 1 for name in required):
++            raise ValueError("Official archive inventory differs")
++        tmp = Path(folder)
++        stage = tmp / "prepared"
++        stage.mkdir()
++        for name in required[1:]:
++            (stage / name).write_bytes(z.read(name))
++        with z.open("train.csv") as inp, (tmp / "train.csv").open("wb") as out:
++            shutil.copyfileobj(inp, out, length=8 * 1024 * 1024)
++        meta = pl.read_csv(stage / "questions.csv")
++        ids = meta["question_id"].to_numpy()
++        parts = np.full(int(ids.max()) + 1, -1, dtype=np.int8)
++        tags = np.zeros_like(parts)
++        parts[ids] = meta["part"].to_numpy()
++        tags[ids] = meta["tags"].str.split(" ").list.len().fill_null(0).to_numpy()
++        np.savez(stage / "questions.npz", parts=parts, tags=tags)
++        frame = pl.read_csv(tmp / "train.csv", schema_overrides=SCHEMA, columns=list(SCHEMA))
++        (tmp / "train.csv").unlink()
++        if not np.array_equal(frame["row_id"].to_numpy(), np.arange(frame.height, dtype=np.uint32)):
++            raise ValueError("Official row order differs")
++        frame = frame.with_columns(pl.Series("role", role_of(frame["user_id"].to_numpy())))
++        summaries = {}
++        initial_arrays = {}
++        for role in (-1, 0, 1, 2):
++            group = frame.filter(pl.col("role") == role).sort("user_id", "row_id")
++            users = group["user_id"].to_numpy()
++            timestamps = group["timestamp"].to_numpy()
++            if ((users[1:] == users[:-1]) & (timestamps[1:] < timestamps[:-1])).any():
++                raise ValueError("User timestamps are not monotonic")
++            types = group["content_type_id"].to_numpy()
++            mask = types == 0
++            labels = group["answered_correctly"].to_numpy()
++            questions = group["content_id"].to_numpy()[mask]
++            if (
++                (types > 1).any()
++                or not np.isin(labels[mask], [0, 1]).all()
++                or (labels[~mask] != -1).any()
++                or (questions >= len(parts)).any()
++                or (parts[questions] < 0).any()
++            ):
++                raise ValueError("Invalid training event")
++            values, state, rings = offline(
++                events_of(group), users, group["task_container_id"].to_numpy(), labels, parts, tags
++            )
++            initial_arrays[f"state_{role}"] = state
++            initial_arrays[f"rings_{role}"] = rings
++            result = (
++                pl.DataFrame(values[mask], schema=COLUMNS)
++                .with_columns(
++                    pl.Series("row_id", group["row_id"].to_numpy()[mask]),
++                    pl.Series("y", labels[mask]),
++                )
++                .sort("row_id")
++            )
++            positives = int(result["y"].sum() or 0)
++            if not 0 < positives < result.height:
++                raise ValueError("Split lacks a class")
++            result.write_parquet(stage / f"role-{role}.parquet")
++            summaries[str(role)] = {
++                "users": len(state),
++                "events": len(users),
++                "questions": result.height,
++                "positives": positives,
++                "history_quantiles": np.quantile(
++                    state[:, 1] + state[:, 2], [0.1, 0.5, 0.9]
++                ).tolist(),
++            }
++            print(role, summaries[str(role)], flush=True)
++        np.savez_compressed(stage / "initial.npz", **initial_arrays)
++        files = {p.name: file_sha256(p) for p in sorted(stage.iterdir())}
++        (stage / "manifest.json").write_text(
++            json.dumps(
++                {
++                    "archive": file_sha256(archive),
++                    "files": files,
++                    "split": SPLIT,
++                    "prepare": file_sha256(Path(__file__)),
++                    "replay": file_sha256(Path(__file__).with_name("replay.py")),
++                    "roles": summaries,
++                },
++                sort_keys=True,
++            ),
++            encoding="utf-8",
++        )
++        stage.rename(output)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("archive", type=Path)
++    parser.add_argument("--output", type=Path, default=OUTPUT / "prepared")
++    args = parser.parse_args()
++    prepare(args.archive, args.output)
+diff --git a/competitions/017-riiid-test-answer-prediction/src/replay.py b/competitions/017-riiid-test-answer-prediction/src/replay.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e14f8950901d5d8953dcb0e19af99e9a2580942
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/src/replay.py
+@@ -0,0 +1,192 @@
++"""コンテナごとの観測と、確定済み正誤の更新。"""
++
++import ast
++from dataclasses import dataclass, field
++
++import numpy as np
++from numba import njit
++
++COLUMNS = [
++    "content_id",
++    "part",
++    "tags",
++    "prior_elapsed",
++    "prior_explanation",
++    "questions",
++    "lectures",
++    "gap",
++    "accuracy",
++    "answered",
++    "part_accuracy",
++    "part_answered",
++    "recent_accuracy",
++    "recent_answered",
++]
++INPUTS = [
++    "row_id",
++    "timestamp",
++    "content_id",
++    "content_type_id",
++    "prior_question_elapsed_time",
++    "prior_question_had_explanation",
++]
++N_FEATURES = len(COLUMNS)
++
++
++@njit
++def features(events, parts, tags, state, ring, out):
++    recent = min(state[3], 20)
++    for i in range(len(events)):
++        row = events[i]
++        if row[3] != 0:
++            continue
++        question = int(row[2])
++        part = parts[question]
++        count = state[5 + part]
++        out[i, 0] = question
++        out[i, 1] = part
++        out[i, 2] = tags[question]
++        out[i, 3:5] = row[4:6]
++        out[i, 5] = state[0]
++        out[i, 6] = state[1]
++        out[i, 7] = row[1] - state[2] if state[2] >= 0 else np.nan
++        out[i, 8] = state[4] / state[3] if state[3] else np.nan
++        out[i, 9] = state[3]
++        out[i, 10] = state[13 + part] / count if count else np.nan
++        out[i, 11] = count
++        out[i, 12] = ring[:recent].sum() / recent if recent else np.nan
++        out[i, 13] = recent
++
++
++@njit
++def observe(events, state):
++    for row in events:
++        state[int(row[3])] += 1
++    state[2] = int(events[-1, 1])
++
++
++@njit
++def reveal(events, labels, parts, state, ring):
++    for i in range(len(events)):
++        row = events[i]
++        label = labels[i]
++        if row[3] == 0:
++            part = parts[int(row[2])]
++            ring[state[3] % 20] = label
++            state[3] += 1
++            state[4] += label
++            state[5 + part] += 1
++            state[13 + part] += label
++
++
++@njit
++def offline(events, users, containers, labels, parts, tags):
++    """利用者が交差しないため、開示後の次コンテナまでユーザー単位に処理できる。"""
++    result = np.full((len(events), N_FEATURES), np.nan, np.float32)
++    end_user = 0
++    # 終了状態は別パスで集計せず、最後のコンテナと同時に保存する。
++    user_count = 0
++    for i in range(len(users)):
++        if i == 0 or users[i] != users[i - 1]:
++            user_count += 1
++    initial = np.empty((user_count, 22), np.int64)
++    rings = np.empty((user_count, 20), np.int8)
++    k = 0
++    while end_user < len(events):
++        start = end_user
++        end_user += 1
++        while end_user < len(events) and users[end_user] == users[start]:
++            end_user += 1
++        state = initial[k, 1:]
++        state[:] = 0
++        state[2] = -1
++        initial[k, 0] = users[start]
++        ring = rings[k]
++        ring[:] = 0
++        while start < end_user:
++            end = start + 1
++            while end < end_user and containers[end] == containers[start]:
++                end += 1
++            group = events[start:end]
++            features(group, parts, tags, state, ring, result[start:end])
++            observe(group, state)
++            reveal(group, labels[start:end], parts, state, ring)
++            start = end
++        k += 1
++    return result, initial, rings
++
++
++def parse_labels(payload: str, types: np.ndarray) -> np.ndarray:
++    values = ast.literal_eval(payload)
++    if not isinstance(values, list) or len(values) != len(types):
++        raise ValueError("Previous batch label count differs")
++    if any(
++        type(value) is not int or (value != -1 if lecture else value not in (0, 1))
++        for value, lecture in zip(values, types, strict=True)
++    ):
++        raise ValueError("Invalid previous batch label")
++    return np.array(values, dtype=np.int8)
++
++
++@dataclass
++class Replay:
++    parts: np.ndarray
++    tags: np.ndarray
++    states: dict[int, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
++    pending: tuple[np.ndarray, np.ndarray] | None = None
++    seen: set[int] = field(default_factory=set)
++
++    def step(
++        self, events: np.ndarray, users: np.ndarray, containers: np.ndarray, previous: str
++    ) -> tuple[np.ndarray, np.ndarray]:
++        if len(events) != len(users) or len(events) != len(containers):
++            raise ValueError("Batch rows and keys differ")
++        ids = events[:, 0]
++        if (
++            not np.isfinite(ids).all()
++            or (ids < 0).any()
++            or (ids != ids.astype(np.int64)).any()
++            or len(set(ids)) != len(ids)
++            or any(int(key) in self.seen for key in ids)
++        ):
++            raise ValueError("Invalid or duplicate row_id")
++        if len(np.unique(users)) > 1000:
++            raise ValueError("Too many users in a batch")
++        groups = {int(user): np.flatnonzero(users == user) for user in np.unique(users)}
++        if any(len(np.unique(containers[idx])) != 1 for idx in groups.values()):
++            raise ValueError("Multiple containers for a user in a batch")
++        question = events[:, 3] == 0
++        content = events[question, 2]
++        if (
++            not np.isin(events[:, 3], [0, 1]).all()
++            or not np.isfinite(content).all()
++            or (content != content.astype(np.int64)).any()
++            or (content < 0).any()
++            or (content >= len(self.parts)).any()
++            or (self.parts[content.astype(np.int64)] < 0).any()
++        ):
++            raise ValueError("Unknown input content")
++        if self.pending is None:
++            parse_labels(previous, np.empty(0))
++        else:
++            old, old_users = self.pending
++            labels = parse_labels(previous, old[:, 3])
++            for user in np.unique(old_users):
++                mask = old_users == user
++                state, ring = self.states[int(user)]
++                reveal(old[mask], labels[mask], self.parts, state, ring)
++        result = np.full((len(events), len(COLUMNS)), np.nan, np.float32)
++        for user, idx in groups.items():
++            if user not in self.states:
++                state = np.zeros(21, np.int64)
++                state[2] = -1
++                self.states[user] = state, np.zeros(20, np.int8)
++            state, ring = self.states[user]
++            group = events[idx]
++            out = result[idx]
++            features(group, self.parts, self.tags, state, ring, out)
++            result[idx] = out
++            observe(group, state)
++        self.pending = events.copy(), users.copy()
++        self.seen.update(map(int, ids))
++        return ids[question].astype(np.int64), result[question]
+diff --git a/competitions/017-riiid-test-answer-prediction/src/test_replay.py b/competitions/017-riiid-test-answer-prediction/src/test_replay.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..cdbf43bb13cd60af7226363a02d44377bc8f4c37
+--- /dev/null
++++ b/competitions/017-riiid-test-answer-prediction/src/test_replay.py
+@@ -0,0 +1,88 @@
++import json
++
++import numpy as np
++import pytest
++from prepare import role_of
++from replay import COLUMNS, Replay, offline
++
++from kumite.checks import check_label_independence
++
++PARTS = np.array([1, 2], np.int8)
++TAGS = np.array([3, 4], np.int8)
++COL = {name: i for i, name in enumerate(COLUMNS)}
++
++
++def events(rows):
++    return np.array(
++        [[row, time, content, lecture, np.nan, np.nan] for row, time, content, lecture in rows],
++        dtype=np.float64,
++    )
++
++
++def fixture():
++    return events([(0, 0, 0, 0), (1, 0, 1, 0), (2, 5, 99, 1), (3, 8, 1, 0), (4, 0, 0, 0)])
++
++
++def test_delayed_labels_and_interleaved_replay_agree():
++    x = fixture()
++    y = np.array([0, 1, -1, 1, 0], np.int8)
++    users = np.array([1, 1, 1, 1, 2])
++    groups = np.array([0, 0, 1, 2, 0])
++    expected, final, _ = offline(x, users, groups, y, PARTS, TAGS)
++    replay = Replay(PARTS, TAGS)
++    previous = "[]"
++    for idx in (np.array([0, 1, 4]), np.array([2]), np.array([3])):
++        ids, actual = replay.step(x[idx], users[idx], groups[idx], previous)
++        np.testing.assert_allclose(actual, expected[ids], equal_nan=True)
++        previous = json.dumps(y[idx].tolist())
++    assert expected[0, COL["answered"]] == expected[1, COL["answered"]] == 0
++    assert expected[3, COL["lectures"]] == 1
++    assert expected[3, COL["accuracy"]] == 0.5
++    assert expected[3, COL["part_accuracy"]] == 1
++    assert expected[3, COL["recent_accuracy"]] == 0.5
++    assert final[0, 4] == 3
++
++
++def test_current_container_labels_do_not_affect_its_features():
++    x = fixture()
++    users = np.array([1, 1, 1, 1, 2])
++    groups = np.array([0, 0, 1, 2, 0])
++
++    def current(y):
++        output, _, _ = offline(x, users, groups, y, PARTS, TAGS)
++        return [np.nan_to_num(output[:2])]
++
++    check_label_independence(current, np.array([0, 1, -1, 1, 0]), np.array([1, 0, -1, 1, 0]))
++
++
++@pytest.mark.parametrize("payload", ["[]", "[0, 2]", "[true, 0]", "[0, -1]", "{0: 1}"])
++def test_invalid_previous_labels_leave_state_unchanged(payload):
++    x = fixture()
++    replay = Replay(PARTS, TAGS)
++    replay.step(x[:2], np.array([1, 1]), np.array([0, 0]), "[]")
++    with pytest.raises((ValueError, SyntaxError)):
++        replay.step(x[3:4], np.array([1]), np.array([2]), payload)
++    _, actual = replay.step(x[3:4], np.array([1]), np.array([2]), "[1, 0]")
++    assert actual[0, COL["answered"]] == 2
++    assert actual[0, COL["accuracy"]] == 0.5
++
++
++def test_duplicate_rows_and_multiple_containers_are_rejected():
++    x = fixture()
++    replay = Replay(PARTS, TAGS)
++    with pytest.raises(ValueError, match="Multiple containers"):
++        replay.step(x[:2], np.array([1, 1]), np.array([0, 1]), "[]")
++    replay.step(x[:2], np.array([1, 1]), np.array([0, 0]), "[]")
++    with pytest.raises(ValueError, match="duplicate"):
++        replay.step(x[:2], np.array([1, 1]), np.array([0, 0]), "[1, 0]")
++    missing = x[3:4].copy()
++    missing[0, 0] = np.nan
++    with pytest.raises(ValueError, match="row_id"):
++        replay.step(missing, np.array([1]), np.array([2]), "[1, 0]")
++
++
++def test_user_partition_is_stable_and_disjoint():
++    users = np.arange(1000, dtype=np.uint32)
++    a = role_of(users)
++    np.testing.assert_array_equal(a, role_of(users[::-1])[::-1])
++    assert set(a) == {-1, 0, 1, 2}

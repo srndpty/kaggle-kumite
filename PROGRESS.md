@@ -92,7 +92,7 @@
 | 053 | Feedback Prize - English Language Learning | 未着手 | — |
 | 054 | [U.S. Patent Phrase to Phrase Matching](competitions/054-us-patent-phrase-to-phrase-matching/README.md) | 完了 | E05 の Late Private Pearson 0.4864。 |
 | 055 | [NBME - Score Clinical Patient Notes](competitions/055-nbme-score-clinical-patient-notes/README.md) | 完了 | dropout 修正後の E03-dropout は OOF micro-F1 0.79770、F02 の Late Private 0.81945。 |
-| 056 | [LLM - Detect AI Generated Text](competitions/056-llm-detect-ai-generated-text/README.md) | 完了 | E02-r3 の OOF AUC 0.96844、F01 の Late Public 0.67359、Private 0.49414。 |
+| 056 | [LLM - Detect AI Generated Text](competitions/056-llm-detect-ai-generated-text/README.md) | 完了 | E02-r3 の OOF AUC 0.96844、F01 の Late Public 0.67359、Private 0.49414。診断の文字 n-gram（F02）は Private 0.63741 で順位が逆転。 |
 | 057 | Kaggle - LLM Science Exam | 未着手 | — |
 | 058 | [Eedi - Mining Misconceptions in Mathematics](competitions/058-eedi-mining-misconceptions-in-mathematics/README.md) | 完了 | — |
 

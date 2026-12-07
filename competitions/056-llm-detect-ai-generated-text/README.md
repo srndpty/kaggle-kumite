@@ -76,13 +76,23 @@ E03 は分割だけが E00 と違い、全量学習のモデルは同じなの�
 - 予想: E00-d1 の Private は F01 の 0.49414 より高く、0.6 以上。トークン NLL は文字の改変や生成元の違いで全体の水準ごと動くが、文字 n-gram は一部が壊れても残りで順位が付く、と考える
 - 読み方: Private が 0.6 以上なら、崩れは NLL に固有の要因が大きい。0.6 未満なら、学習データの作り方に共通の要因が大きい
 
+結果（計画の commit `8c5eee8` の後に学習・提出）。E00-d1 の OOF AUC は 0.91771 で、E00-r3 と同じ。export F02 を Kaggle の CPU Notebook（`shion5/kumite-daigt-f02` v1）で実行し、ダミーテスト3行の予測はローカルの export と 1e-12 程度で一致した。
+
+| 提出 | 課題分割の OOF AUC | Public AUC | Private AUC | OOF − Private |
+|---|---|---|---|---|
+| F01 = E02-r3（凍結 NLL） | 0.96844 | 0.67359 | 0.49414 | 0.47430 |
+| F02 = E00-d1（文字 3–5 gram） | 0.91771 | 0.75656 | 0.63741 | 0.28030 |
+| （E03 はランダム分割の CV 0.99988。全量学習は F02 と同じ） | — | 0.75656 | 0.63741 | 0.36247 |
+
+予想は当たった。文字 n-gram の Private は 0.63741 で、NLL より 0.14327 高い。崩れの大きさは NLL に固有の要因が大きい。ただし文字 n-gram も CV から 0.28 落ちていて、学習データの作り方に共通の落ち方もある。課題分割の CV で付いた順位（NLL > 文字 n-gram、差 0.05073）は、Private で逆転した。選定は事前の規則どおり E02-r3 のまま変えない。
+
 ## 進捗
 
 - [x] P0. 定数 0.5 の Notebook で採点できた（Public / Private とも 0.50000）。最初の版は `/kaggle/input/llm-detect-ai-generated-text/` を直接開いて落ちたので、`/kaggle/input` 以下から `test_essays.csv` を探す形に直した
 - [x] P1–P2. EDA と固定分割
 - [x] P3–P4. Baseline と単独変更
 - [x] P5–P6. 上位解法の調査と、E00 に対する単独の再現。詳細は [report.md](report.md)
-- [x] P7. F01（E02-r3）の Late は Public 0.67359、Private 0.49414
+- [x] P7. F01（E02-r3）の Late は Public 0.67359、Private 0.49414。選定外の診断 F02（E00-d1、文字 n-gram）は Public 0.75656、Private 0.63741
 - [x] P8. 知見の記録。 [K011](../../knowledge/K011-group-split-vs-random-split.md) と [K073](../../knowledge/K073-frozen-nll-across-prompts.md)
 
 ## 容量

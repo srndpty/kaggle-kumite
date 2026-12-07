@@ -1,0 +1,13 @@
+{
+  "candidates": ["E00-d1"],
+  "tolerance": 0.005,
+  "configuration": {
+    "split_version": "prompt-v1",
+    "score": "pooled AUC",
+    "full_refit": "all labeled rows, same seed and block, no extra iterations",
+    "reason": "選定（E02-r3）の後の診断提出。E00 と同じ文字 n-gram の全量学習を Late で採点し、F01 の崩れが NLL 固有か、学習データの作り方に共通かを見る。E03 の全量学習は E00 と同じモデルなので同じ Late を使う。選定は変えない",
+    "recipes": {
+      "E00-d1": {"block": "char", "change": "char-ngram"}
+    }
+  }
+}

@@ -53,6 +53,9 @@ TRIALS = _ORIGINAL_TRIALS | {
     for run_id in ("E00", "E01", "E02")
     for retry in ("r2", "r3")
 }
+# d1 は選定後の診断提出用。E00 と同じ構成を、候補が自分だけの計画で学習し直す。
+# E03 は分割だけが違い全量学習のモデルは E00 と同じなので、この1本の Late を両方に使う。
+TRIALS["E00-d1"] = _ORIGINAL_TRIALS["E00"]
 PLANS = {
     "E00": "selection-plan.json",
     "E01": "selection-plan.json",
@@ -64,6 +67,7 @@ PLANS = {
     "E00-r3": "selection-plan-r3.json",
     "E01-r3": "selection-plan-r3.json",
     "E02-r3": "selection-plan-r3.json",
+    "E00-d1": "selection-plan-diagnostic.json",
 }
 FULL_REFIT = "all labeled rows, same seed and block, no extra iterations"
 

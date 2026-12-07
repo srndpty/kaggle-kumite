@@ -1,0 +1,35 @@
+{
+  "official_listing_bytes": {
+    "train_essays.csv": 4399547,
+    "train_prompts.csv": 26761,
+    "test_essays.csv": 90,
+    "sample_submission.csv": 52
+  },
+  "files": {
+    "train_essays.csv": {
+      "bytes": 4399547,
+      "sha256": "9c69738ab129c335ef8b0a5ac14330fcfc5aabf68e6334cfacd47889201cbe7a",
+      "source": "https://github.com/jojo142/Detecting-AI-Generated-Text/blob/main/train_essays.csv"
+    },
+    "train_prompts.csv": {
+      "bytes": 26761,
+      "sha256": "45a51efd6c6d1de019f2a5bef2c93846acb57b70bf0a788cd0b228b2d38c67c2",
+      "source": "https://github.com/jojo142/Detecting-AI-Generated-Text/blob/main/train_prompts.csv"
+    },
+    "test_essays.csv": {
+      "bytes": 90,
+      "sha256": "7838118ef1b14ba21220ab6cf5e57debd79fd84733dac4d08260ff644b6d627e",
+      "source": "https://github.com/jojo142/Detecting-AI-Generated-Text/blob/main/test_essays.csv"
+    },
+    "external/train-00000-of-00001.parquet": {
+      "bytes": 134227572,
+      "sha256": "417921416771a9bd8479f9cc2cf86e7e5d1e21f87d560ab1ad524122f7aef03c",
+      "source": "https://huggingface.co/datasets/Yunij/kaggle-comp-daigt/tree/8460dd337298f84efc22339f6da7f3c0137e5fbb"
+    },
+    "external/daigt-v2-official-prompts.csv": {
+      "bytes": 23853260,
+      "sha256": "ba319bdbc91326bcf06b82d086a2b1f1dae6d206c2bb7201029becc8718d66c3",
+      "source": "parquet から公式2課題の text, label, prompt_name, source だけを書き出したもの"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "candidates": ["E00", "E01", "E02"],
+  "tolerance": 0.005,
+  "configuration": {
+    "split_version": "prompt-v1",
+    "score": "pooled AUC",
+    "full_refit": "all labeled rows, same seed and block, no extra iterations",
+    "recipes": {
+      "E00": {"block": "char", "change": "char-ngram"},
+      "E01": {"block": "surface", "change": "surface"},
+      "E02": {"block": "nll", "change": "frozen-nll"}
+    }
+  }
+}

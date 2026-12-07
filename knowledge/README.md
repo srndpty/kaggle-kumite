@@ -107,3 +107,4 @@
 | [K070](K070-fixed-steps-recording-exposure.md) | 仮説 | #088 では固定1,000更新で短い録音の8.08%を抽出した |
 | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
 | [K072](K072-retrieved-evidence-and-answer-ranking.md) | 仮説 | #057 では BM25 の教科書本文1件で OOF MAP@3 が0.56667から0.49792に低下。正答固有語の一致だけでは改善を判断できなかった |
+| [K073](K073-frozen-nll-across-prompts.md) | 仮説 | #056 の課題分割では、凍結 distilgpt2 の平均 NLL が文字 3–5 gram より OOF AUC +0.05058。ただし Late Private は NLL 0.49414、文字 n-gram 0.63741 で順位が逆転した |

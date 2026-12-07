@@ -1,16 +1,16 @@
 {
-  "phase": "C",
+  "phase": "C.1",
   "base_commit": "4f063e9",
   "branch": "codex/quality-gate-v3",
   "template_version_preserved": 2,
-  "recommendation": "ADOPT_V3_FOR_NEW_COMPETITIONS_AFTER_REVIEW",
+  "recommendation": "ADOPT_V3_FOR_NEW_COMPETITIONS_AFTER_TEMPLATE_SWITCH_REVIEW",
   "summary": {
     "pilots_total": 5,
     "pilots_passed": 5,
     "pilots_failed": 0,
     "pilots_blocked": 0,
     "cross_process_determinism": "PASS",
-    "policy_weakening_ci": "PASS",
+    "policy_weakening_ci": "FAIL_CLOSED_ON_FINDINGS_LOCAL_ONLY",
     "immediate_common_fixes": [
       {
         "file": "src/kumite/contracts.py",
@@ -22,24 +22,42 @@
         "reason": "publish_cv_run unconditionally injected valid_masks['oof.npy'] even when ArtifactContract declared finite='all', causing false rejection in verify_cv_run without explicit valid_masks (discovered during Pilot C2).",
         "regression_test": "tests/test_cv_run.py::test_publish_cv_run_v3_dense_oof_and_masked_oof_valid_masks"
       }
-    ]
+    ],
+    "note": "Phase C claims that every pilot ran export and analysis reproduction, and that v2 PASS meant a formal publish, are withdrawn."
   },
   "microbenchmark_10k_rows_float64": {
     "measurement_type": "measured",
+    "measured_on": "2026-12-08",
+    "timezone": "Asia/Tokyo",
+    "machine": "this cloud VM, one process",
     "n_rows": 10000,
+    "n_test": 2000,
+    "dtype": "float64",
+    "folds": 2,
+    "warmup_runs": 1,
     "repeats": 5,
-    "v2_publish_ms_median": 15.22,
-    "v3_publish_ms_median": 16.08,
-    "publish_overhead_ms": 0.86,
-    "v2_verify_ms_median": 1.0,
-    "v3_verify_ms_median": 1.96,
-    "verify_overhead_ms": 0.96
+    "statistic": "median",
+    "timer": "time.perf_counter",
+    "v2_verify_level": "sealed_identity_default",
+    "v3_verify_level": "semantic_reverified",
+    "v2_publish_ms_median": 17.73,
+    "v3_publish_ms_median": 19.69,
+    "publish_overhead_ms": 1.96,
+    "v2_verify_ms_median": 0.85,
+    "v3_verify_ms_median": 2.23,
+    "verify_overhead_ms": 1.38,
+    "generalize_to_production": false,
+    "script_committed": false
   },
   "pilots": [
     {
       "pilot_id": "C1",
       "competition": "008-microsoft-malware-prediction",
-      "target_gates": ["G301", "G303", "G308"],
+      "target_gates": [
+        "G301",
+        "G303",
+        "G308"
+      ],
       "status": "PASS",
       "pre_fix_source": "targeted_mutation_only (single squashed commit dcf79cc; historical pre-fix commit unavailable)",
       "real_competition_functions": [
@@ -56,24 +74,42 @@
         "export_reverify_level": "semantic_reverified",
         "analysis_manifest_level": "analysis_reproduced"
       },
-      "v3_additional_catches": [
+      "cost_measured": {
+        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
+        "adapter_task_specific_loc": 43,
+        "adapter_contract_wiring_loc": 35,
+        "adapter_total_loc": 78,
+        "pytest_elapsed_sec_setup_through_call": 7.37,
+        "tracemalloc_peak_mib_during_test": 63.9,
+        "runs": 1,
+        "not_a_median": true
+      },
+      "scope": {
+        "cv": "semantic_reverified",
+        "export": "semantic_reverified",
+        "analysis": "analysis_reproduced"
+      },
+      "representative_additional_effect": {
+        "fault": "omitted unknown_mask_integrity",
+        "v2_formal_publish": "published",
+        "v3_formal_publish": "rejected",
+        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
+      },
+      "v3_rejections_without_v2_formal_publish": [
         "Omitting artifact_contract rejected at CV publish (ValueError)",
         "Omitting unknown_mask_integrity check rejected at CV publish (ValueError)",
         "Omitting holdout reconcilers rejected at export publish (ValueError)",
         "Wrong audit result with matching results_sha256 rejected by verify_analysis_manifest(recompute)"
-      ],
-      "cost_measured": {
-        "adapter_task_specific_loc": 45,
-        "adapter_contract_wiring_loc": 35,
-        "existing_validator_loc_reused": 20,
-        "pytest_wall_sec": 1.56,
-        "tracemalloc_peak_mib": 66.43
-      }
+      ]
     },
     {
       "pilot_id": "C2",
       "competition": "056-llm-detect-ai-generated-text",
-      "target_gates": ["G307", "G304", "G306"],
+      "target_gates": [
+        "G307",
+        "G304",
+        "G306"
+      ],
       "status": "PASS",
       "pre_fix_source": "actual_historical_commit (7642f7c~1:competitions/056-llm-detect-ai-generated-text/src/features.py)",
       "real_competition_functions": [
@@ -90,25 +126,44 @@
         "export_reverify_level": "semantic_reverified",
         "model_reload_submission_parity": "PASS"
       },
-      "v3_additional_catches": [
+      "cost_measured": {
+        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
+        "adapter_task_specific_loc": 51,
+        "adapter_contract_wiring_loc": 26,
+        "adapter_total_loc": 77,
+        "pytest_elapsed_sec_setup_through_call": 3.2,
+        "tracemalloc_peak_mib_during_test": 5.07,
+        "runs": 1,
+        "not_a_median": true
+      },
+      "scope": {
+        "cv": "semantic_reverified",
+        "export": "semantic_reverified",
+        "analysis": "not_run"
+      },
+      "representative_additional_effect": {
+        "fault": "cv fit on an NLL array other than the verified generation",
+        "v2_formal_publish": "published",
+        "v3_formal_publish": "rejected",
+        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
+      },
+      "v3_rejections_without_v2_formal_publish": [
         "Omitting derived_cache check verdict rejected at CV publish (ValueError)",
         "Using bare unanchored cache path without DerivedAssetStore evidence rejected at CV publish (ValueError)",
         "Omitting external_assets check verdict rejected at CV publish (ValueError)",
         "Mid-compute upstream tamper rejected before derived cache publication (ValueError)",
         "Undeclared file in model directory isolated by stage_pinned_files"
-      ],
-      "cost_measured": {
-        "adapter_task_specific_loc": 51,
-        "adapter_contract_wiring_loc": 26,
-        "existing_validator_loc_reused": 73,
-        "pytest_wall_sec": 0.74,
-        "tracemalloc_peak_mib": 5.08
-      }
+      ]
     },
     {
       "pilot_id": "C3",
       "competition": "062-rsna-pneumonia-detection-challenge",
-      "target_gates": ["G302", "G304", "G306", "G307"],
+      "target_gates": [
+        "G302",
+        "G304",
+        "G306",
+        "G307"
+      ],
       "status": "PASS",
       "pre_fix_source": "targeted_mutation_only (single squashed commit a87eea9; historical pre-fix commit unavailable)",
       "real_competition_functions": [
@@ -122,24 +177,43 @@
         "cv_reverify_level": "semantic_reverified",
         "continuous_vs_checkpoint_resume_parity": "PASS"
       },
-      "v3_additional_catches": [
+      "cost_measured": {
+        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
+        "adapter_task_specific_loc": 31,
+        "adapter_contract_wiring_loc": 21,
+        "adapter_total_loc": 52,
+        "pytest_elapsed_sec_setup_through_call": 14.72,
+        "tracemalloc_peak_mib_during_test": 140.11,
+        "runs": 1,
+        "not_a_median": true
+      },
+      "scope": {
+        "cv": "semantic_reverified",
+        "export": "not_run",
+        "analysis": "not_run"
+      },
+      "representative_additional_effect": {
+        "fault": "omitted pre_postprocess",
+        "v2_formal_publish": "published",
+        "v3_formal_publish": "rejected",
+        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
+      },
+      "v3_rejections_without_v2_formal_publish": [
         "Omitting dependency_contracts for parent run rejected at reserve_cv (ValueError)",
         "Parent run with identical artifact hash but mismatched ExecutionContract rejected at reserve_cv (ValueError)",
         "Omitting pre_postprocess check verdict rejected at CV publish (ValueError)",
         "Failed CheckRecorder permanently blocks CV publish even if caller catches error"
-      ],
-      "cost_measured": {
-        "adapter_task_specific_loc": 18,
-        "adapter_contract_wiring_loc": 21,
-        "existing_validator_loc_reused": 12,
-        "pytest_wall_sec": 2.47,
-        "tracemalloc_peak_mib": 139.55
-      }
+      ]
     },
     {
       "pilot_id": "C4",
       "competition": "057-kaggle-llm-science-exam",
-      "target_gates": ["G304", "G305", "G307", "G302"],
+      "target_gates": [
+        "G304",
+        "G305",
+        "G307",
+        "G302"
+      ],
       "status": "PASS",
       "pre_fix_source": "targeted_mutation_only (single squashed commit e675359; historical pre-fix commit unavailable)",
       "real_competition_functions": [
@@ -153,24 +227,43 @@
         "cv_publish": "PASS",
         "cv_reverify_level": "semantic_reverified"
       },
-      "v3_additional_catches": [
+      "cost_measured": {
+        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
+        "adapter_task_specific_loc": 23,
+        "adapter_contract_wiring_loc": 20,
+        "adapter_total_loc": 43,
+        "pytest_elapsed_sec_setup_through_call": 6.34,
+        "tracemalloc_peak_mib_during_test": 30.1,
+        "runs": 1,
+        "not_a_median": true
+      },
+      "scope": {
+        "cv": "semantic_reverified",
+        "export": "not_run",
+        "analysis": "not_run"
+      },
+      "representative_additional_effect": {
+        "fault": "omitted model_load",
+        "v2_formal_publish": "published",
+        "v3_formal_publish": "rejected",
+        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
+      },
+      "v3_rejections_without_v2_formal_publish": [
         "1-byte tamper in tokenizer.json rejected by PinnedAsset.verify (ValueError)",
         "Omitting model_load check verdict rejected at CV publish (ValueError)",
         "Omitting cyclic_inverse_mapping invariant rejected at CV publish (ValueError)",
         "Baseline run with mismatched ExecutionContract rejected by verify_parent_execution / reserve_cv (ValueError)"
-      ],
-      "cost_measured": {
-        "adapter_task_specific_loc": 0,
-        "adapter_contract_wiring_loc": 20,
-        "existing_validator_loc_reused": 31,
-        "pytest_wall_sec": 1.11,
-        "tracemalloc_peak_mib": 30.4
-      }
+      ]
     },
     {
       "pilot_id": "C5",
       "competition": "017-riiid-test-answer-prediction",
-      "target_gates": ["G304", "G306", "G301", "external_evaluation=unavailable"],
+      "target_gates": [
+        "G304",
+        "G306",
+        "G301",
+        "external_evaluation=unavailable"
+      ],
       "status": "PASS",
       "pre_fix_source": "targeted_mutation_only (single squashed commit a07a74a; historical pre-fix commit unavailable)",
       "real_competition_functions": [
@@ -190,20 +283,34 @@
         "export_reverify_level": "semantic_reverified",
         "predictor_reload_inference": "PASS"
       },
-      "v3_additional_catches": [
+      "cost_measured": {
+        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
+        "adapter_task_specific_loc": 50,
+        "adapter_contract_wiring_loc": 26,
+        "adapter_total_loc": 76,
+        "pytest_elapsed_sec_setup_through_call": 12.05,
+        "tracemalloc_peak_mib_during_test": 42.77,
+        "runs": 1,
+        "not_a_median": true
+      },
+      "scope": {
+        "cv": "semantic_reverified",
+        "export": "semantic_reverified",
+        "analysis": "not_run"
+      },
+      "representative_additional_effect": {
+        "fault": "omitted execution_path_parity",
+        "v2_formal_publish": "published",
+        "v3_formal_publish": "rejected",
+        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
+      },
+      "v3_rejections_without_v2_formal_publish": [
         "external_evaluation='unavailable' with uses_holdout=false rejected by parse_gate_policy_bytes (ValueError)",
         "Omitting execution_path_parity check verdict rejected at CV publish (ValueError)",
         "Omitting serving_state_contract invariant rejected at CV publish (ValueError)",
         "Omitting holdout artifacts or holdout reconciler rejected at export publish (ValueError)",
         "Omitting serving.py from SourceSpec rejected by static import contradiction check at reserve_cv (ValueError)"
-      ],
-      "cost_measured": {
-        "adapter_task_specific_loc": 50,
-        "adapter_contract_wiring_loc": 26,
-        "existing_validator_loc_reused": 17,
-        "pytest_wall_sec": 3.44,
-        "tracemalloc_peak_mib": 42.4
-      }
+      ]
     }
   ],
   "policy_weakening_ci": {
@@ -219,6 +326,46 @@
       "external_evaluation_downgraded",
       "malformed_toml_non_ackable"
     ],
-    "human_ack_syntax": "QUALITY_GATE_WEAKENING_ACK: <relative-path> | <reason (>=10 non-whitespace chars)>"
+    "ack_is_human_approval": false,
+    "ack_clears_failure": false,
+    "github_actions_observed": false,
+    "reason_declaration_syntax": "QUALITY_GATE_WEAKENING_ACK: <relative-path> | <reason (>=10 non-whitespace chars)>"
+  },
+  "adapter_loc_summary": {
+    "min": 43,
+    "max": 78,
+    "mean": 65.2,
+    "pilots": 5
+  },
+  "phase_c1": {
+    "common_feature_freeze": true,
+    "template_version": 2,
+    "p1_1_c2_binds_verified_nll": true,
+    "p1_1_cache_hit_compute_calls": 1,
+    "p1_1_other_pilots": {
+      "C1": "not_applicable_mask_is_the_published_artifact",
+      "C3": "pre_postprocess compares post_all output to the array used for CV",
+      "C4": "model_load compares live Reader.infer to the predictions used for CV",
+      "C5": "serving_state_contract compares training features to the online features"
+    },
+    "policy_check": {
+      "detection_reason_approval_are_distinct": true,
+      "ack_makes_ci_pass": false,
+      "malformed_toml_ackable": false,
+      "main_branch_protected": false,
+      "required_status_checks": "off",
+      "protection_observed_on": "2026-12-08",
+      "github_actions_result": "unverified",
+      "local_bash_cat_file_and_env": "exercised_in_tests/test_policy_check.py",
+      "checkout_fetch_depth_on_pull_request": 0,
+      "policy_step_shell": "bash"
+    },
+    "input_paths": {
+      "mapping_proxy_freezes_dict_only": true,
+      "rehash_immediately_before_callable": false,
+      "publish_recompares_snapshot_before_and_after_validation": true,
+      "published_contract_reaudit_compares_fresh_snapshot": true,
+      "regression_test": "tests/test_cv_run.py::test_v3_input_path_drift_rejected_at_publish_and_reaudit"
+    }
   }
 }

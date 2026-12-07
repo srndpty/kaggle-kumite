@@ -177,12 +177,25 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
 詳細は `docs/quality-gate-v3-pilot-report.md` および `docs/quality-gate-v3-pilot-results.json` を参照。
 
 - [x] 全 5 パイロット（C1 `#008` / C2 `#056` / C3 `#062` / C4 `#057` / C5 `#017`）で実際のコンペ処理経路と v3 正式予約・検証・公開経路を結合して検証完了
-- [x] 全 5 パイロットで正常対照が正式公開され、`verify_cv_run` / `verify_export`（`semantic_reverified`）および `AnalysisManifest`（`analysis_reproduced`）の再検証に成功
-- [x] 各パイロットで対象障害の拒否に加え、v3 公開契約による追加的検出効果（検証器呼び忘れ・証跡欠落・契約不一致）を実証
+- [x] 全 5 パイロットで正常対照の CV が正式公開され、`verify_cv_run`（`semantic_reverified`）に成功。export と分析再生成の実施範囲は Phase C.1 で訂正する（全パイロットが両方を実施した、という Phase C 当初の記述は撤回）
+- [x] 各パイロットで v3 公開契約による追加的検出を確認した。v2 正式経路との直接比較は Phase C.1 の代表 1 件ずつに限る
 - [x] Phase B.3 トップレベル callable 契約の実用性検証（`settings` / `input_paths` 明示注入の最小修正 + 別プロセス決定性テスト通過）
 - [x] `publish_cv_run` の dense OOF に対する不要 `valid_masks` 注入バグを最小修正し回帰テストを追加
 - [x] ポリシー弱体化対策（`kumite.policy_check`）を `.github/workflows/ci.yml` に組み込み、`tests/test_policy_check.py` で正常・異常対照を検証
 - [x] v3 導入コスト（追加 LOC・実行時間・ピークメモリ・10k 行マイクロベンチマーク）を実測しレポートに記録
 - [x] `templates/competition/quality-gates.toml` は `version = 2` を維持（Phase C レビュー承認後に切替）
 - [x] 既存コンペの本番コード・`quality-gates.toml`・`experiments.jsonl`・保存済み成果物は一切無変更
-- [x] `dev check` 全通過（commit・push・merge は人間レビュー待ちで未実施）
+- [x] `dev check` 全通過（Phase C のコードと diff は `codex/quality-gate-v3` に push 済み。merge は未実施）
+
+## 5. Phase C.1 完了条件チェックリスト（パイロット証拠の精度と運用契約）
+
+共通基盤の新機能は追加しない。`templates/competition/quality-gates.toml` は `version = 2` のまま停止する。詳細は `docs/quality-gate-v3-pilot-report.md` の Phase C.1 節と `docs/quality-gate-v3-pilot-results.json` の `phase_c1`。
+
+- [x] P1-1: C2 は `reserve_cv` 内で検証済み世代の `nll.npy` を読み、その配列で `fit_probabilities` と CV を行い、使用配列の指紋を `CheckRecorder` に結合する。別 NLL は拒否し、正常ヒットでは生成関数を再実行しない。C1 のマスクは公開成果物そのもので、派生キャッシュと学習入力の分離には該当しない。C3・C4・C5 は検査対象と CV 入力を予約内で結合した
+- [x] P1-2: 弱体化の検出、理由申告、人間承認を分離した。ACK があっても CI は失敗する。不正 TOML は理由申告できない。`main` のブランチ保護は無効だったため、失敗させる単純な設計を採った。実 GitHub Actions の実行結果は未観測で、ローカル bash とは区別する
+- [x] P2-1: 実行直前の再ハッシュは `ValidatorContract.__call__` には無い。公開時は成果物生成の直前と検証完了の直後、再監査は `snapshot()` と封印指紋の比較である。入力ファイルの改変は公開と再監査で拒否される。辞書の不変化とファイルの不変性は別である
+- [x] P2-2: 各パイロット 1 件の代表障害を v2 正式経路と v3 正式経路で実行し、v2 公開・v3 拒否を記録した
+- [x] P2-3: 報告書・JSON・本プランの範囲、LOC、時間、メモリ、ベンチマークを C.1 の実測に合わせた。小規模 fixture を本番へ一般化しない
+- [x] テンプレートは `version = 2`。既存コンペの本番コード・historical verdict・選定・Late スコアは変更しない
+
+新しい重大な契約違反がこの改訂では見つからなかった。追加の v3 機能開発はここで止め、次はテンプレートを `version = 3` に切り替える正式採用判断である。その切替はこのチェックリストの範囲外とする。

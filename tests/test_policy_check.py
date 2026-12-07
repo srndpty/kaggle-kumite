@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -127,14 +129,14 @@ def test_normal_new_competition_and_v1_v2_changes_pass(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_policy_weakening_rejected_and_requires_explicit_ack(
+def test_policy_weakening_fails_ci_even_when_reason_is_declared(
     tmp_path: Path,
     case_name: str,
     new_content: str | None,
     expected_substr: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """異常対照: 6 種類のポリシー弱体化がすべて拒否され、対象パス明示の承認行でのみ通過する。"""
+    """異常対照: 弱体化は理由申告の有無にかかわらず CI を失敗させ、不正な申告は理由として採用しない。"""
     del case_name
     repo, base_sha = _init_repo(tmp_path)
     target = repo / "competitions" / "002-v3demo" / "quality-gates.toml"
@@ -144,31 +146,35 @@ def test_policy_weakening_rejected_and_requires_explicit_ack(
         target.write_text(new_content, encoding="utf-8")
     head_sha = _commit(repo, "chore: modify quality gates")
 
-    # 承認なしは拒否 (exit code 1)
+    # 理由申告なしは失敗 (exit code 1)
     monkeypatch.delenv("PR_BODY", raising=False)
     report = audit_git_policy_diff(repo, base_sha, head_sha)
     assert not report.ok
-    assert len(report.unacknowledged_failures) == 1
-    assert expected_substr in " ".join(report.unacknowledged_failures[0].findings)
+    assert len(report.failures) == 1
+    assert report.items[0].reason_declared is False
+    assert expected_substr in " ".join(report.failures[0].findings)
     assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
 
-    # 別パスへの承認や理由不足の承認は効かない
+    # 別パスへの申告や理由不足の申告は、理由申告としても採用しない
     wrong_ack = (
         "QUALITY_GATE_WEAKENING_ACK: competitions/001-legacy/quality-gates.toml | 理由を十分に記述する\n"
         "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | 短い\n"
     )
-    assert not audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[wrong_ack]).ok
+    wrong_report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[wrong_ack])
+    assert not wrong_report.ok
+    assert wrong_report.items[0].reason_declared is False
 
-    # 対象パス + 10文字以上の理由を PR_BODY に明記した場合のみ明示承認として通過
+    # 対象パスと十分な理由があっても、申告は記録されるだけで CI は失敗したまま
     valid_ack = (
         "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | "
-        "人間レビュー合意済みのため条件を見直す"
+        "隔離ホールドアウトへ評価を切り替える理由を残す"
     )
     monkeypatch.setenv("PR_BODY", valid_ack)
     ack_report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[valid_ack])
-    assert ack_report.ok
-    assert ack_report.items[0].acknowledged is True
-    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 0
+    assert not ack_report.ok
+    assert ack_report.items[0].reason_declared is True
+    assert "隔離ホールドアウト" in ack_report.items[0].declared_reason
+    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
 
 
 def test_malformed_policy_cannot_be_acknowledged(tmp_path: Path) -> None:
@@ -184,4 +190,50 @@ def test_malformed_policy_cannot_be_acknowledged(tmp_path: Path) -> None:
     )
     report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[ack])
     assert not report.ok
-    assert report.items[0].acknowledged is False
+    assert report.items[0].reason_declared is False
+    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
+
+
+def test_ci_bash_snippet_resolves_commits_and_keeps_weakening_red(tmp_path: Path) -> None:
+    """ローカル bash で CI ステップと同じ展開を確認する。GitHub Actions 上の実行結果ではない。"""
+    repo, base_sha = _init_repo(tmp_path)
+    target = repo / "competitions" / "002-v3demo" / "quality-gates.toml"
+    target.write_text(V2_POLICY, encoding="utf-8")
+    head_sha = _commit(repo, "chore: downgrade v3 policy")
+    script = f"""
+set -euo pipefail
+git cat-file -e "${{BASE_SHA}}^{{commit}}"
+git cat-file -e "${{HEAD_SHA}}^{{commit}}"
+{sys.executable} -m kumite.policy_check --repo "$REPO" --base "$BASE_SHA" --head "$HEAD_SHA"
+"""
+    env = {
+        **os.environ,
+        "BASE_SHA": base_sha,
+        "HEAD_SHA": head_sha,
+        "REPO": str(repo),
+        "PR_BODY": (
+            "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | "
+            "理由を申告しても検査は失敗したままである"
+        ),
+    }
+    proc = subprocess.run(
+        ["bash", "-lc", script],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "REASON_DECLARED" in proc.stderr
+    assert "human_approval=not_inferred" in proc.stderr
+
+    missing = subprocess.run(
+        ["bash", "-lc", 'git cat-file -e "${BASE_SHA}^{commit}"'],
+        cwd=repo,
+        env={**env, "BASE_SHA": "0" * 40},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing.returncode != 0

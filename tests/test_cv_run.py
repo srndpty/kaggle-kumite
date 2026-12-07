@@ -1,7 +1,9 @@
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from kumite.crossfit import CrossFitResult, Split
 from kumite.cv_run import Evaluation, Trial, publish_cv_run
@@ -38,6 +40,14 @@ RESULT = CrossFitResult(
 
 def _write_submission(out_dir: Path) -> None:
     (out_dir / "submission.csv").write_text("Id,Sales\n1,12.0\n", encoding="utf-8")
+
+
+def validate_marker_file(path: Path, *, input_paths: Mapping[str, Path]) -> dict[str, str]:
+    """参照ファイルを読み、成果物ファイルの SHA-256 を返す。内容の一致判定はここではしない。"""
+    from hashlib import sha256
+
+    _ = input_paths["reference"].read_bytes()
+    return {"marker": sha256(path.read_bytes()).hexdigest()}
 
 
 def test_publish_cv_run_scores_validated_rows_only(tmp_path: Path) -> None:
@@ -202,3 +212,131 @@ def test_publish_cv_run_v3_dense_oof_and_masked_oof_valid_masks(tmp_path: Path) 
         require_level="semantic_reverified",
     )
     assert v_masked.run_id == "E02"
+
+
+def test_v3_input_path_drift_rejected_at_publish_and_reaudit(tmp_path: Path) -> None:
+    """参照ファイルの改変は snapshot の再照合で拒否される。validator の内容比較とは別である。"""
+    from kumite.contracts import (
+        ArraySchema,
+        ArtifactContract,
+        JsonSchema,
+        TableSchema,
+        ValidatorContract,
+    )
+    from kumite.crossfit import split_roles
+    from kumite.paths import REPO_ROOT
+    from kumite.provenance import array_sha256
+    from kumite.quality_gates import (
+        ExecutionContract,
+        SelectionPlan,
+        SourceSpec,
+        dense_oof,
+        reserve_cv,
+        verify_cv_run,
+    )
+
+    reference = tmp_path / "reference.bin"
+    reference.write_bytes(b"original-reference")
+    comp = tmp_path / "comp"
+    comp.mkdir()
+    (comp / "quality-gates.toml").write_text(
+        'version = 3\n\n[v3]\nexternal_evaluation = "kaggle_late"\nrequired_invariants = []\n',
+        encoding="utf-8",
+    )
+    (comp / "train.py").write_text("# dummy\n", encoding="utf-8")
+    execution = ExecutionContract("d" * 64, {"seed": 1})
+    source = SourceSpec(
+        comp, ("train.py", "quality-gates.toml"), {"mode": "marker"}, execution=execution
+    )
+    validator_source = SourceSpec(
+        REPO_ROOT, ("tests/test_cv_run.py",), {"mode": "marker"}, import_roots=("tests",)
+    )
+    contract = ArtifactContract(
+        rules={
+            "oof.npy": ArraySchema(dtype="float64", shape=(6,), finite="all"),
+            "test.npy": ArraySchema(dtype="float64", shape=(1,), finite="all"),
+            "fold_info.json": JsonSchema(root_type="array"),
+            "submission.csv": TableSchema(columns=("Id", "Sales"), expected_rows=1),
+            "marker.bin": ValidatorContract(
+                "marker",
+                validator_source,
+                validate_marker_file,
+                input_paths={"reference": reference},
+            ),
+        },
+        allow_extra=False,
+    )
+    splits: list[Split] = [
+        (np.array([0, 1, 2]), np.array([3, 4, 5])),
+        (np.array([3, 4, 5]), np.array([0, 1, 2])),
+    ]
+    result = CrossFitResult(
+        oof=np.array([11.0, 11.0, 11.0, 12.0, 12.0, 12.0]),
+        query=np.array([11.5]),
+        infos=[{"n": 3}, {"n": 3}],
+    )
+    evaluation = Evaluation(
+        competition_id="019",
+        metric="mae",
+        greater_is_better=False,
+        score=_mae,
+        data_hash="d" * 64,
+        split_version="ts2",
+        split_hash=array_sha256(split_roles(len(Y), splits)),
+        seed=42,
+    )
+    plan = SelectionPlan(candidates=("E10", "E11"), tolerance=0.0, configuration={"mode": "marker"})
+    store = RunStore(comp)
+
+    def _write_changed(out: Path) -> None:
+        _write_submission(out)
+        (out / "marker.bin").write_bytes(b"marker")
+        reference.write_bytes(b"changed-during-publish")
+
+    with (
+        pytest.raises(ValueError, match="意味的契約"),
+        reserve_cv(store, "E10", source, {}, plan) as (res, start),
+    ):
+        publish_cv_run(
+            store,
+            res,
+            evaluation,
+            TRIAL,
+            Y,
+            splits,
+            result,
+            0.1,
+            _write_changed,
+            gate=(source, start, (6,)),
+            artifact_contract=contract,
+        )
+    assert store.records() == []
+    reference.write_bytes(b"original-reference")
+
+    def _write_stable(out: Path) -> None:
+        _write_submission(out)
+        (out / "marker.bin").write_bytes(b"marker")
+
+    with reserve_cv(store, "E11", source, {}, plan) as (res, start):
+        publish_cv_run(
+            store,
+            res,
+            evaluation,
+            TRIAL,
+            Y,
+            splits,
+            result,
+            0.1,
+            _write_stable,
+            gate=(source, start, (6,)),
+            artifact_contract=contract,
+        )
+    reference.write_bytes(b"changed-before-reaudit")
+    with pytest.raises(ValueError, match="契約指紋"):
+        verify_cv_run(
+            store,
+            "E11",
+            dense_oof(Y, splits, _mae, expected_shape=(6,), data_hash="d" * 64),
+            artifact_contract=contract,
+            require_level="semantic_reverified",
+        )

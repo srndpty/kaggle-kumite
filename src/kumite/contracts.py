@@ -393,7 +393,12 @@ def _invoke_contract_callable(
     input_paths: Mapping[str, Path],
     label: str,
 ) -> Any:
-    """封印された settings / input_paths を、明示引数名で宣言したトップレベル関数へ直接渡す。"""
+    """封印された settings / input_paths を、明示引数名で宣言したトップレベル関数へ直接渡す。
+
+    `MappingProxyType` は渡す辞書の変更を防ぐ。参照先ファイルの不変性はここでは検査しない。
+    公開時と `published_contract` 再監査は `snapshot()` が `input_paths` の内容 SHA-256 を
+    取り直した結果を、開始時および検証後の契約指紋と照合する。
+    """
     sig = inspect.signature(fn)
     kwargs: dict[str, object] = {}
     if "settings" in sig.parameters:

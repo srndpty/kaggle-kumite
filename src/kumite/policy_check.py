@@ -4,8 +4,13 @@ CI の pull_request ワークフローから `python -m kumite.policy_check --ba
 実行し、`competitions/*/quality-gates.toml` および `templates/competition/quality-gates.toml` の
 降格・必須不変条件の削除・特性フラグの弱体化・適用除外の追加・既存マーカー削除を検出する。
 
-正当な契約変更の場合は、PR 本文または対象コミットメッセージに次の明示承認行を記載する:
-    QUALITY_GATE_WEAKENING_ACK: <対象ファイル相対パス> | <10文字以上の理由>
+次の 3 つは別物であり、混同しない。
+
+1. 弱体化の検出。findings がある変更は、理由の有無にかかわらず CI を失敗させる。
+2. 理由の申告。`QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` は変更理由の記録にすぎない。
+3. 人間の承認。ACK 文字列の存在は承認ではない。この検査は承認状態を判定しない。
+
+不正な TOML など、理由申告の対象にできない違反も CI を失敗させる。
 """
 
 from __future__ import annotations
@@ -35,8 +40,8 @@ class PolicyAuditItem:
     path: str
     status: str
     findings: tuple[str, ...]
-    acknowledged: bool = False
-    ack_reason: str = ""
+    reason_declared: bool = False
+    declared_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -48,12 +53,13 @@ class PolicyAuditReport:
     items: tuple[PolicyAuditItem, ...]
 
     @property
-    def unacknowledged_failures(self) -> tuple[PolicyAuditItem, ...]:
-        return tuple(item for item in self.items if item.findings and not item.acknowledged)
+    def failures(self) -> tuple[PolicyAuditItem, ...]:
+        return tuple(item for item in self.items if item.findings)
 
     @property
     def ok(self) -> bool:
-        return len(self.unacknowledged_failures) == 0
+        """弱体化・不正ポリシーが 1 件も無いときだけ真。理由申告では真にならない。"""
+        return not self.failures
 
 
 def _run_git(repo_root: Path, args: Sequence[str], *, check: bool = True) -> bytes:
@@ -70,7 +76,7 @@ def _run_git(repo_root: Path, args: Sequence[str], *, check: bool = True) -> byt
 
 
 def parse_weakening_acks(texts: Sequence[str]) -> dict[str, str]:
-    """PR 本文やコミットメッセージ群からパス単位の明示承認 (`QUALITY_GATE_WEAKENING_ACK`) を抽出する。"""
+    """PR 本文やコミットメッセージからパス単位の理由申告を抽出する。承認ではない。"""
     acks: dict[str, str] = {}
     for text in texts:
         for line in text.splitlines():
@@ -158,15 +164,14 @@ def audit_git_policy_diff(
             findings.append(f"未対応の git 変更種別です: {status}")
             ackable = False
 
-        ack_reason = acks.get(rel_path, "")
-        acknowledged = bool(findings) and ackable and bool(ack_reason)
+        declared_reason = acks.get(rel_path, "") if ackable else ""
         items.append(
             PolicyAuditItem(
                 path=rel_path,
                 status=status,
                 findings=tuple(findings),
-                acknowledged=acknowledged,
-                ack_reason=ack_reason,
+                reason_declared=bool(findings) and ackable and bool(declared_reason),
+                declared_reason=declared_reason,
             )
         )
 
@@ -202,10 +207,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     for item in report.items:
         if not item.findings:
             print(f"[PASS] {item.path} ({item.status})")
-        elif item.acknowledged:
+        elif item.reason_declared:
             print(
-                f"[ACKNOWLEDGED] {item.path} ({item.status}): "
-                f"{'; '.join(item.findings)} | ack={item.ack_reason}"
+                f"[REASON_DECLARED] {item.path} ({item.status}): "
+                f"{'; '.join(item.findings)} | declared_reason={item.declared_reason} "
+                "| human_approval=not_inferred",
+                file=sys.stderr,
             )
         else:
             print(
@@ -215,10 +222,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if not report.ok:
         print(
-            "\nQuality Gate ポリシーの弱体化・降格・削除が検出されました。"
-            "正当な変更である場合は PR 本文またはコミットメッセージに\n"
+            "\nQuality Gate ポリシーの弱体化・降格・削除、または不正なポリシーを検出しました。"
+            "QUALITY_GATE_WEAKENING_ACK は理由の申告であり、この検査を成功させません。\n"
             "  QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>\n"
-            "を明記し、人間レビューで承認してください。",
+            "人間の承認はこのコマンドでは判定しません。理由を残したうえで、"
+            "失敗した検査を見た人間がマージするかどうかを別に決めてください。",
             file=sys.stderr,
         )
         return 1

@@ -17,6 +17,7 @@ import json
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +101,56 @@ def _setup_isolated_v3_comp(
         shutil.copy2(real_comp_dir / rel, dst)
     (comp / "quality-gates.toml").write_text(policy_toml, encoding="utf-8")
     return comp, RunStore(comp)
+
+
+V2_POLICY = "version = 2\n"
+
+
+def _publish_v2_formal_cv(
+    tmp_path: Path,
+    name: str,
+    real_comp_dir: Path,
+    src_files: tuple[str, ...],
+    rel_files: tuple[str, ...],
+    settings: dict[str, object],
+    execution: ExecutionContract,
+    evaluation: Evaluation,
+    y: np.ndarray,
+    splits: list[tuple[np.ndarray, np.ndarray]],
+    result: Any,
+    write: Callable[[Path], object],
+    shape: tuple[int, ...],
+    assess: Any,
+    *,
+    extra_rel_files: tuple[str, ...] = (),
+) -> str:
+    """v2 の正式な reserve_cv / publish_cv_run / verify_cv_run を通し、公開された run_id を返す。"""
+    comp, store = _setup_isolated_v3_comp(
+        tmp_path, name, real_comp_dir, src_files, V2_POLICY, extra_rel_files=extra_rel_files
+    )
+    source = _source_for_isolated_comp(comp, rel_files, settings, execution)
+    plan = SelectionPlan(("V2",), 0.0, {"pilot": "v2-control"})
+
+    def _write(out: Path) -> None:
+        write(out)
+
+    with reserve_cv(store, "V2", source, {}, plan) as (res, start):
+        publish_cv_run(
+            store,
+            res,
+            evaluation,
+            Trial("v2", "同じ障害を v2 正式経路で公開する", "v2", "pilot"),
+            y,
+            splits,
+            result,
+            0.01,
+            _write,
+            save_query=False,
+            gate=(source, start, shape),
+        )
+    verified = verify_cv_run(store, "V2", assess)
+    assert verified.run_id == "V2"
+    return verified.run_id
 
 
 def _source_for_isolated_comp(
@@ -444,6 +495,23 @@ def test_pilot_c1_malware_prediction(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unknown_mask_integrity"):
         _run_cv_attempt("E05", saved_mask=unk_bool, record_invariant=False)
     assert all(r.run_id != "E05" for r in store.records())
+    # 同じ呼び忘れを v2 の正式公開経路で実行すると公開され、verify_cv_run が成功する
+    _publish_v2_formal_cv(
+        tmp_path,
+        "c1_v2",
+        MALWARE_DIR,
+        ("prepare.py", "model.py", "experiment.py"),
+        ("src/prepare.py", "src/model.py", "src/experiment.py"),
+        {"pilot": "C1"},
+        exec_contract,
+        evaluation,
+        y_dev,
+        splits,
+        cf_result,
+        lambda out: np.save(out / "unknown.npy", unk_bool),
+        (len(y_dev),),
+        assess,
+    )
 
     # --- ホールドアウト証跡再構築・改ざん・欠落・余剰キー・再監査時契約不一致 ---
     selection = select_runs(store, plan, assess)
@@ -1029,17 +1097,6 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
         split_hash,
         56,
     )
-    cf_result = cross_fit_splits(
-        len(y),
-        splits,
-        lambda tr, va: FoldOutput(
-            model_mod.fit_probabilities(
-                nll_values[tr].reshape(-1, 1), y[tr], nll_values[va].reshape(-1, 1)
-            ),
-            np.zeros(0, dtype=np.float64),
-            {"rows": len(va)},
-        ),
-    )
     cv_contract = ArtifactContract(
         rules={
             "oof.npy": ArraySchema(dtype="float64", shape=(len(y),), min_value=0.0, max_value=1.0),
@@ -1057,6 +1114,7 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
         use_derived_store: bool = True,
         record_derived_check: bool = True,
         record_external_check: bool = True,
+        nll_override: np.ndarray | None = None,
     ) -> Path:
         p = SelectionPlan((run_id,), 0.0005, {"candidates": [run_id]})
         with reserve_cv(store, run_id, source, {}, p) as (res, start):
@@ -1090,19 +1148,36 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
                 subject_hashes={"training_table": table_hash},
             )
             cache_receipt: dict[str, object]
+            train_nll = nll_values if nll_override is None else nll_override
             if use_derived_store:
-                _, cache_receipt = derived_store.verify_cached(
+                files_dir, cache_receipt = derived_store.verify_cached(
                     cache_root,
                     derived_contract,
                     upstream_roots={pinned_asset.name: model_dir},
                     recorder=rec,
                 )
+                verified_nll = np.load(files_dir / "nll.npy", allow_pickle=False)
+                train_nll = verified_nll if nll_override is None else nll_override
                 if record_derived_check:
+                    nll_path = files_dir / "nll.npy"
+
+                    def _bound_nll() -> dict[str, object]:
+                        on_disk = np.load(nll_path, allow_pickle=False)
+                        if train_nll.shape != on_disk.shape or not np.array_equal(
+                            train_nll, on_disk
+                        ):
+                            raise ValueError("学習に使用した NLL が検証済み派生資産と一致しません")
+                        return {
+                            "cache_hit": True,
+                            "used_nll_sha256": array_sha256(np.asarray(train_nll)),
+                        }
+
                     rec.run(
                         "derived_cache",
                         kind="asset",
                         boundary="feature_build",
-                        check=lambda: {"cache_hit": True},
+                        check=_bound_nll,
+                        subject_paths={f"{derived_contract.name}/nll.npy": nll_path},
                         subject_hashes={
                             f"{derived_contract.name}:manifest": str(
                                 cache_receipt["manifest_sha256"]
@@ -1125,6 +1200,19 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
                         check=lambda: {"cache_hit": True},
                         subject_hashes={"bare_cache": "1" * 64},
                     )
+            cf_result = cross_fit_splits(
+                len(y),
+                splits,
+                lambda tr, va: FoldOutput(
+                    model_mod.fit_probabilities(
+                        train_nll[tr].reshape(-1, 1),
+                        y[tr],
+                        train_nll[va].reshape(-1, 1),
+                    ),
+                    np.zeros(0, dtype=np.float64),
+                    {"rows": len(va)},
+                ),
+            )
 
             def _write_receipt(out: Path) -> None:
                 (out / "nll_cache_receipt.json").write_text(
@@ -1146,8 +1234,10 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
                 artifact_contract=cv_contract,
             )
 
-    # C2-CV 正常対照 -> 正式公開 + verify_cv_run PASS
+    # C2-CV 正常対照 -> 検証済み世代の NLL で fit し、キャッシュヒットのまま正式公開する
+    calls_before_cv = call_count
     _run_c2_cv("E00")
+    assert call_count == calls_before_cv == 1
     assert (
         verify_cv_run(
             store, "E00", assess, artifact_contract=cv_contract, require_level="semantic_reverified"
@@ -1169,6 +1259,40 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="external_assets"):
         _run_c2_cv("E03", record_external_check=False)
     assert all(r.run_id != "E03" for r in store.records())
+
+    # C2-代表追加効果: 正しい派生資産を検証したまま別 NLL で学習する。v3 は拒否し、v2 正式経路は公開する。
+    swapped_nll = nll_values + 0.5
+    with pytest.raises(ValueError, match="検証済み派生資産"):
+        _run_c2_cv("E04", nll_override=swapped_nll)
+    assert all(r.run_id != "E04" for r in store.records())
+    assert call_count == 1
+    swapped_cf = cross_fit_splits(
+        len(y),
+        splits,
+        lambda tr, va: FoldOutput(
+            model_mod.fit_probabilities(
+                swapped_nll[tr].reshape(-1, 1), y[tr], swapped_nll[va].reshape(-1, 1)
+            ),
+            np.zeros(0, dtype=np.float64),
+            {"rows": len(va)},
+        ),
+    )
+    _publish_v2_formal_cv(
+        tmp_path,
+        "c2_v2",
+        DETECT_AI_DIR,
+        ("data.py", "features.py", "model.py"),
+        ("src/data.py", "src/features.py", "src/model.py"),
+        {"block": "nll"},
+        exec_contract,
+        evaluation,
+        y,
+        splits,
+        swapped_cf,
+        lambda out: (out / "nll_cache_receipt.json").write_text("{}", encoding="utf-8"),
+        (len(y),),
+        assess,
+    )
 
     # 8. Export: 実 SubmissionModel 保存・再ロード・再推論 parity と提出 CSV 改ざん検出
     selection = select_runs(store, plan, assess)
@@ -1549,14 +1673,20 @@ def test_pilot_c3_rsna_pneumonia(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     with reserve_cv(store, "E00", e00_source, {}, plan) as (res0, start0):
         rec0 = start0.recorder
         assert rec0 is not None
+
+        def _check_raw_and_post() -> dict[str, object]:
+            if not all(model_mod.detections(row) is not None for row in raw_continuous):
+                raise ValueError("検査した生予測が不正です")
+            posted = exp_mod.post_all(raw_continuous, e00_recipe)
+            if not np.array_equal(posted, post_e00):
+                raise ValueError("CV に使った後処理結果が検査した生予測と一致しません")
+            return {"checked": n_rows}
+
         rec0.run(
             "pre_postprocess",
             kind="invariant",
             boundary="pre_postprocess",
-            check=lambda: {
-                "checked": n_rows,
-                "valid_raw": bool(all(model_mod.detections(r) is not None for r in raw_continuous)),
-            },
+            check=_check_raw_and_post,
             subject_hashes={"raw.npy": raw_npy_sha},
         )
         rec0.verify_parity(
@@ -1774,6 +1904,71 @@ def test_pilot_c3_rsna_pneumonia(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             reconcilers={"audit.json": audit_reconciler},
         )
     assert all(r.run_id != "E04" for r in store.records())
+    # 同じ pre_postprocess の呼び忘れを v2 正式経路で実行すると公開される
+    _publish_v2_formal_cv(
+        tmp_path,
+        "c3_v2",
+        RSNA_DIR,
+        ("prepare.py", "model.py", "experiment.py"),
+        ("src/prepare.py", "src/model.py", "src/experiment.py"),
+        {"recipe": "E00"},
+        e00_exec,
+        evaluation,
+        rows_idx,
+        splits,
+        cf_e00,
+        lambda out: np.save(out / "raw.npy", raw_continuous),
+        (n_rows, model_mod.MAX_BOXES, 5),
+        assess,
+    )
+
+    # 検査した生予測と異なる後処理結果を CV に使うと、同じ pre_postprocess 検査が拒否する
+    foreign_post = np.array(post_e00, copy=True)
+    foreign_post.flat[0] = float(foreign_post.flat[0]) + 7.0
+    cf_foreign = cross_fit_splits(
+        n_rows,
+        splits,
+        lambda _tr, va: FoldOutput(
+            foreign_post[va], np.zeros(0, dtype=np.float32), {"rows": len(va)}
+        ),
+    )
+    foreign_plan = SelectionPlan(("E05",), 0.002, {"recipes": ["E05"]})
+    with (
+        pytest.raises(ValueError, match="後処理結果"),
+        reserve_cv(store, "E05", e00_source, {}, foreign_plan) as (res5, start5),
+    ):
+        rec5 = start5.recorder
+        assert rec5 is not None
+
+        def _check_foreign() -> dict[str, object]:
+            posted = exp_mod.post_all(raw_continuous, e00_recipe)
+            if not np.array_equal(posted, foreign_post):
+                raise ValueError("CV に使った後処理結果が検査した生予測と一致しません")
+            return {"checked": n_rows}
+
+        rec5.run(
+            "pre_postprocess",
+            kind="invariant",
+            boundary="pre_postprocess",
+            check=_check_foreign,
+            subject_hashes={"raw.npy": raw_npy_sha},
+        )
+        publish_cv_run(
+            store,
+            res5,
+            evaluation,
+            Trial("P4", "foreign post", "mismatch", "rsna-pilot"),
+            rows_idx,
+            splits,
+            cf_foreign,
+            0.01,
+            lambda out: np.save(out / "raw.npy", raw_continuous),
+            save_query=False,
+            gate=(e00_source, start5, (n_rows, model_mod.MAX_BOXES, 5)),
+            artifact_contract=cv_contract,
+            reconcilers={"audit.json": audit_reconciler},
+        )
+    assert all(r.run_id != "E05" for r in store.records())
 
 
 # ===========================================================================
@@ -2192,7 +2387,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         {"recipe": "E01"},
         e01_exec,
     )
-    plan = SelectionPlan(("E00", "E01", "E02", "E03"), 0.002, {"recipes": ["E00", "E01"]})
+    plan = SelectionPlan(("E00", "E01", "E02", "E03", "E04"), 0.002, {"recipes": ["E00", "E01"]})
 
     e00_preds, _ = reader.infer(
         questions_list, index, sci_mod.Recipe(hits=0, options=False, cycles=5)
@@ -2247,6 +2442,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         dep_contracts: dict[str, ExecutionContract] | None = None,
         record_model_load: bool = True,
         record_cyclic: bool = True,
+        preds_override: np.ndarray | None = None,
     ) -> Path:
         with reserve_cv(
             store, run_id, src, inputs or {}, plan, dependency_contracts=dep_contracts
@@ -2254,6 +2450,10 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             rec = start.recorder
             assert rec is not None
             verified_files = verify_pinned_asset(model_dir, pinned_asset, recorder=rec)
+            live_preds, _retrieved = reader.infer(
+                questions_list, index, sci_mod.Recipe(hits=recipe_hits, options=False, cycles=5)
+            )
+            used_preds = live_preds if preds_override is None else preds_override
             rec.run(
                 "external_assets",
                 kind="asset",
@@ -2262,14 +2462,20 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
                 subject_hashes={f"{pinned_asset.name}/{k}": v for k, v in verified_files.items()},
             )
             if record_model_load:
+
+                def _check_loaded_model() -> dict[str, object]:
+                    sci_mod.verify_frozen_weights(reader.model, model_dir, ok_loading)
+                    if used_preds.shape != live_preds.shape or not np.array_equal(
+                        used_preds, live_preds
+                    ):
+                        raise ValueError("CV 予測が検証済みモデルの推論結果と一致しません")
+                    return {"weights_verified": True}
+
                 rec.run(
                     "model_load",
                     kind="invariant",
                     boundary="model_load",
-                    check=lambda: (
-                        sci_mod.verify_frozen_weights(reader.model, model_dir, ok_loading)
-                        or {"weights_verified": True}
-                    ),
+                    check=_check_loaded_model,
                     subject_hashes={
                         f"{pinned_asset.name}/model.safetensors": verified_files[
                             "model.safetensors"
@@ -2296,6 +2502,11 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             def _write_ret(out: Path) -> None:
                 (out / "retrieval.json").write_text(json.dumps(retrieval_doc), encoding="utf-8")
 
+            used_cf = cross_fit_splits(
+                len(y),
+                splits,
+                lambda _tr, va: FoldOutput(used_preds[va], np.zeros((0, 5)), {"rows": len(va)}),
+            )
             return publish_cv_run(
                 store,
                 res,
@@ -2309,7 +2520,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
                 ),
                 y,
                 splits,
-                cf,
+                used_cf,
                 0.02,
                 _write_ret,
                 save_query=False,
@@ -2382,6 +2593,30 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     with pytest.raises(ValueError, match="cyclic_inverse_mapping"):
         _run_c4_cv("E03", e00_source, cf_e00, ret_reconciler_0, 0, record_cyclic=False)
     assert all(r.run_id != "E03" for r in store.records())
+    # model_load を省いた同じ CV は v2 正式経路では公開される
+    _publish_v2_formal_cv(
+        tmp_path,
+        "c4_v2",
+        SCIENCE_DIR,
+        ("prepare.py", "science.py", "experiment.py"),
+        ("src/prepare.py", "src/science.py", "src/experiment.py"),
+        {"recipe": "E00"},
+        e00_exec,
+        evaluation,
+        y,
+        splits,
+        cf_e00,
+        lambda out: (out / "retrieval.json").write_text(
+            json.dumps({"holdout": [], "test": []}), encoding="utf-8"
+        ),
+        (len(y), 5),
+        assess,
+    )
+    swapped_preds = np.array(e00_preds, copy=True)
+    swapped_preds[:, 0] += 1.0
+    with pytest.raises(ValueError, match="推論結果"):
+        _run_c4_cv("E04", e00_source, cf_e00, ret_reconciler_0, 0, preds_override=swapped_preds)
+    assert all(r.run_id != "E04" for r in store.records())
 
 
 # ===========================================================================
@@ -2706,8 +2941,10 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
         record_parity: bool = True,
         record_state_inv: bool = True,
         drop_container_key: bool = False,
+        feature_override: np.ndarray | None = None,
     ) -> Path:
         p = SelectionPlan((run_id,), 0.0005, {"candidates": [run_id]})
+        train_feats = online_q if feature_override is None else feature_override
         with reserve_cv(store, run_id, full_source, {}, p) as (res, start):
             rec = start.recorder
             assert rec is not None
@@ -2723,13 +2960,28 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
                     equal_nan=True,
                 )
             if record_state_inv:
+
+                def _check_state_and_features() -> dict[str, object]:
+                    if not np.array_equal(
+                        np.nan_to_num(train_feats, nan=-9.0),
+                        np.nan_to_num(online_q, nan=-9.0),
+                    ):
+                        raise ValueError("CV に使った特徴が online 経路と一致しません")
+                    return {"users": len(initial_states), "ring_cap": 20}
+
                 rec.run(
                     "serving_state_contract",
                     kind="invariant",
                     boundary="feature_build",
-                    check=lambda: {"users": len(initial_states), "ring_cap": 20},
+                    check=_check_state_and_features,
                     subject_hashes={"data_hash": data_hash},
                 )
+            scored = np.asarray(booster.predict(train_feats), dtype=np.float64)
+            scored_cf = cross_fit_splits(
+                n_q,
+                splits,
+                lambda _tr, va: FoldOutput(scored[va], np.zeros(0), {"rows": len(va)}),
+            )
 
             def _write_state(out: Path) -> None:
                 if drop_container_key:
@@ -2749,7 +3001,7 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
                 Trial("P4", "offline/online replay parity", "full_replay", "riiid-pilot"),
                 y_q,
                 splits,
-                cf_result,
+                scored_cf,
                 0.02,
                 _write_state,
                 save_query=False,
@@ -2780,6 +3032,38 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="execution_path_parity"):
         _run_c5_cv("E03", record_parity=False)
     assert all(r.run_id != "E03" for r in store.records())
+    # 同じパリティ未実行は v2 正式経路では公開される
+    _publish_v2_formal_cv(
+        tmp_path,
+        "c5_v2",
+        RIIID_DIR,
+        ("prepare.py", "replay.py", "serving.py", "experiment.py"),
+        (
+            "src/prepare.py",
+            "src/replay.py",
+            "src/serving.py",
+            "src/experiment.py",
+            "notebooks/predict.py",
+        ),
+        {"pilot": "C5"},
+        exec_contract,
+        evaluation,
+        y_q,
+        splits,
+        cf_result,
+        lambda out: np.savez(
+            out / "initial.npz",
+            state_0=initial_states,
+            rings_0=initial_rings,
+            container_0=np.array([22, 3], dtype=np.uint16),
+        ),
+        (n_q,),
+        assess,
+        extra_rel_files=("notebooks/predict.py",),
+    )
+    with pytest.raises(ValueError, match="online 経路"):
+        _run_c5_cv("E05", feature_override=leaked_offline_q)
+    assert all(r.run_id != "E05" for r in store.records())
 
     # C5-v3追加効果2: 状態契約 (serving_state_contract) 欠落 -> v3 publish_cv_run が拒否
     with pytest.raises(ValueError, match="serving_state_contract"):

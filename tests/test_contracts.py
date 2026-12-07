@@ -191,6 +191,14 @@ def test_npz_table_and_json_schema_contracts(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="非有限値"):
         validate_artifact_file(json_path, obj_schema)
 
+    json_path.write_text('{"rows": 2, "score": 1e999}', encoding="utf-8")
+    with pytest.raises(ValueError, match="非有限値"):
+        validate_artifact_file(json_path, obj_schema)
+
+    json_path.write_text('{"nested": [-1e999]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="非有限値"):
+        validate_artifact_file(json_path, JsonSchema(required_keys=("nested",)))
+
     arr_path = tmp_path / "fold_info.json"
     arr_path.write_text('[{"fold": 0}, {"fold": 1}]', encoding="utf-8")
     validate_artifact_file(arr_path, JsonSchema(root_type="array", min_items=2, max_items=2))

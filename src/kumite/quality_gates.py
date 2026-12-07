@@ -1805,7 +1805,10 @@ def publish_export(
                 checked_artifacts, required_outputs, roles
             )
             required_artifact_subjects: dict[str, frozenset[str]] = {}
-            required_specs: dict[str, CheckRequirement] = {}
+            # CV で通過した検査は、最終再学習・推論の検査を兼ねない。
+            required_specs: dict[str, CheckRequirement] = dict(
+                contracts.required_cv_check_specs(policy)
+            )
             if reload_subjects:
                 if "export_reload" not in active_recorder.verdicts:
                     raise ValueError(
@@ -1813,6 +1816,16 @@ def publish_export(
                     )
                 required_artifact_subjects["export_reload"] = reload_subjects
                 required_specs["export_reload"] = contracts.export_reload_requirement()
+            passed_names = {
+                name
+                for name, verdict in active_recorder.verdicts.items()
+                if verdict.status == "passed"
+            }
+            missing_checks = sorted(set(required_specs) - passed_names)
+            if missing_checks:
+                raise ValueError(
+                    "必須の意味的不変条件・パリティ検査が未実行です: " + ", ".join(missing_checks)
+                )
 
             authoritative = frozenset(
                 {

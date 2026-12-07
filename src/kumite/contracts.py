@@ -242,9 +242,24 @@ def _reject_non_finite_json(token: str) -> object:
     raise ValueError(f"JSON に非有限値が含まれています: {token}")
 
 
+def _reject_non_finite_float(token: str) -> float:
+    """`1e999` のように定数表記ではない数値も、オーバーフロー後の非有限値なら拒否する。"""
+    try:
+        value = float(token)
+    except ValueError as exc:
+        raise ValueError(f"JSON の数値が不正です: {token}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"JSON に非有限値が含まれています: {token}")
+    return value
+
+
 def _loads_strict_json(raw: bytes, label: str) -> object:
     try:
-        return json.loads(raw.decode("utf-8"), parse_constant=_reject_non_finite_json)
+        return json.loads(
+            raw.decode("utf-8"),
+            parse_constant=_reject_non_finite_json,
+            parse_float=_reject_non_finite_float,
+        )
     except ValueError as exc:
         raise ValueError(f"{label} の JSON 解析に失敗しました: {exc}") from exc
 

@@ -15,6 +15,7 @@ from kumite.catalog import find_competition, load_catalog
 from kumite.contracts import (
     ArraySchema,
     ArtifactContract,
+    CheckRecorder,
     JsonSchema,
     TableSchema,
     parse_gate_policy_bytes,
@@ -522,6 +523,23 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
         if text != _submission(_load_train(comp / "src" / "train.py")):
             raise ValueError("提出の列が違います")
 
+    def _check_export(path: Path, recorder: CheckRecorder) -> None:
+        expected = _submission(_load_train(comp / "src" / "train.py"))
+        actual = (path / "submission.csv").read_text(encoding="utf-8")
+        if actual != expected:
+            raise ValueError("CV に使った予測が fit の結果と一致しません")
+
+        def _matches() -> dict[str, int]:
+            return {"rows": actual.count("\n") - 1}
+
+        recorder.run(
+            "prediction_matches_fit",
+            kind="invariant",
+            boundary="export_reload",
+            check=_matches,
+            subject_hashes={"data_hash": data_hash},
+        )
+
     publish_export(
         store,
         "final",
@@ -532,6 +550,7 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
         write=_write_export,
         required_outputs=("submission.csv",),
         validate_outputs=_validate,
+        check_outputs=_check_export,
         artifact_contract=export_contract,
     )
     export_store = RunStore(comp / "outputs" / "exports")

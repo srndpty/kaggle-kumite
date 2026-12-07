@@ -579,6 +579,22 @@ def test_pilot_c1_malware_prediction(tmp_path: Path) -> None:
 
         def _check(out: Path, rec: Any) -> None:
             reloaded = np.load(out / "holdout_pred.npy", allow_pickle=False)
+
+            def _unknown_still_matches() -> dict[str, int]:
+                if int(unk_bool.sum()) != int(np.load(expected_unk_path).sum()):
+                    raise ValueError("export 時の unknown mask が準備済みマスクと一致しません")
+                return {"unknown_count": int(unk_bool.sum())}
+
+            rec.run(
+                "unknown_mask_integrity",
+                kind="invariant",
+                boundary="feature_build",
+                check=_unknown_still_matches,
+                subject_hashes={
+                    "data_hash": ds["data_hash"],
+                    "expected_unknown": file_sha256(expected_unk_path),
+                },
+            )
             rec.verify_parity(
                 "export_reload",
                 boundary="export_reload",
@@ -1338,6 +1354,45 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
             )
 
         def _check(out: Path, rec: Any) -> None:
+            verified_asset = verify_pinned_asset(model_dir, pinned_asset, recorder=rec)
+            rec.run(
+                "external_assets",
+                kind="asset",
+                boundary="prepare",
+                check=lambda: {"files": len(verified_asset)},
+                subject_hashes={f"{pinned_asset.name}/{k}": v for k, v in verified_asset.items()},
+            )
+            rec.run(
+                "model_load",
+                kind="invariant",
+                boundary="model_load",
+                check=lambda: {"staged_only_declared": True},
+                subject_hashes={
+                    f"{pinned_asset.name}/model.safetensors": verified_asset["model.safetensors"]
+                },
+            )
+            rec.run(
+                "corpus_alignment",
+                kind="invariant",
+                boundary="prepare",
+                check=lambda: {"rows": len(table)},
+                subject_hashes={"training_table": table_hash},
+            )
+            nll_path = files_dir_1 / "nll.npy"
+
+            def _bound_export_nll() -> dict[str, object]:
+                on_disk = np.load(nll_path, allow_pickle=False)
+                if nll_values.shape != on_disk.shape or not np.array_equal(nll_values, on_disk):
+                    raise ValueError("export に使う NLL が検証済み派生資産と一致しません")
+                return {"used_nll_sha256": array_sha256(np.asarray(nll_values))}
+
+            rec.run(
+                "derived_cache",
+                kind="asset",
+                boundary="feature_build",
+                check=_bound_export_nll,
+                subject_paths={f"{derived_contract.name}/nll.npy": nll_path},
+            )
             with activate_modules(mods):
                 reloaded_model: Any = joblib_mod.load(out / "model.joblib")
             recomputed = reloaded_model.linear.predict(test_nll.reshape(-1, 1))
@@ -3193,6 +3248,29 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
                 (out / "holdout.json").write_text(json.dumps(holdout_doc), encoding="utf-8")
 
         def _check(out: Path, rec: Any) -> None:
+            rec.verify_parity(
+                "execution_path_parity",
+                boundary="feature_build",
+                left_label="offline_numba",
+                left=offline_q,
+                right_label="online_replay_step",
+                right=online_q,
+                subject_hashes={"data_hash": data_hash},
+                equal_nan=True,
+            )
+
+            def _check_serving_state() -> dict[str, int]:
+                if not (out / "initial.npz").is_file():
+                    raise ValueError("export に serving 状態がありません")
+                return {"users": len(initial_states), "ring_cap": 20}
+
+            rec.run(
+                "serving_state_contract",
+                kind="invariant",
+                boundary="feature_build",
+                check=_check_serving_state,
+                subject_hashes={"data_hash": data_hash},
+            )
             # 実 serving.Predictor で保存状態から再ロード推論し、一貫性を確認
             pred_a = serving_mod.Predictor(out, booster).predict(
                 next_batch_df, np.array([1000], dtype=np.int64)

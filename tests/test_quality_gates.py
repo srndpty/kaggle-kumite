@@ -687,6 +687,76 @@ def _cv_contract(*, include_unknown: bool = False) -> ArtifactContract:
     return ArtifactContract(rules=rules)
 
 
+def test_export_rejects_checks_recorded_only_on_cv(tmp_path: Path) -> None:
+    _write_v3_marker(
+        tmp_path,
+        uses_pretrained_model=True,
+        has_postprocessing=True,
+        required_invariants=("row_count",),
+    )
+    weights = tmp_path / "weights.bin"
+    weights.write_bytes(b"weights")
+    store = RunStore(tmp_path)
+    source = _v3_source(tmp_path)
+    plan = SelectionPlan(("E00",), configuration={"variants": {"E00": "base"}})
+    with reserve_cv(store, "E00", source, {}, plan) as (res, start):
+        assert start.recorder is not None
+        start.recorder.run(
+            "model_load",
+            kind="invariant",
+            boundary="model_load",
+            subject_paths={"weights": weights},
+            check=lambda: {"ok": True},
+        )
+        start.recorder.run(
+            "pre_postprocess",
+            kind="invariant",
+            boundary="pre_postprocess",
+            subject_hashes={"data_hash": V3_DATA_HASH},
+            check=lambda: {"finite": True},
+        )
+        start.recorder.run(
+            "row_count",
+            kind="invariant",
+            boundary="cv_publish",
+            subject_hashes={"data_hash": V3_DATA_HASH},
+            check=lambda: {"rows": 3},
+        )
+        publish_gated_cv(
+            store,
+            res,
+            _v3_record("E00"),
+            lambda path: np.save(path / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64)),
+            source=source,
+            before_training=start,
+            assess=V3_ASSESS,
+            artifact_contract=_cv_contract(),
+            valid_masks={"oof.npy": V3_VALID_MASK},
+        )
+    receipt = tmp_path / "selection.json"
+    write_selection(receipt, select_runs(store, plan, V3_ASSESS))
+
+    def _write_submission(path: Path, _winner: ExperimentRecord) -> None:
+        (path / "submission.csv").write_text("id,target\n1,5.0\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="未実行"):
+        publish_export(
+            store,
+            "final",
+            plan=plan,
+            receipt=receipt,
+            assess=V3_ASSESS,
+            source=source,
+            write=_write_submission,
+            required_outputs=("submission.csv",),
+            validate_outputs=lambda _: None,
+            artifact_contract=ArtifactContract(
+                rules={"submission.csv": TableSchema(columns=("id", "target"), id_column="id")},
+                roles={"submission.csv": "submission"},
+            ),
+        )
+
+
 def test_v3_end_to_end_cv_dependency_export_and_reverification_levels(tmp_path: Path) -> None:
     _write_v3_marker(
         tmp_path,
@@ -858,6 +928,45 @@ def test_v3_end_to_end_cv_dependency_export_and_reverification_levels(tmp_path: 
     def check_export(out_dir: Path, rec: CheckRecorder) -> None:
         saved_pred = np.array([5.0, 5.0], dtype=np.float64)
         reloaded_pred = np.array([5.0, 5.0], dtype=np.float64)
+
+        def _check_loaded_weights() -> dict[str, int]:
+            if weights.read_bytes() != b"pinned-safetensors":
+                raise ValueError("事前学習の重みが export 時の原本と一致しません")
+            if (out_dir / "model.joblib").read_bytes() != b"serialized-model-v1":
+                raise ValueError("export のモデルが学習結果と一致しません")
+            return {"bytes": weights.stat().st_size}
+
+        rec.run(
+            "model_load",
+            kind="invariant",
+            boundary="model_load",
+            subject_paths={"model.joblib": out_dir / "model.joblib"},
+            check=_check_loaded_weights,
+        )
+
+        def _check_raw_predictions() -> dict[str, bool]:
+            text = (out_dir / "submission.csv").read_text(encoding="utf-8")
+            values = [float(line.split(",")[1]) for line in text.splitlines()[1:] if line]
+            if not values or not all(math.isfinite(value) for value in values):
+                raise ValueError("後処理前の予測が非有限です")
+            return {"finite": True}
+
+        rec.run(
+            "pre_postprocess",
+            kind="invariant",
+            boundary="pre_postprocess",
+            subject_hashes={"data_hash": V3_DATA_HASH},
+            check=_check_raw_predictions,
+        )
+        rec.verify_parity(
+            "execution_path_parity",
+            boundary="export_reload",
+            left_label="saved",
+            left=saved_pred,
+            right_label="reloaded",
+            right=reloaded_pred,
+            subject_hashes={"data_hash": V3_DATA_HASH},
+        )
         rec.verify_parity(
             "export_reload",
             boundary="export_reload",

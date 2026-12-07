@@ -701,3 +701,15 @@ Phase B 実装のコードレビュー指摘を受け、以下を既存設計の
 - **P2-3（分析 manifest の同一性検証と再生成の区別）**: `audit_analysis_bundle`（および `verify_analysis_bundle(..., recompute=...)`）を追加し、`analysis_identity` と `analysis_reproduced` を明示区別。誤った `results` に整合する `results_sha256` が付いたケースを `recompute` 経由で拒否。
 - **P2-5 / P2-7（厳密な整数・複素数・未対応 dtype 比較）**: `verify_parity` は `bool`・符号付き/符号なし整数・固定長文字列を既定で厳密比較（`int64`/`uint64` の `2^53` 超 1 差を検出）、`complex` は複素絶対値誤差を算出、未対応 dtype（`object` 等）を明示拒否。`_compare_evidence`（および `_compare_mapping_parity`）も整数を float へ丸めず厳密比較し、`int` vs `float` 混同は既定拒否（`allow_int_float=True` 指定時も有理数 `Fraction` で厳密比較）。
 - **P2-6（適用対象フラグと適用除外の矛盾拒否・未知 ID 拒否）**: `[v3]` の `true` フラグに対応する検査の `[v3.not_applicable]` 指定、および未知の検査 ID を `load_gate_policy` で拒否。`audit_policy_transition` / `assert_no_policy_weakening` の CI または必須 PR レビュー手順への組み込みは Phase C 完了条件へ追加。
+
+---
+
+## 15. Phase B.3 最終契約修正・機能凍結（P1-1, P1-2, P2-1, P2-2）
+
+共通基盤の機能追加を凍結し、Phase B.2 で導入した契約指紋と保証レベルの残存 4 点を最小変更で修正した。
+
+- **P1-1（カスタム validator・reconciler の実効契約）**: `ValidatorContract` / `ReconcilerContract` から呼び出し側自己申告 `source_sha256` と不安定な `co_code`/`repr(co_consts)`/`repr(closure)` ベース指紋（`_describe_callable_contract`）を廃止し、既存の `SourceSpec`（`GeneratorSpec`）を再利用して共通基盤側で指紋を計算・検証する構成に統一。正式契約に使用できる callable を「`source` のハッシュ対象ファイル内で定義されたクロージャなしモジュールトップレベル関数」に限定し、定義ファイル・依存ソース（静的ローカル import 監査付き）・関数定義ソーステキスト・JSON 正規化可能なデフォルト引数（`__defaults__` / `__kwdefaults__`）・`settings` からプロセス間決定的な指紋を生成する。追跡不能な動的 callable（lambda・ローカル関数・クロージャ・callable instance・`partial`・未ラップ関数）は正式契約（v3 公開・`DerivedAssetContract`・`published_contract` 再監査）で拒否し、`custom_audit` 等の非正式用途に限定する。環境変数・非宣言グローバル状態・外部副作用は意図的に自動追跡対象外とし、誤った保証を記録しない。
+- **P1-2（公開処理・再監査処理中の意味的契約変更防止）**: `publish_gated_cv`・`publish_export` で開始時に採取した `ArtifactContract`（`rules`/`roles`/`ValidatorContract.settings`）・`valid_masks`（配列要素含む）・`reconcilers`・`ReconcilerContract.settings`・`ReconciliationPolicy`（`tolerances`/`unrecomputable`）の指紋一式を、成果物生成直後・検証完了直後・封印直前の各時点で再照合し、途中改変があれば公開を中止する。`audit_cv_run`・`audit_export`（`audit_mode="published_contract"`）でも検証実行前後の双方で契約指紋と `reconcilers` 構成の一致を検証する。
+- **P2-1（`AnalysisManifest` の再生成保証）**: `audit_analysis_bundle` で `policy.unrecomputable` が空でない場合は `analysis_reproduced` を与えず `level="analysis_identity"`（`results_recomputation_partial`・`unrecomputable_results:<key>`）として扱い、`require_level="analysis_reproduced"` を拒否する。また `external_outputs` はハッシュ照合（`external_outputs_hash`）と再生成を区別し、`unverified_aspects` に `external_outputs_recomputation` を明記する（保証レベル数は増やさない）。
+- **P2-2（`RunStore` 低レベル公開経路の誤使用防止）**: `Reservation.gate_mode` で予約時のゲート状態を保持して「予約後のマーカー削除→低レベル `publish`」を拒否するとともに、v3 証跡を持つ公開済み run が存在するコンペでマーカーが削除された場合の低レベル `reserve` / `publish`（CV・export 双方）を拒否する。呼び出し元モジュール名検査を含め通常の API 誤使用防止として位置付け、セキュリティ境界とは主張しない。
+- **Phase C へ持ち越すタスク固有検証**: 保存モデル実ロード・再推論による `export_reload`、比較対象の独立実行経路性、モデルロード後の重み共有構造、後処理前異常値検査、offline/online parity、ホールドアウト証跡の実データ再構築、派生資産の実使用経路、分析結果の実集計コードからの再生成は、Phase C の実コンペ合成 fixture パイロットで確認する。

@@ -4,7 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
-from model import CORPUS_NAME, SLUG, write_submission
+import joblib
+import numpy as np
+import pandas as pd
+from data import CORPUS_NAME
+from model import SLUG, SubmissionModel, check_probabilities, write_submission
 from train import COMP, MODEL_DIR, TRIALS, load_cv, read_plan, source_spec
 
 from kumite.kaggle_notebook import write_cpu_notebook
@@ -81,17 +85,24 @@ def validate_kernel(output: Path, code: str, kernel: str, dataset: str) -> None:
         raise ValueError("提出先のコンペ設定が一致しません")
     if meta["dataset_sources"] != [dataset]:
         raise ValueError("重みとコーパスの Dataset が設定されていません")
-    frame_path = output / "submission.csv"
-    import pandas as pd
 
-    frame = pd.read_csv(frame_path)
+
+def validate_submission(output: Path, test_path: Path, cache: Path, model_dir: Path) -> None:
+    """提出 CSV の id と順序をテストと照合し、保存した学習済み状態から予測し直して一致を見る。"""
+    frame = pd.read_csv(output / "submission.csv")
+    test = pd.read_csv(test_path)
     if list(frame.columns) != ["id", "generated"]:
         raise ValueError("提出列は id, generated です")
-    scores = frame["generated"].to_numpy()
-    if not len(frame) or frame["id"].duplicated().any():
-        raise ValueError("提出の id が空か重複しています")
-    if scores.dtype.kind not in "fc" or not (scores >= 0).all() or not (scores <= 1).all():
-        raise ValueError("提出確率は 0 以上 1 以下が必要です")
+    if frame["id"].tolist() != test["id"].tolist():
+        raise ValueError("提出の id がテストの id と順序まで一致しません")
+    scores = frame["generated"].to_numpy(dtype=np.float64)
+    check_probabilities(scores, len(test))
+    model = joblib.load(output / "model.joblib")
+    if not isinstance(model, SubmissionModel):
+        raise ValueError("model.joblib が全量学習の状態ではありません")
+    expected = model.predict(test["text"].astype(str).tolist(), cache, model_dir)
+    if not np.array_equal(scores, expected):
+        raise ValueError("提出の予測が、保存した状態から予測し直した値と一致しません")
 
 
 def main() -> None:
@@ -130,7 +141,7 @@ def main() -> None:
     def write(output: Path, _winner: object) -> None:
         nonlocal code
         code = write_kernel(output, block, evaluation.data_hash, kernel, dataset)
-        write_submission(
+        _, model = write_submission(
             COMP / "data",
             COMP / "data" / "external" / CORPUS_NAME,
             block,
@@ -139,9 +150,13 @@ def main() -> None:
             MODEL_DIR,
             evaluation.data_hash,
         )
+        joblib.dump(model, output / "model.joblib")
 
     def validate(output: Path) -> None:
         validate_kernel(output, code, kernel, dataset)
+        validate_submission(
+            output, COMP / "data" / "test_essays.csv", COMP / "data" / "nll-cache", MODEL_DIR
+        )
 
     print(
         publish_export(
@@ -152,7 +167,12 @@ def main() -> None:
             assess=assess,
             source=source_spec(block, split_version, plan_file, evaluation.data_hash),
             write=write,
-            required_outputs=("submit.ipynb", "kernel-metadata.json", "submission.csv"),
+            required_outputs=(
+                "submit.ipynb",
+                "kernel-metadata.json",
+                "submission.csv",
+                "model.joblib",
+            ),
             validate_outputs=validate,
             export_files=(
                 "competitions/056-llm-detect-ai-generated-text/src/export.py",

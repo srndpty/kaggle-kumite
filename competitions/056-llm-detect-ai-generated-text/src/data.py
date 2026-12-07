@@ -1,10 +1,14 @@
 """公式の学習課題に限って、公開コーパスの行を組む。"""
 
 import hashlib
+import json
 from pathlib import Path
 
 import pandas as pd
 
+CORPUS_NAME = "daigt-v2-official-prompts.csv"
+# 学習に使う固定資産。採点時に差し替わる test_essays.csv は含めない。
+TRAINING_FILES = ("train_essays.csv", "train_prompts.csv", f"external/{CORPUS_NAME}")
 OFFICIAL_PROMPTS = {
     "Car-free cities": 0,
     "Does the electoral college work?": 1,
@@ -21,6 +25,15 @@ def table_sha256(frame: pd.DataFrame) -> str:
         index=False, lineterminator="\n"
     )
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def verify_training_files(data_dir: Path, manifest: Path) -> None:
+    """学習に使う3ファイルの SHA-256 を data-manifest.json と照合する。"""
+    expected = json.loads(manifest.read_text(encoding="utf-8"))["files"]
+    for name in TRAINING_FILES:
+        with (data_dir / name).open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != expected[name]["sha256"]:
+                raise ValueError(f"{name} が data-manifest.json と一致しません")
 
 
 def _read_columns(path: Path, columns: tuple[str, ...]) -> pd.DataFrame:
@@ -63,12 +76,21 @@ def load_training_table(essays: Path, prompts: Path, corpus: Path) -> pd.DataFra
     kept["prompt_id"] = kept["prompt_name"].map(OFFICIAL_PROMPTS).astype(int)
     kept["id"] = kept["text"].map(text_id)
 
+    ambiguous = kept.groupby("id")["prompt_id"].nunique()
+    if (ambiguous > 1).any():
+        raise ValueError("同じ本文が複数の課題に割り当てられています")
     conflict = kept.groupby("id")["generated"].nunique()
     conflict_ids = set(conflict[conflict > 1].index)
     kept = kept[~kept["id"].isin(conflict_ids)]
     kept = kept.drop_duplicates("id").sort_values(["prompt_id", "id"]).reset_index(drop=True)
     if not official_ids <= set(kept["id"]):
         raise ValueError("公式学習データの本文が、組んだ表にすべて含まれていません")
+    matched = official.assign(id=official["text"].astype(str).map(text_id)).merge(
+        kept.loc[:, ["id", "prompt_id", "generated"]], on="id", suffixes=("_official", "_corpus")
+    )
+    for column in ("generated", "prompt_id"):
+        if (matched[f"{column}_official"] != matched[f"{column}_corpus"]).any():
+            raise ValueError(f"公式学習データとコーパスで {column} が食い違う本文があります")
     table = kept.loc[:, ["id", "prompt_id", "generated", "text"]].reset_index(drop=True)
     if table["id"].duplicated().any() or not set(table["prompt_id"]).issubset({0, 1}):
         raise ValueError("学習表の id または課題番号が不正です")

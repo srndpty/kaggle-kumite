@@ -1,0 +1,51 @@
+{
+  "data_hash": "04b335443e52d536e2bd0408951fa0437b2165a24a254ba86aecbe82174493b7",
+  "kaggle_f01_train_nll_sec": 4156.0,
+  "nll": {
+    "sources": {
+      "e02_r3_cache": {
+        "max": 6.227750856528677,
+        "max_abs_diff_from_e02_r3": 0.0,
+        "min": 1.0527678356774641,
+        "nll_sha256": "224849d3436ee9850174e61567ef02ca49d6890b32df1ba4e94bd0ae4aae6839",
+        "oof_auc": 0.9684429893956914,
+        "spearman_with_e02_r3": 0.9999999999999998
+      },
+      "kaggle_f01": {
+        "max": 6.227751162279104,
+        "max_abs_diff_from_e02_r3": 2.3140422960032936e-06,
+        "min": 1.052768088223812,
+        "nll_sha256": "704b710839b595c89f428ecf6cfe79b16eced9c8ed2becdc1d8823ba186c5450",
+        "oof_auc": 0.9684430386859607,
+        "spearman_with_e02_r3": 0.9999999997181304
+      },
+      "regenerated": {
+        "max": 6.227750856528677,
+        "max_abs_diff_from_e02_r3": 0.0,
+        "min": 1.0527678356774641,
+        "nll_sha256": "224849d3436ee9850174e61567ef02ca49d6890b32df1ba4e94bd0ae4aae6839",
+        "oof_auc": 0.9684429893956914,
+        "spearman_with_e02_r3": 0.9999999999999998
+      }
+    },
+    "text_hash": "47d80251a8ac232dc5e06a268c41352ff899f6a70651cfbad09f1bd62c1fcd3e"
+  },
+  "submissions": {
+    "F01": {
+      "export_submission_sha256": "bb39562b56a45155b610806645675c1fb74819a33c396bd5270ea68581fdc140",
+      "kaggle_submission_sha256": "293bbd610318d1762e1d572328231680ebe03faf128df244b736cfcb4746f30b",
+      "kernel": "shion5/kumite-daigt-f01",
+      "max_abs_diff": 6.200429156049843e-13,
+      "rows": 3,
+      "version": 1
+    },
+    "F02": {
+      "export_submission_sha256": "346e9cffd68bba07ae52f0324e676a50eace3bdefd84927c70aabd3e5a68f36e",
+      "kaggle_submission_sha256": "bcff726b8db033754d0d1373561022371169b46cb5d151be5c7cf3699ceeaf65",
+      "kernel": "shion5/kumite-daigt-f02",
+      "max_abs_diff": 1.0026424135389789e-12,
+      "rows": 3,
+      "version": 1
+    }
+  }
+}

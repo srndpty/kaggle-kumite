@@ -1,7 +1,13 @@
 """文字 n-gram、表面統計、凍結した言語モデルのトークン平均 NLL。"""
 
 import hashlib
+import inspect
+import io
 import json
+import platform
+import shutil
+import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,6 +22,7 @@ NLL_MODEL = "distilgpt2"
 NLL_REVISION = "2290a62682d06624634c1f46a6ad5be0f47f38aa"
 NLL_MAX_LENGTH = 256
 NLL_BATCH = 8
+NLL_CACHE_SCHEMA = 2
 # huggingface.co/distilbert/distilgpt2 の上記 revision から取った、推論に使うファイルの SHA-256。
 NLL_FILES = {
     "config.json": "4ec5947c1d59fee6212cdf3b0ec1a53eac02092554c5ff0a733488cbd2c64f3a",
@@ -31,6 +38,14 @@ NLL_FILES = {
 def char_matrices(
     train_texts: list[str], valid_texts: list[str], *, min_df: int = MIN_DF
 ) -> tuple[Any, Any, TfidfVectorizer]:
+    vectorizer, x_train = fit_char_vectorizer(train_texts, min_df=min_df)
+    return x_train, vectorizer.transform(valid_texts), vectorizer
+
+
+def fit_char_vectorizer(
+    train_texts: list[str], *, min_df: int = MIN_DF
+) -> tuple[TfidfVectorizer, Any]:
+    """語彙は学習側の本文だけで作る。"""
     vectorizer = TfidfVectorizer(
         analyzer="char_wb",
         ngram_range=NGRAM,
@@ -40,7 +55,7 @@ def char_matrices(
         sublinear_tf=True,
         dtype=np.float64,
     )
-    return vectorizer.fit_transform(train_texts), vectorizer.transform(valid_texts), vectorizer
+    return vectorizer, vectorizer.fit_transform(train_texts)
 
 
 def surface_matrix(texts: list[str]) -> np.ndarray:
@@ -116,42 +131,95 @@ def text_list_hash(texts: list[str]) -> str:
     return digest.hexdigest()
 
 
+def nll_generator_sha256() -> str:
+    """トークン化・推論・集計の実装のソースの SHA-256。実装を変えるとキャッシュを使わない。"""
+    source = "".join(
+        inspect.getsource(function)
+        for function in (masked_mean_nll, token_nll, load_pinned_model, distilgpt2_nll)
+    )
+    return hashlib.sha256(source.encode()).hexdigest()
+
+
+def nll_contract() -> dict[str, Any]:
+    """NLL キャッシュを再利用してよい条件。どれか1つでも違えば計算し直す。"""
+    import torch
+    import transformers
+
+    return {
+        "schema_version": NLL_CACHE_SCHEMA,
+        "model": NLL_MODEL,
+        "revision": NLL_REVISION,
+        "model_files": NLL_FILES,
+        "max_length": NLL_MAX_LENGTH,
+        "batch": NLL_BATCH,
+        "generator_sha256": nll_generator_sha256(),
+        "runtime": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "torch": torch.__version__,
+            "transformers": transformers.__version__,
+        },
+    }
+
+
+def values_sha256(values: np.ndarray) -> str:
+    return hashlib.sha256(np.ascontiguousarray(values, dtype="<f8").tobytes()).hexdigest()
+
+
+def check_nll_values(values: np.ndarray, n_rows: int) -> None:
+    if values.shape != (n_rows,) or values.dtype != np.float64:
+        raise ValueError("凍結 NLL は本文と同じ長さの float64 が必要です")
+    if not np.isfinite(values).all() or (values < 0).any():
+        raise ValueError("凍結 NLL は非負の有限値が必要です")
+
+
+def _replace_atomically(path: Path, payload: bytes) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(payload)
+    tmp.replace(path)
+
+
 def cached_nll(
     texts: list[str],
     cache: Path,
     compute: Callable[[list[str]], np.ndarray],
-) -> np.ndarray:
+    contract: dict[str, Any],
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """本文と生成契約が一致するキャッシュだけを使う。2つ目の戻り値は run の成果物に残す。
+
+    契約が一致して値のハッシュだけが違うキャッシュは、壊れているので例外にする。
+    """
     digest = text_list_hash(texts)
     values_path = cache / "nll.npy"
     meta_path = cache / "nll.json"
     if values_path.is_file() and meta_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        cached = np.load(values_path)
-        if (
-            meta.get("text_hash") == digest
-            and meta.get("revision") == NLL_REVISION
-            and meta.get("max_length") == NLL_MAX_LENGTH
-            and cached.shape == (len(texts),)
-            and np.isfinite(cached).all()
-        ):
-            return cached.astype(np.float64, copy=False)
+        if meta.get("text_hash") == digest and meta.get("contract") == contract:
+            cached = np.load(values_path, allow_pickle=False)
+            if values_sha256(cached) != meta.get("values_sha256"):
+                raise ValueError(f"NLL キャッシュの値が記録と一致しません: {values_path}")
+            check_nll_values(cached, len(texts))
+            return cached, {**meta, "cache_hit": True}
+    start = time.perf_counter()
     values = np.asarray(compute(texts), dtype=np.float64)
-    if values.shape != (len(texts),) or not np.isfinite(values).all():
-        raise ValueError("凍結 NLL は本文と同じ長さの有限値が必要です")
+    elapsed = time.perf_counter() - start
+    check_nll_values(values, len(texts))
+    meta = {
+        "text_hash": digest,
+        "contract": contract,
+        "values_sha256": values_sha256(values),
+        "shape": [len(texts)],
+        "dtype": "float64",
+        "compute_sec": round(elapsed, 3),
+    }
     cache.mkdir(parents=True, exist_ok=True)
-    np.save(values_path, values)
-    meta_path.write_text(
-        json.dumps(
-            {
-                "text_hash": digest,
-                "revision": NLL_REVISION,
-                "max_length": NLL_MAX_LENGTH,
-                "model": NLL_MODEL,
-            }
-        ),
-        encoding="utf-8",
-    )
-    return values
+    # 古い記録を先に消し、値・記録の順に置き換える。途中で止まっても、記録の無い値は使われない。
+    meta_path.unlink(missing_ok=True)
+    buffer = io.BytesIO()
+    np.save(buffer, values, allow_pickle=False)
+    _replace_atomically(values_path, buffer.getvalue())
+    _replace_atomically(meta_path, json.dumps(meta).encode())
+    return values, {**meta, "cache_hit": False}
 
 
 def verify_model_dir(model_dir: Path) -> None:
@@ -165,21 +233,69 @@ def verify_model_dir(model_dir: Path) -> None:
                 raise ValueError(f"distilgpt2 のファイルが固定 revision と違います: {name}")
 
 
-def distilgpt2_nll(texts: list[str], model_dir: Path) -> np.ndarray:
-    """重みを更新しない distilgpt2 の、先頭トークンを除いた平均 NLL。"""
-    import torch
+def load_pinned_model(model_dir: Path, workdir: Path) -> tuple[Any, Any]:
+    """固定した7ファイルだけを workdir に写して照合し、そこから読む。
+
+    元のディレクトリに別形式の重みや追加の設定があっても、ライブラリに拾わせない。
+    """
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    verify_model_dir(model_dir)
-    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-    model = AutoModelForCausalLM.from_pretrained(model_dir, local_files_only=True)
+    for name in NLL_FILES:
+        shutil.copyfile(model_dir / name, workdir / name)
+    verify_model_dir(workdir)
+    if sorted(item.name for item in workdir.iterdir()) != sorted(NLL_FILES):
+        raise ValueError("distilgpt2 の作業ディレクトリに固定外のファイルがあります")
+    tokenizer = AutoTokenizer.from_pretrained(workdir, local_files_only=True)
+    loaded: Any = AutoModelForCausalLM.from_pretrained(
+        workdir,
+        local_files_only=True,
+        use_safetensors=True,
+        output_loading_info=True,
+        trust_remote_code=False,
+    )
+    model, loading = loaded
+    problems = {key: value for key, value in loading.items() if value}
+    if problems:
+        raise ValueError(f"distilgpt2 の重みが過不足なく読めません: {problems}")
+    if model.lm_head.weight.data_ptr() != model.transformer.wte.weight.data_ptr():
+        raise ValueError("distilgpt2 の出力層が入力埋め込みと共有されていません")
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+    if tokenizer.padding_side != "right":
+        raise ValueError("NLL は右詰めのパディングを前提にしています")
     model.eval()
+    return tokenizer, model
+
+
+def token_nll(
+    texts: list[str],
+    encode: Callable[[list[str]], tuple[Any, Any]],
+    model: Any,
+    batch_size: int,
+) -> np.ndarray:
+    """encode が返す (input_ids, attention_mask) をモデルに通し、文ごとの平均 NLL にする。"""
+    import torch
+
     scores: list[np.ndarray] = []
     with torch.no_grad():
-        for start in range(0, len(texts), NLL_BATCH):
-            batch = texts[start : start + NLL_BATCH]
+        for start in range(0, len(texts), batch_size):
+            input_ids, attention_mask = encode(texts[start : start + batch_size])
+            logits = model(input_ids=input_ids, attention_mask=attention_mask).logits
+            scores.append(
+                masked_mean_nll(logits.numpy(), input_ids.numpy(), attention_mask.numpy())
+            )
+            done = min(start + batch_size, len(texts))
+            if done == len(texts) or start % (batch_size * 20) == 0:
+                print(f"nll {done}/{len(texts)}", flush=True)
+    return np.concatenate(scores)
+
+
+def distilgpt2_nll(texts: list[str], model_dir: Path) -> np.ndarray:
+    """重みを更新しない distilgpt2 の、先頭トークンを除いた平均 NLL。"""
+    with tempfile.TemporaryDirectory() as folder:
+        tokenizer, model = load_pinned_model(model_dir, Path(folder))
+
+        def encode(batch: list[str]) -> tuple[Any, Any]:
             encoded = tokenizer(
                 batch,
                 truncation=True,
@@ -187,17 +303,6 @@ def distilgpt2_nll(texts: list[str], model_dir: Path) -> np.ndarray:
                 padding=True,
                 return_tensors="pt",
             )
-            logits = model(
-                input_ids=encoded["input_ids"], attention_mask=encoded["attention_mask"]
-            ).logits
-            scores.append(
-                masked_mean_nll(
-                    logits.numpy(),
-                    encoded["input_ids"].numpy(),
-                    encoded["attention_mask"].numpy(),
-                )
-            )
-            done = min(start + NLL_BATCH, len(texts))
-            if done == len(texts) or start % (NLL_BATCH * 20) == 0:
-                print(f"nll {done}/{len(texts)}", flush=True)
-    return np.concatenate(scores)
+            return encoded["input_ids"], encoded["attention_mask"]
+
+        return token_nll(texts, encode, model, NLL_BATCH)

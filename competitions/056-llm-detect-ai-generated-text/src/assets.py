@@ -1,15 +1,14 @@
 """提出 Notebook がオフラインで読む非公開 Dataset（distilgpt2 の重みと公式2課題の CSV）を組む。"""
 
 import argparse
-import hashlib
 import json
 import shutil
 from pathlib import Path
 
+from data import CORPUS_NAME, verify_training_files
 from export import asset_dataset
 from features import NLL_FILES, NLL_REVISION, verify_model_dir
-from model import CORPUS_NAME
-from train import COMP, MODEL_DIR
+from train import COMP, MANIFEST, MODEL_DIR
 
 ATTRIBUTION = f"""distilgpt2 (huggingface.co/distilbert/distilgpt2, revision {NLL_REVISION}),
 Apache License 2.0. https://www.apache.org/licenses/LICENSE-2.0
@@ -20,17 +19,10 @@ taken from huggingface.co/datasets/Yunij/kaggle-comp-daigt
 """
 
 
-def corpus_sha256() -> str:
-    manifest = json.loads((COMP / "data-manifest.json").read_text(encoding="utf-8"))
-    return manifest["files"][f"external/{CORPUS_NAME}"]["sha256"]
-
-
 def stage(output: Path, owner: str) -> None:
     verify_model_dir(MODEL_DIR)
+    verify_training_files(COMP / "data", MANIFEST)
     corpus = COMP / "data" / "external" / CORPUS_NAME
-    with corpus.open("rb") as file:
-        if hashlib.file_digest(file, "sha256").hexdigest() != corpus_sha256():
-            raise ValueError("公式2課題の CSV が data-manifest.json と一致しません")
     output.mkdir(parents=True)
     for name in NLL_FILES:
         shutil.copyfile(MODEL_DIR / name, output / name)

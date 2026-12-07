@@ -1,21 +1,29 @@
 import hashlib
+import json
+from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from data import load_training_table, table_sha256
-from export import notebook_code
+from data import load_training_table, table_sha256, verify_training_files
+from export import notebook_code, validate_submission
 from features import (
     NLL_FILES,
     cached_nll,
     char_matrices,
+    distilgpt2_nll,
+    load_pinned_model,
     masked_mean_nll,
     surface_matrix,
+    token_nll,
     verify_model_dir,
 )
 from model import check_probabilities, fit_probabilities, fold_matrices, roc_auc, write_submission
 from reproduce import normalize_essay
 from split import prompt_splits, random_splits
+
+COMP_DIR = Path(__file__).resolve().parents[1]
 
 
 def _write_inputs(root, essays: pd.DataFrame, corpus: pd.DataFrame) -> tuple:
@@ -88,6 +96,50 @@ def test_table_rejects_missing_official_text(tmp_path) -> None:
         load_training_table(*paths)
 
 
+def test_table_rejects_official_label_or_prompt_that_differs_from_corpus(tmp_path) -> None:
+    essays = pd.DataFrame(
+        {"id": ["a"], "prompt_id": [0], "text": ["student cars"], "generated": [1]}
+    )
+    corpus = pd.DataFrame(
+        {"text": ["student cars"], "label": [0], "prompt_name": ["Car-free cities"]}
+    )
+    paths = _write_inputs(tmp_path / "label", essays, corpus)
+    with pytest.raises(ValueError, match="generated が食い違う"):
+        load_training_table(*paths)
+    moved = corpus.assign(prompt_name=["Does the electoral college work?"], label=[1])
+    paths = _write_inputs(tmp_path / "prompt", essays, moved)
+    with pytest.raises(ValueError, match="prompt_id が食い違う"):
+        load_training_table(*paths)
+
+
+def test_table_rejects_one_text_under_two_prompts(tmp_path) -> None:
+    essays = pd.DataFrame({"id": ["a"], "prompt_id": [0], "text": ["essay"], "generated": [0]})
+    corpus = pd.DataFrame(
+        {
+            "text": ["essay", "essay"],
+            "label": [0, 0],
+            "prompt_name": ["Car-free cities", "Does the electoral college work?"],
+        }
+    )
+    paths = _write_inputs(tmp_path, essays, corpus)
+    with pytest.raises(ValueError, match="複数の課題"):
+        load_training_table(*paths)
+
+
+def test_training_files_must_match_manifest(tmp_path) -> None:
+    (tmp_path / "external").mkdir()
+    names = ("train_essays.csv", "train_prompts.csv", "external/daigt-v2-official-prompts.csv")
+    for name in names:
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    files = {name: {"sha256": hashlib.sha256(name.encode()).hexdigest()} for name in names}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"files": files}), encoding="utf-8")
+    verify_training_files(tmp_path, manifest)
+    (tmp_path / "train_essays.csv").write_text("changed", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"train_essays\.csv"):
+        verify_training_files(tmp_path, manifest)
+
+
 def test_table_hash_does_not_depend_on_line_separator() -> None:
     frame = pd.DataFrame({"id": ["a"], "prompt_id": [0], "generated": [1], "text": ["x"]})
     payload = "id,prompt_id,generated,text\na,0,1,x\n"
@@ -137,18 +189,93 @@ def test_masked_mean_nll_ignores_padding() -> None:
     assert score[0] == pytest.approx(expected)
 
 
-def test_cached_nll_reuses_only_the_same_texts(tmp_path) -> None:
+CONTRACT = {"schema_version": 2, "generator_sha256": "g"}
+
+
+def test_cached_nll_reuses_only_the_same_texts_and_contract(tmp_path) -> None:
     calls = {"n": 0}
 
     def compute(texts: list[str]) -> np.ndarray:
         calls["n"] += 1
         return np.arange(len(texts), dtype=np.float64)
 
-    first = cached_nll(["a", "b"], tmp_path, compute)
-    second = cached_nll(["a", "b"], tmp_path, compute)
-    cached_nll(["b", "a"], tmp_path, compute)
+    first, meta = cached_nll(["a", "b"], tmp_path, compute, CONTRACT)
+    second, again = cached_nll(["a", "b"], tmp_path, compute, CONTRACT)
     np.testing.assert_array_equal(first, second)
-    assert calls["n"] == 2
+    assert (meta["cache_hit"], again["cache_hit"]) == (False, True)
+    assert again["values_sha256"] == meta["values_sha256"]
+    cached_nll(["b", "a"], tmp_path, compute, CONTRACT)
+    cached_nll(["b", "a"], tmp_path, compute, {**CONTRACT, "generator_sha256": "changed"})
+    assert calls["n"] == 3
+
+
+def test_cached_nll_rejects_tampered_or_negative_values(tmp_path) -> None:
+    def compute(texts: list[str]) -> np.ndarray:
+        return np.arange(1, len(texts) + 1, dtype=np.float64)
+
+    cached_nll(["a", "b"], tmp_path, compute, CONTRACT)
+    np.save(tmp_path / "nll.npy", np.zeros(2))
+    with pytest.raises(ValueError, match="記録と一致しません"):
+        cached_nll(["a", "b"], tmp_path, compute, CONTRACT)
+    with pytest.raises(ValueError, match="非負"):
+        cached_nll(["c"], tmp_path / "neg", lambda texts: -np.ones(len(texts)), CONTRACT)
+
+
+def _tiny_lm():
+    import torch
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    torch.manual_seed(0)
+    config = GPT2Config(vocab_size=11, n_positions=16, n_embd=8, n_layer=1, n_head=2)
+    return GPT2LMHeadModel(config).eval()
+
+
+def _encode_digits(batch: list[str]):
+    import torch
+
+    rows = [[int(token) for token in text.split()] for text in batch]
+    width = max(len(row) for row in rows)
+    ids = torch.tensor([row + [0] * (width - len(row)) for row in rows])
+    mask = torch.tensor([[1] * len(row) + [0] * (width - len(row)) for row in rows])
+    return ids, mask
+
+
+def test_token_nll_matches_torch_cross_entropy_and_ignores_batching() -> None:
+    import torch
+    import torch.nn.functional as functional
+
+    model = _tiny_lm()
+    texts = ["1 2 3 4 5 6 7", "9 3", "4 4 8 1 10"]
+    batched = token_nll(texts, _encode_digits, model, batch_size=3)
+    single = token_nll(texts, _encode_digits, model, batch_size=1)
+    with torch.no_grad():
+        expected = [
+            float(functional.cross_entropy(model(ids).logits[0, :-1], ids[0, 1:]))
+            for ids in (_encode_digits([text])[0] for text in texts)
+        ]
+    np.testing.assert_allclose(batched, expected, rtol=1e-5)
+    np.testing.assert_allclose(batched, single, rtol=1e-5)
+
+
+@pytest.mark.skipif(
+    not (COMP_DIR / "data" / "distilgpt2" / "model.safetensors").is_file(),
+    reason="固定した distilgpt2 の重みが data/distilgpt2 に無い",
+)
+def test_distilgpt2_nll_matches_the_library_loss_on_pinned_weights(tmp_path) -> None:
+    import torch
+
+    model_dir = COMP_DIR / "data" / "distilgpt2"
+    texts = ["Cars are bad for cities.", "The electoral college " * 120]
+    scores = distilgpt2_nll(texts, model_dir)
+    tokenizer, model = load_pinned_model(model_dir, tmp_path)
+    with torch.no_grad():
+        expected = []
+        for text in texts:
+            ids = tokenizer(text, truncation=True, max_length=256, return_tensors="pt")["input_ids"]
+            expected.append(float(model(input_ids=ids, labels=ids).loss))
+    assert len(tokenizer(texts[1])["input_ids"]) > 256
+    # バッチ内のパディングと float32 の計算順で 1e-5 未満ずれる。
+    np.testing.assert_allclose(scores, expected, rtol=0, atol=1e-5)
 
 
 def test_auc_and_probability_checks() -> None:
@@ -207,17 +334,27 @@ def test_submission_matches_test_ids(tmp_path) -> None:
     )
     test.to_csv(paths[0].parent / "test_essays.csv", index=False)
     table_hash = table_sha256(load_training_table(*paths))
-    frame = write_submission(
+    output = tmp_path / "export"
+    frame, model = write_submission(
         paths[0].parent,
         paths[2],
         "surface",
-        tmp_path / "submission.csv",
+        output / "submission.csv",
         tmp_path / "cache",
         tmp_path / "unused-model",
         table_hash,
     )
     assert list(frame["id"]) == ["t2", "t1"]
     check_probabilities(frame["generated"].to_numpy(), 2)
+    joblib.dump(model, output / "model.joblib")
+    test_path = paths[0].parent / "test_essays.csv"
+    validate_submission(output, test_path, tmp_path / "cache", tmp_path / "unused-model")
+    frame.iloc[::-1].to_csv(output / "submission.csv", index=False)
+    with pytest.raises(ValueError, match="順序まで一致しません"):
+        validate_submission(output, test_path, tmp_path / "cache", tmp_path / "unused-model")
+    frame.assign(generated=0.5).to_csv(output / "submission.csv", index=False)
+    with pytest.raises(ValueError, match="予測し直した値と一致しません"):
+        validate_submission(output, test_path, tmp_path / "cache", tmp_path / "unused-model")
     with pytest.raises(ValueError, match="CV のデータ"):
         write_submission(
             paths[0].parent,

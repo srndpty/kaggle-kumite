@@ -1,5 +1,6 @@
 """文字・表面・凍結 NLL のいずれかを1種類だけ使って、生成文の確率を出す。"""
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -14,15 +15,18 @@ from features import (
     cached_nll,
     char_matrices,
     distilgpt2_nll,
+    fit_char_vectorizer,
+    nll_contract,
     surface_matrix,
+    verify_model_dir,
 )
 from scipy.sparse import issparse
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 SLUG = "llm-detect-ai-generated-text"
-CORPUS_NAME = "daigt-v2-official-prompts.csv"
 SEED = 56
 LOGISTIC_C = 1.0
 BLOCKS = ("char", "surface", "nll")
@@ -61,14 +65,28 @@ def roc_auc(y: np.ndarray, scores: np.ndarray) -> float:
 
 
 def fit_probabilities(x_train: Any, y: np.ndarray, x_valid: Any) -> np.ndarray:
-    predict = fit_predictor(x_train, y)
-    scores = predict(x_valid)
-    rows = x_valid.shape[0]
-    check_probabilities(scores, rows)
+    scores = fit_linear(x_train, y).predict(x_valid)
+    check_probabilities(scores, x_valid.shape[0])
     return scores
 
 
-def fit_predictor(x_train: Any, y: np.ndarray):
+@dataclass(frozen=True)
+class LinearModel:
+    """密な特徴は学習行だけで標準化し、ロジスティック回帰に通す。"""
+
+    classifier: LogisticRegression
+    scaler: StandardScaler | None
+
+    def predict(self, x: Any) -> np.ndarray:
+        values = (
+            x if self.scaler is None else self.scaler.transform(np.asarray(x, dtype=np.float64))
+        )
+        proba = self.classifier.predict_proba(values)
+        column = list(self.classifier.classes_).index(1)
+        return np.asarray(proba[:, column], dtype=np.float64)
+
+
+def fit_linear(x_train: Any, y: np.ndarray) -> LinearModel:
     labels = binary_labels(y)
     scaler: StandardScaler | None = None
     train_x: Any = x_train
@@ -79,16 +97,7 @@ def fit_predictor(x_train: Any, y: np.ndarray):
         C=LOGISTIC_C, solver="liblinear", max_iter=1000, random_state=SEED
     )
     classifier.fit(train_x, labels)
-
-    def predict(x_valid: Any) -> np.ndarray:
-        values = (
-            x_valid if scaler is None else scaler.transform(np.asarray(x_valid, dtype=np.float64))
-        )
-        proba = classifier.predict_proba(values)
-        column = list(classifier.classes_).index(1)
-        return np.asarray(proba[:, column], dtype=np.float64)
-
-    return predict
+    return LinearModel(classifier, scaler)
 
 
 def fold_matrices(
@@ -121,28 +130,47 @@ def find_one(root: Path, name: str) -> Path:
     return found[0]
 
 
-def nll_features(texts: list[str], cache: Path, model_dir: Path) -> np.ndarray:
-    return cached_nll(texts, cache, lambda batch: distilgpt2_nll(batch, model_dir))
+def nll_features(texts: list[str], cache: Path, model_dir: Path) -> tuple[np.ndarray, dict]:
+    """キャッシュの有無にかかわらず、先に固定重みを照合する。2つ目はキャッシュの記録。"""
+    verify_model_dir(model_dir)
+    return cached_nll(texts, cache, lambda batch: distilgpt2_nll(batch, model_dir), nll_contract())
 
 
-def predict_texts(
-    train_texts: list[str],
-    y: np.ndarray,
-    test_texts: list[str],
-    block: str,
-    cache: Path,
-    model_dir: Path,
-) -> np.ndarray:
+@dataclass(frozen=True)
+class SubmissionModel:
+    """全量学習の状態。テストの特徴を作り直せば、提出の予測を再現できる。"""
+
+    block: str
+    vectorizer: TfidfVectorizer | None
+    linear: LinearModel
+
+    def predict(self, texts: list[str], cache: Path, model_dir: Path) -> np.ndarray:
+        if self.block == "char" and self.vectorizer is not None:
+            x: Any = self.vectorizer.transform(texts)
+        elif self.block == "surface":
+            x = surface_matrix(texts)
+        elif self.block == "nll":
+            x = nll_features(texts, cache / "test", model_dir)[0].reshape(-1, 1)
+        else:
+            raise ValueError(f"未知の特徴か、語彙がありません: {self.block}")
+        scores = self.linear.predict(x)
+        check_probabilities(scores, len(texts))
+        return scores
+
+
+def fit_submission_model(
+    train_texts: list[str], y: np.ndarray, block: str, cache: Path, model_dir: Path
+) -> SubmissionModel:
+    vectorizer: TfidfVectorizer | None = None
     if block == "char":
-        x_train, x_test, _ = char_matrices(train_texts, test_texts)
+        vectorizer, x_train = fit_char_vectorizer(train_texts)
     elif block == "surface":
-        x_train, x_test = surface_matrix(train_texts), surface_matrix(test_texts)
+        x_train = surface_matrix(train_texts)
     elif block == "nll":
-        x_train = nll_features(train_texts, cache / "train", model_dir).reshape(-1, 1)
-        x_test = nll_features(test_texts, cache / "test", model_dir).reshape(-1, 1)
+        x_train = nll_features(train_texts, cache / "train", model_dir)[0].reshape(-1, 1)
     else:
         raise ValueError(f"未知の特徴です: {block}")
-    return fit_probabilities(x_train, y, x_test)
+    return SubmissionModel(block, vectorizer, fit_linear(x_train, y))
 
 
 def write_submission(
@@ -153,7 +181,7 @@ def write_submission(
     cache: Path,
     model_dir: Path,
     table_hash: str,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, SubmissionModel]:
     """CV と同じ学習表（ハッシュで照合）で全量学習し、テストの確率を書く。"""
     table = load_training_table(
         competition_dir / "train_essays.csv",
@@ -167,19 +195,14 @@ def write_submission(
         raise ValueError("テストには id と text が必要です")
     if test["id"].isna().any() or not test["id"].is_unique or test["text"].isna().any():
         raise ValueError("テストの id または本文が不正です")
-    scores = predict_texts(
-        table["text"].astype(str).tolist(),
-        table["generated"].to_numpy(),
-        test["text"].astype(str).tolist(),
-        block,
-        cache,
-        model_dir,
+    model = fit_submission_model(
+        table["text"].astype(str).tolist(), table["generated"].to_numpy(), block, cache, model_dir
     )
-    check_probabilities(scores, len(test))
+    scores = model.predict(test["text"].astype(str).tolist(), cache, model_dir)
     frame = pd.DataFrame({"id": test["id"].tolist(), "generated": scores})
     destination.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(destination, index=False)
-    return frame
+    return frame, model
 
 
 def model_settings(block: str, split_version: str) -> dict[str, object]:

@@ -67,9 +67,25 @@ CV と export の共有コードを `SourceSpec` に指定し、Notebook 生成�
 - 終了後に Private 正解が公開されているコンペでは、採点コードを学習・選定・export のソースから分け、最終選定記録の確定までは Private 評価を実行しない。選定コードが Private を使わないことと、開発者が Private を見ずに方針を決めたことは別の保証なので、観測した時点を README に残す。
 - 保証の範囲は申告された入力・ソースと正本に照合するアダプターで決まる。コード・設定・ログを一式置換する権限を持つ第三者、実行途中に改変して元に戻す操作、未宣言の依存、検査を迂回する独自 export は対象外。ラベルリークの設計検査や提出先での採点は別途行う。
 
+## 新規コンペの作業順
+
+新規コンペの既定契約は v3 である。正規の参照はこの文書と `dev new` が置く `templates/competition/quality-gates.toml` である。Phase A〜C.1 の開発経緯は、着手のたびに読まなくてよい。
+
+1. コンペの特性と検証方式を調べる。
+2. `quality-gates.toml` を確定する。`task_family = "unconfirmed"` と、未確認の `false` のまま学習しない。`false` は、その特性が設計上無いと決めたあとにだけ残す。
+3. `SourceSpec` と `ExecutionContract` を作る。`quality-gates.toml` を `files` に入れる。
+4. 外部資産や派生資産があるときだけ、その契約を定義する。無い特性を `[v3.not_applicable]` で消して検査を避けない。
+5. `ArtifactContract` と、必要な `required_invariants` を定義する。
+6. 正常対照と、契約を破る異常対照を用意する。
+7. `reserve_cv` の中で学習し、`publish_cv_run` または `publish_gated_cv` で公開する。検査した対象を、その学習と CV に使う。
+8. 選定、必要なホールドアウト、export、`verify_cv_run` と `verify_export` を行う。意味まで再検証するときは `semantic_reverified` を指定する。
+9. 報告書の主要な定量は、必要なら `AnalysisManifest` に結ぶ。未検証を PASS と書かない。
+
+共通基盤が保証するのは、ポリシーの解析、ソースと設定の指紋、予約と公開の原子性、宣言した特性に対応する検査の有無、成果物スキーマ、OOF の再採点、選定計画の一致、export の証跡である。指標の定義、分割とリーク、validator の中身が実際の入出力と一致すること、正常対照と異常対照はコンペ側のテストが保証する。
+
 ## Quality Gate v2 の入力と再学習契約
 
-新規コンペの雛形は v2 を選ぶ。v2 の CV 予約と export は、実効設定を含む SelectionPlan と、SourceSpec.execution に入れた ExecutionContract を必須にする。従来の CV と export は保存時の契約のまま検証できる。v2 の export を新規作成するには、v2 の契約で CV を公開する。
+v3 はここにある実行契約を含む。新規コンペの雛形は v3 である。既存コンペは、そのディレクトリの `quality-gates.toml` が v1 または v2 なら、そのバージョンのまま扱う。テンプレートを v3 にしても既存コンペのポリシーは変わらない。v2 の CV 予約と export は、実効設定を含む SelectionPlan と、SourceSpec.execution に入れた ExecutionContract を必須にする。従来の CV と export は保存時の契約のまま検証できる。v2 の export を新規作成するには、v2 の契約で CV を公開する。
 
 - data_hash はコンペ側が検証した入力マニフェストの SHA-256。CSV の解析・重みの復元などには照合したバイト列を渡す。反復学習中に開く入力は読み取り時にも照合するか、検証済みの不変スナップショットを使う。データの構造、分割・除外の意味、実際に読んだバイト列の検査はコンペ側に実装する。
 - training には学習レシピ、実効ハイパーパラメータ、学習入力や初期重みの識別子、全量再学習で許す行・seed・反復数の変更規則を入れる。CV と export で同じ生成関数を使い、実行コードは封印したレシピの引数から設定を解決する。Gate は CV レコードの data_hash と契約を公開前に照合し、export の開始前に選定 CV のソース・実行契約全体との一致を要求する。
@@ -77,7 +93,7 @@ CV と export の共有コードを `SourceSpec` に指定し、Notebook 生成�
 
 ## Quality Gate v3 の意味的正当性と証跡保証
 
-Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契約・選定計画固定・原子的公開を維持したまま、成果物の中身・依存先の意味契約・証跡の完全照合・処理境界の不変条件・外部/派生資産の由来と原子的キャッシュ・分析 provenance を共通基盤（`kumite.contracts` + `kumite.quality_gates`）で強制する。既存の v1・v2 の証跡形式・`selection_plan_hash`・過去 run は非破壊互換を維持し、`templates/competition/quality-gates.toml` の既定切替は Phase C パイロット完了後に行う。
+Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契約・選定計画固定・原子的公開を維持したまま、成果物の中身・依存先の意味契約・証跡の完全照合・処理境界の不変条件・外部/派生資産の由来と原子的キャッシュ・分析 provenance を共通基盤（`kumite.contracts` + `kumite.quality_gates`）で強制する。既存の v1・v2 の証跡形式・`selection_plan_hash`・過去 run は非破壊互換を維持する。新規コンペの `templates/competition/quality-gates.toml` は `version = 3` である。
 
 ### v3 宣言と必須・条件付き・適用除外の運用
 

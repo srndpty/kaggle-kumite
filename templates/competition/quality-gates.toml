@@ -1,2 +1,23 @@
-# このファイルがあるコンペでは RunStore が CV 証跡のない公開を拒否する。
-version = 2
+# 新規コンペの Quality Gate 契約。学習前に、このコンペの実験設計に合わせて確定する。
+# 下の false は「その特性が無い」という結論ではない。未確認の初期値である。
+# 未確認のまま学習しない。特性を true にしたら、対応する検査を予約の中で実行し、
+# 検査した対象を実際の学習、CV、export に使う。別の配列を学習に使わない。
+# 検査を避けるために [v3.not_applicable] を足さない。
+# 適用除外は、その条件付き検査が設計上存在しないときだけ、理由とともに書く。
+# 構造的必須検査は免除できない。
+
+version = 3
+
+[v3]
+# 確認後に tabular / vision / nlp / audio / time_series / multimodal 等へ変える。
+task_family = "unconfirmed"
+uses_external_assets = false
+uses_pretrained_model = false
+uses_derived_cache = false
+has_postprocessing = false
+has_dual_execution_path = false
+uses_holdout = false
+# Late Submission で外部評価できる見込の初期値。不能なら unavailable、理由、uses_holdout = true。
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = []

@@ -2,7 +2,7 @@
 
 - 対象リポジトリ: `kaggle-kumite`
 - 作成ブランチ / 分岐元: `codex/quality-gate-v3`（`origin/main` `19d5b52` 起点）
-- ステータス: Phase B 実装・テスト完了（D1〜D6 確定・追加要求 A〜F 反映済み、レビュー待ち）
+- ステータス: 新規コンペ向けに正式採用済み。共通基盤の機能開発は終了。`templates/competition/quality-gates.toml` は `version = 3`。既存コンペのポリシーと過去 run は各ディレクトリの契約のまま。
 
 ---
 
@@ -36,7 +36,7 @@ Quality Gate v3 は、v1・v2 の保証と過去成果物を一切破壊せず�
 | Quality Gate v1 | 27 | `quality-gates.toml` に `version = 1` | `#013`, `#020`, `#025`, `#026`, `#033`, `#051`, `#077`, `#080`, `#082`, `#088` 等 |
 | Quality Gate v2 | 9 | `quality-gates.toml` に `version = 2` | `#006`, `#008`, `#009`, `#017`, `#043`, `#056`, `#057`, `#062`, `#068` |
 
-`templates/competition/quality-gates.toml` は現行 `version = 2` を生成する。
+上の内訳は `19d5b52` 時点の調査である。新規コンペの雛形は、その後 `version = 3` に切り替えた。既存コンペのファイルは切り替えていない。
 
 ### 1.2 共通モジュールと既存保証の棚卸し
 

@@ -26,10 +26,10 @@
 
 ## 進捗
 
-CV run の公開には共通 Quality Gate が必須。評価単位・分割・採点関数を決めたら、
-[Quality Gate 仕様](../../docs/agent/experiment-quality-gates.md) に沿って学習・選定・最終 export の入口を実装する。
+CV run の公開には Quality Gate v3 が必須である。`quality-gates.toml` の初期値は未確認であり、学習前にこのコンペの特性へ合わせて確定する。手順は [Quality Gate 仕様](../../docs/agent/experiment-quality-gates.md)。
 
 - [ ] P0. 参加・評価環境の確認（Rules 承諾、データ取得、ダミー提出で採点されるか）
+- [ ] 学習前に `quality-gates.toml` の特性・不変条件・外部評価を実験設計に合わせて確定する
 - [ ] P1. 問題設定・EDA（予測仮説を3件以上。予想する結果も先に書く）
 - [ ] P2. 検証分割の設計（リーク経路の洗い出し、fold の確定）
 - [ ] P3. Baseline の固定（seed・fold・指標・前処理。可能なら初回の Late Submission）

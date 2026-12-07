@@ -4,7 +4,7 @@
 - 機械可読サマリ: `docs/quality-gate-v3-pilot-results.json`
 - パイロットテスト・アダプター: `tests/test_quality_gates_v3_pilots.py`, `tests/pilot_adapters_v3.py`
 - ポリシー弱体化 CI 検査: `src/kumite/policy_check.py`, `.github/workflows/ci.yml`, `tests/test_policy_check.py`
-- 既定テンプレート状態: `templates/competition/quality-gates.toml` は `version = 2` のまま（正式採用の切替は次の判断であり、この改訂では行わない）
+- 既定テンプレート状態: この Phase C.1 の記録を書いた時点では `version = 2` だった。その後の正式採用で `templates/competition/quality-gates.toml` は `version = 3` に切り替えた。本文中の「この改訂では切り替えない」は C.1 時点の記録である。
 - Phase C.1 は証拠の精度と運用契約の訂正である。共通基盤の新機能は追加していない。以下の数値と v2 の位置づけは、この改訂で取り直した実測に置き換える。Phase C 当初の「全パイロットが export と分析再生成を実施した」「v2 は呼び忘れを PASS した」という記述は撤回する。
 
 ---

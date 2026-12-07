@@ -183,7 +183,7 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
 - [x] `publish_cv_run` の dense OOF に対する不要 `valid_masks` 注入バグを最小修正し回帰テストを追加
 - [x] ポリシー弱体化対策（`kumite.policy_check`）を `.github/workflows/ci.yml` に組み込み、`tests/test_policy_check.py` で正常・異常対照を検証
 - [x] v3 導入コスト（追加 LOC・実行時間・ピークメモリ・10k 行マイクロベンチマーク）を実測しレポートに記録
-- [x] `templates/competition/quality-gates.toml` は `version = 2` を維持（Phase C レビュー承認後に切替）
+- [x] `templates/competition/quality-gates.toml` は Phase C 完了時点では `version = 2` を維持した（切替は §6）
 - [x] 既存コンペの本番コード・`quality-gates.toml`・`experiments.jsonl`・保存済み成果物は一切無変更
 - [x] `dev check` 全通過（Phase C のコードと diff は `codex/quality-gate-v3` に push 済み。merge は未実施）
 
@@ -198,4 +198,17 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
 - [x] P2-3: 報告書・JSON・本プランの範囲、LOC、時間、メモリ、ベンチマークを C.1 の実測に合わせた。小規模 fixture を本番へ一般化しない
 - [x] テンプレートは `version = 2`。既存コンペの本番コード・historical verdict・選定・Late スコアは変更しない
 
-新しい重大な契約違反がこの改訂では見つからなかった。追加の v3 機能開発はここで止め、次はテンプレートを `version = 3` に切り替える正式採用判断である。その切替はこのチェックリストの範囲外とする。
+新しい重大な契約違反がこの改訂では見つからなかった。追加の v3 機能開発はここで止めた。テンプレート切替は次節である。
+
+## 6. 正式採用（新規コンペ）
+
+共通基盤の機能追加はしない。既存コンペの一斉移行、再学習、再選定はしない。
+
+- [x] `templates/competition/quality-gates.toml` を `version = 3` にし、特性は未確認の初期値だとコメントした。`task_family = "unconfirmed"`。`[v3.not_applicable]` は置かない
+- [x] `dev new`（`create_competition_dir`）がこのテンプレートを置く。生成物を読んだ smoke test が、小規模 CV・選定・export・`semantic_reverified` と、マーカー漏れ・契約漏れ・条件付き検査漏れ・不正成果物の拒否を通る
+- [x] `AGENTS.md` と `docs/agent/experiment-quality-gates.md` を、新規コンペの既定が v3 であることに更新した。作業順の正規参照は仕様書
+- [x] テンプレートの v2 から v3 への変更は弱体化ではない。v3 から v2 への降格は ACK があっても検査が失敗する。`templates/competition/quality-gates.toml` の変更は CI の docs 判定に含まれず、ポリシー検査の対象になる
+- [ ] 実 GitHub Actions 上のポリシー検査は、PR の CI で確認する。この文書を書いた時点では未実行
+- [x] commit、push、PR は依頼を受けて実施する。merge は CI を見てから人間が行う
+
+既存コンペの `quality-gates.toml`、本番コード、historical verdict、選定記録は変更しない。

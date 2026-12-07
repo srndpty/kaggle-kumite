@@ -2,6 +2,7 @@
 
 import csv
 import json
+import re
 from pathlib import Path
 
 from metric import NEW_INDIVIDUAL
@@ -78,3 +79,29 @@ def write_dummy_submission(sample_csv: Path, dest: Path) -> None:
         writer.writeheader()
         for image in images:
             writer.writerow({"image": image, "predictions": NEW_INDIVIDUAL})
+
+
+Box = tuple[int, int, int, int]
+
+
+def fullbody_paths(root: Path) -> tuple[Path, Path]:
+    """`jpbremer/fullbodywhaleannotations` の train と test の bbox CSV。"""
+    folder = root / "data" / "external" / "fullbody"
+    return folder / "fullbody_train.csv", folder / "fullbody_test.csv"
+
+
+def load_fullbody_boxes(path: Path) -> dict[str, Box]:
+    """画像名から全身 bbox (x0, y0, x1, y1)。1 画像に bbox がちょうど 1 個でなければ拒否する。"""
+    boxes: dict[str, Box] = {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            numbers = [int(token) for token in re.findall(r"-?\d+", row["bbox"])]
+            if len(numbers) != 4:
+                raise ValueError(f"bbox が 1 個ではありません: {row['image']} {row['bbox']}")
+            x0, y0, x1, y1 = numbers
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError(f"bbox の幅か高さが 0 以下です: {row['image']} {row['bbox']}")
+            if row["image"] in boxes:
+                raise ValueError(f"bbox の画像が重複しています: {row['image']}")
+            boxes[row["image"]] = (x0, y0, x1, y1)
+    return boxes

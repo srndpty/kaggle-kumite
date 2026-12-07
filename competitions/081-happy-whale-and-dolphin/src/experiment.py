@@ -3,7 +3,9 @@
 import csv
 import hashlib
 import json
+import sys
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -193,13 +195,28 @@ def _pinned(weight_path: Path, revision: str) -> PinnedAsset:
     )
 
 
+@dataclass(frozen=True)
+class View:
+    """埋め込みの入力の切り方。full は画像全体、fullbody は外部の全身 bbox で切り出す。"""
+
+    name: str
+    extra_inputs: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def cache(self) -> str:
+        return "embeddings" if self.name == "full" else f"embeddings-{self.name}"
+
+
+FULL = View("full")
+
+
 def _cache_contract(
-    root: Path, data_hash: str, weight_sha: str, asset: PinnedAsset, revision: str
+    root: Path, data_hash: str, weight_sha: str, asset: PinnedAsset, revision: str, view: View
 ) -> DerivedAssetContract:
     return DerivedAssetContract(
-        name="embeddings",
+        name=view.cache,
         schema_version=1,
-        input_hashes={"table": data_hash, "weights": weight_sha},
+        input_hashes={"table": data_hash, "weights": weight_sha, **dict(view.extra_inputs)},
         upstream_assets=(asset,),
         generator=SourceSpec(root, SOURCE_FILES, SETTINGS, import_roots=("src",)),
         runtime={"backbone": "resnet18", "image_size": str(embed.IMAGE_SIZE), "revision": revision},
@@ -260,6 +277,36 @@ def _slice_map(
     return metric.map_at_5([item[0] for item in chosen], [item[1] for item in chosen]), len(chosen)
 
 
+def _predict(
+    embeddings: np.ndarray,
+    train_idx: np.ndarray,
+    query_idx: np.ndarray,
+    ids: np.ndarray,
+    species: np.ndarray,
+    variant: str,
+    seed: int,
+) -> tuple[list[list[str]], np.ndarray, float | None]:
+    """ギャラリー行だけで閾値を決めて、クエリを順位付けする。P6A の閾値はクエリの類似度だけで決める。"""
+    if variant == "P6A":
+        return rank.rank_by_ratio(
+            embeddings[query_idx], embeddings[train_idx], ids[train_idx], species[train_idx]
+        )
+    threshold = None
+    if variant == "E01":
+        threshold = rank.fit_open_set_threshold(
+            embeddings[train_idx], ids[train_idx], species[train_idx], seed=seed
+        )
+    labels, scores = rank.rank_queries(
+        embeddings[query_idx],
+        embeddings[train_idx],
+        ids[train_idx],
+        species[train_idx],
+        variant=variant,
+        threshold=threshold,
+    )
+    return labels, scores, threshold
+
+
 def evaluate(
     frame: Frame, embeddings: np.ndarray, folds: tuple[split.Fold, ...], variant: str, seed: int
 ) -> Scored:
@@ -277,20 +324,11 @@ def evaluate(
     truth_rows: list[str] = []
     thresholds: list[float] = []
     for fold_id, fold in enumerate(folds):
-        threshold = None
-        if variant == "E01":
-            threshold = rank.fit_open_set_threshold(
-                embeddings[fold.train_idx], ids[fold.train_idx], species[fold.train_idx], seed=seed
-            )
-            thresholds.append(threshold)
-        labels, scores = rank.rank_queries(
-            embeddings[fold.query_idx],
-            embeddings[fold.train_idx],
-            ids[fold.train_idx],
-            species[fold.train_idx],
-            variant=variant,
-            threshold=threshold,
+        labels, scores, threshold = _predict(
+            embeddings, fold.train_idx, fold.query_idx, ids, species, variant, seed
         )
+        if threshold is not None:
+            thresholds.append(threshold)
         rankings = _encode(labels, vocab_index)
         query_parts.append(fold.query_idx.astype(np.int64))
         fold_parts.append(np.full(len(fold.query_idx), fold_id, dtype=np.int64))
@@ -354,6 +392,9 @@ def _changed(variant: str) -> str:
         "E02": "予測した種の個体だけをギャラリーにする",
         "E03": "個体の画像類似度の上位3件の平均を使う",
         DIAGNOSTIC_RUN: "同じ E00 を画像単位の層化分割で採点する（選定には使わない）",
+        "P6A": "E00 に、クエリの最良類似度の 16.5% 分位で決めた new_individual をスコア順に差し込む（1 位）",
+        "P6B": "全身 bbox で切り出してから埋め込む（上位解法に共通）。順位は E00",
+        "P6AB": "P6B の埋め込みに P6A の規則",
     }[variant]
 
 
@@ -366,6 +407,8 @@ def _record(
     scored: Scored,
     folds: list[float],
     overall: float,
+    variant: str,
+    view: View,
 ) -> ExperimentRecord:
     return ExperimentRecord(
         competition_id=COMPETITION_ID,
@@ -386,7 +429,8 @@ def _record(
             "new_map": scored.new_map,
             "new_queries": scored.n_new,
             "thresholds": list(scored.thresholds),
-            "variant": run_id if run_id != DIAGNOSTIC_RUN else "E00",
+            "variant": variant,
+            "view": view.name,
         },
         fold_scores=folds,
         oof_score=overall,
@@ -409,9 +453,10 @@ def _publish_one(
     folds: tuple[split.Fold, ...],
     data_hash: str,
     revision: str,
+    view: View = FULL,
 ) -> None:
     source = _source(root, data_hash, variant, split_version)
-    cache_dir = root / "outputs" / "cache" / "embeddings"
+    cache_dir = root / "outputs" / "cache" / view.cache
     with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
         assert start.recorder is not None
         cached = _materialize(
@@ -424,6 +469,7 @@ def _publish_one(
             frame=frame,
             data_hash=data_hash,
             revision=revision,
+            view=view,
         )
         scored = evaluate(frame, cached, folds, variant, SEED)
         fold_scores, overall = score_arrays(
@@ -440,6 +486,8 @@ def _publish_one(
                 scored=scored,
                 folds=fold_scores,
                 overall=overall,
+                variant=variant,
+                view=view,
             ),
             lambda path: _write_scored(path, scored),
             source=source,
@@ -460,11 +508,12 @@ def _materialize(
     frame: Frame,
     data_hash: str,
     revision: str,
+    view: View,
 ) -> np.ndarray:
     verify_pinned_asset(weight_path.parent, asset, recorder=recorder)
     files, receipt = DerivedAssetStore().get_or_compute(
         cache_dir,
-        _cache_contract(root, data_hash, asset.files[weight_path.name], asset, revision),
+        _cache_contract(root, data_hash, asset.files[weight_path.name], asset, revision, view),
         upstream_roots={"resnet18": weight_path.parent},
         compute=lambda directory: embed.write_cache(
             directory, embeddings, list(frame.image), revision=revision
@@ -639,8 +688,97 @@ def publish_suite(
         data_hash,
         revision,
         selection.winner,
+        export_id="F00",
+        variant=selection.winner,
+        view=FULL,
     )
     return selection.winner
+
+
+P6_RUNS: tuple[tuple[str, str, str], ...] = (
+    # (run_id, 順位の規則, 埋め込みの切り方)
+    ("P6A", "P6A", "full"),
+    ("P6B", "E00", "fullbody"),
+    ("P6AB", "P6A", "fullbody"),
+)
+
+
+def view_hash(data_hash: str, view: View) -> str:
+    """切り方の外部入力（bbox CSV）を、実行契約のデータハッシュに含める。"""
+    if not view.extra_inputs:
+        return data_hash
+    digest = hashlib.sha256(data_hash.encode())
+    for name, value in view.extra_inputs:
+        digest.update(f"{name}={value}".encode())
+    return digest.hexdigest()
+
+
+def publish_p6(
+    root: Path,
+    frame: Frame,
+    views: dict[str, tuple[View, np.ndarray]],
+    weight_path: Path,
+    *,
+    revision: str,
+) -> None:
+    """P6 の run を、1 件ずつの計画で公開して export する。選定はやり直さない（診断）。"""
+    plan = load_plan(root)
+    if plan.configuration is None:
+        raise ValueError("選定計画に実効設定がありません")
+    base_hash = fingerprint(frame, weight_path)
+    asset = _pinned(weight_path, revision)
+    train_index, train_ids, train_species = _train_view(frame)
+    open_folds = _global_folds(
+        split.individual_open_split(train_ids, train_species, n_folds=3, seed=SEED),
+        train_index,
+    )
+    store = RunStore(root)
+    for run_id, variant, view_name in P6_RUNS:
+        view, embeddings = views[view_name]
+        if embeddings.shape[0] != len(frame.image):
+            raise ValueError("埋め込みの行数が画像数と一致しません")
+        data_hash = view_hash(base_hash, view)
+        single = SelectionPlan(
+            candidates=(run_id,),
+            tolerance=plan.tolerance,
+            configuration=dict(plan.configuration),
+            score_basis="pooled",
+        )
+        _publish_one(
+            store,
+            root,
+            single,
+            frame,
+            embeddings,
+            weight_path,
+            asset,
+            run_id=run_id,
+            variant=variant,
+            split_version=MAIN_SPLIT,
+            folds=open_folds,
+            data_hash=data_hash,
+            revision=revision,
+            view=view,
+        )
+        selection = select_runs(store, single, _assess)
+        receipt = root / "outputs" / f"selection-{run_id}.json"
+        write_selection(receipt, selection)
+        _export(
+            store,
+            root,
+            single,
+            receipt,
+            frame,
+            embeddings,
+            weight_path,
+            asset,
+            data_hash,
+            revision,
+            selection.winner,
+            export_id=f"F-{run_id}",
+            variant=variant,
+            view=view,
+        )
 
 
 def _export(
@@ -655,35 +793,27 @@ def _export(
     data_hash: str,
     revision: str,
     winner: str,
+    *,
+    export_id: str,
+    variant: str,
+    view: View,
 ) -> None:
     test_index = np.flatnonzero(~np.array(frame.train, dtype=bool)).astype(np.int64)
     train_index = np.flatnonzero(np.array(frame.train, dtype=bool)).astype(np.int64)
     if len(test_index) == 0:
         raise ValueError("提出用のテスト画像がありません")
-    source = _source(root, data_hash, winner if winner != DIAGNOSTIC_RUN else "E00", MAIN_SPLIT)
-    cache_dir = root / "outputs" / "cache" / "embeddings"
+    source = _source(root, data_hash, variant, MAIN_SPLIT)
+    cache_dir = root / "outputs" / "cache" / view.cache
 
     def write(path: Path, record: ExperimentRecord) -> None:
-        variant = str(record.params["variant"])
+        if str(record.params["variant"]) != variant:
+            raise ValueError("export する run の規則が、export の指定と違います")
         files = _published_cache(cache_dir)
         matrix = np.load(files / "embeddings.npy")
         ids = np.asarray(frame.individual_id, dtype=str)
         species = np.asarray(frame.species, dtype=str)
-        threshold = None
-        if variant == "E01":
-            threshold = rank.fit_open_set_threshold(
-                matrix[train_index],
-                ids[train_index],
-                species[train_index],
-                seed=SEED,
-            )
-        labels, _scores = rank.rank_queries(
-            matrix[test_index],
-            matrix[train_index],
-            ids[train_index],
-            species[train_index],
-            variant=variant,
-            threshold=threshold,
+        labels, _scores, _threshold = _predict(
+            matrix, train_index, test_index, ids, species, variant, SEED
         )
         destination = path / "submission.csv"
         with destination.open("w", newline="", encoding="utf-8") as handle:
@@ -702,6 +832,7 @@ def _export(
             frame=frame,
             data_hash=data_hash,
             revision=revision,
+            view=view,
         )
         text = (path / "submission.csv").read_text(encoding="utf-8")
         for line in text.splitlines()[1:]:
@@ -711,7 +842,7 @@ def _export(
 
     publish_export(
         store,
-        "F00",
+        export_id,
         plan=plan,
         receipt=receipt,
         assess=_assess,
@@ -772,21 +903,57 @@ def official_frame(root: Path) -> tuple[Frame, list[Path]]:
     return Frame(tuple(images), tuple(species), tuple(individuals), train), paths
 
 
-def encode_paths(paths: list[Path], weight_path: Path, batch_size: int = 32) -> np.ndarray:
+def crop(image: np.ndarray, box: prepare.Box) -> np.ndarray:
+    """bbox を画像の範囲に収めて切り出す。収めた結果が空なら拒否する。"""
+    height, width = image.shape[:2]
+    x0, y0 = max(box[0], 0), max(box[1], 0)
+    x1, y1 = min(box[2], width), min(box[3], height)
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError(f"bbox が画像の外です: {box} ({width}x{height})")
+    return image[y0:y1, x0:x1]
+
+
+def _load(item: tuple[Path, prepare.Box | None]) -> list[np.ndarray]:
+    path, box = item
+    with Image.open(path) as image:
+        pixels = np.asarray(image.convert("RGB"))
+    views = [embed.preprocess(pixels)]
+    if box is not None:
+        views.append(embed.preprocess(np.ascontiguousarray(crop(pixels, box))))
+    return views
+
+
+def encode_paths(
+    paths: list[Path],
+    weight_path: Path,
+    boxes: list[prepare.Box] | None = None,
+    batch_size: int = 64,
+    workers: int = 16,
+) -> list[np.ndarray]:
+    """画像全体（と、boxes があれば切り出し）の埋め込み。読み込みは 1 回で、paths の順に並べる。"""
+    if boxes is not None and len(boxes) != len(paths):
+        raise ValueError("bbox と画像の件数が一致しません")
+    items = list(zip(paths, boxes if boxes is not None else [None] * len(paths), strict=True))
     state = torch.load(weight_path, weights_only=True)
     model = embed.resnet18_encoder(state)
-    outputs: list[np.ndarray] = []
-    for start in range(0, len(paths), batch_size):
-        batch = [
-            embed.preprocess(np.asarray(Image.open(path).convert("RGB")))
-            for path in paths[start : start + batch_size]
-        ]
-        outputs.append(embed.encode_batch(model, np.stack(batch)))
-    return np.concatenate(outputs)
+    n_views = 1 if boxes is None else 2
+    outputs: list[list[np.ndarray]] = [[] for _ in range(n_views)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for start in range(0, len(items), batch_size):
+            batch = list(pool.map(_load, items[start : start + batch_size]))
+            for view in range(n_views):
+                stacked = np.stack([row[view] for row in batch])
+                outputs[view].append(embed.encode_batch(model, stacked))
+            done = min(start + batch_size, len(items))
+            if done % (batch_size * 100) == 0 or done == len(items):
+                print(f"埋め込み {done}/{len(items)}", flush=True)
+    return [np.concatenate(parts) for parts in outputs]
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main(root: Path = ROOT, *, p6: bool = False) -> None:
     train_csv, _sample, train_dir, _test_dir = prepare.official_paths(root)
     if not train_csv.is_file() or not train_dir.is_dir():
         raise SystemExit(
@@ -797,10 +964,36 @@ def main() -> None:
     weight_path = root / "data" / "weights" / "resnet18.pth"
     embed.download_imagenet_weights(weight_path)
     frame, paths = official_frame(root)
-    embeddings = encode_paths(paths, weight_path)
-    winner = publish_suite(root, frame, embeddings, weight_path, revision=embed.IMAGENET_REVISION)
-    print(f"選定: {winner}")
+    if not p6:
+        (embeddings,) = encode_paths(paths, weight_path)
+        winner = publish_suite(
+            root, frame, embeddings, weight_path, revision=embed.IMAGENET_REVISION
+        )
+        print(f"選定: {winner}")
+        return
+    train_boxes_csv, test_boxes_csv = prepare.fullbody_paths(root)
+    boxes = prepare.load_fullbody_boxes(train_boxes_csv) | prepare.load_fullbody_boxes(
+        test_boxes_csv
+    )
+    missing = [name for name in frame.image if name not in boxes]
+    if missing:
+        raise ValueError(f"全身 bbox が無い画像があります: {missing[0]}")
+    full, cropped = encode_paths(paths, weight_path, [boxes[name] for name in frame.image])
+    fullbody = View(
+        "fullbody",
+        (
+            ("fullbody_train", file_sha256(train_boxes_csv)),
+            ("fullbody_test", file_sha256(test_boxes_csv)),
+        ),
+    )
+    publish_p6(
+        root,
+        frame,
+        {"full": (FULL, full), "fullbody": (fullbody, cropped)},
+        weight_path,
+        revision=embed.IMAGENET_REVISION,
+    )
 
 
 if __name__ == "__main__":
-    main()
+    main(p6="--p6" in sys.argv[1:])

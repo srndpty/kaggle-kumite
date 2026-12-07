@@ -82,3 +82,13 @@ CV の公開は Quality Gate v3。`quality-gates.toml` は学習前に確定し�
 ## 上位解法
 
 P5 までは読まない。
+
+## P6 の計画（実行前に固定）
+
+E00 からの単独変更を 2 件と、その組み合わせ 1 件。選定はやり直さない。最終モデルは事前登録どおり F00（E00）で、P6 の run は主分割の CV と Late Submission で差を見る診断とする。
+
+- P6A（1 位のコード `ensemble.py` の `binary_search_threshold`）: E00 の順位に、定数スコアの `new_individual` 列を足す。閾値は [0, 1] を 30 回二分探索し、最良類似度が閾値未満のクエリの割合が `new_ratio = 0.165`（1 位の既定値）以下になる最大値。閾値はクエリの類似度だけから決め、ラベルを読まない。`new_individual` は、閾値以上の候補の後ろに入る（同点は既存個体が先）。予想: 既知クエリは少し下がり、テストの未知割合に近い Late では上がる
+- P6B（上位解法に共通する全身クロップ）: `jpbremer/fullbodywhaleannotations` の `fullbody_{train,test}.csv`（CC0、全画像に bbox 1 個）で切り出してから同じ ResNet-18 で埋め込む。順位の規則は E00。予想: 既知クエリの MAP が上がる
+- P6AB: P6B の埋め込みに P6A の規則。P6A・P6B のそれぞれと比べる
+
+外部の bbox CSV は取得元を固定できない（Kaggle のデータセットは版を指定して取っていない）ので、ローカルで観測したハッシュを記録する。

@@ -1,7 +1,7 @@
 import numpy as np
 from experiment import Frame, evaluate, score_arrays
 from metric import NEW_INDIVIDUAL
-from rank import fit_open_set_threshold, predict_species, rank_queries
+from rank import fit_open_set_threshold, predict_species, rank_by_ratio, rank_queries
 from split import Fold, individual_open_split
 
 
@@ -117,3 +117,94 @@ def test_threshold_rule_lifts_new_queries_without_reading_query_species() -> Non
     )
     assert labels[0][0] != ""
     assert predicted in set(gallery_species.tolist())
+
+
+def _reference(
+    queries: np.ndarray,
+    gallery: np.ndarray,
+    ids: np.ndarray,
+    species: np.ndarray,
+    variant: str,
+    threshold: float | None,
+) -> list[list[str]]:
+    """1 クエリずつ素朴に数える参照。並べ替えは (-類似度, 個体 ID)。"""
+    species_of = {str(i): str(s) for i, s in zip(ids.tolist(), species.tolist(), strict=True)}
+    centroids: dict[str, np.ndarray] = {}
+    for name in sorted(set(species.tolist())):
+        mean = gallery[species == name].mean(axis=0)
+        centroids[name] = mean / np.linalg.norm(mean)
+    rows: list[list[str]] = []
+    for query in queries:
+        per: dict[str, list[float]] = {}
+        for vector, individual in zip(gallery, ids.tolist(), strict=True):
+            per.setdefault(str(individual), []).append(float(vector @ query))
+        if variant == "E03":
+            scored = {key: float(np.mean(sorted(v)[-3:])) for key, v in per.items()}
+        else:
+            scored = {key: max(v) for key, v in per.items()}
+        if variant == "E02":
+            predicted = max(sorted(centroids), key=lambda name: float(query @ centroids[name]))
+            kept = {key: v for key, v in scored.items() if species_of[key] == predicted}
+            scored = kept or scored
+        ranked = sorted(scored.items(), key=lambda item: (-item[1], item[0]))[:5]
+        labels = [key for key, _value in ranked]
+        if threshold is not None and ranked[0][1] < threshold:
+            labels = [NEW_INDIVIDUAL, *labels][:5]
+        rows.append(labels + [""] * (5 - len(labels)))
+    return rows
+
+
+def test_vectorized_ranking_matches_reference() -> None:
+    rng = np.random.default_rng(0)
+    gallery = rng.normal(size=(300, 8))
+    gallery /= np.linalg.norm(gallery, axis=1, keepdims=True)
+    queries = rng.normal(size=(600, 8))
+    queries /= np.linalg.norm(queries, axis=1, keepdims=True)
+    # 個体ごとの枚数を 1〜9 枚でばらつかせ、同点が出るよう重複行も入れる。
+    ids = np.array([f"id{int(v):03d}" for v in rng.integers(0, 60, size=300)])
+    gallery[10] = gallery[11]
+    ids[10], ids[11] = "id001", "id002"
+    species = np.array([f"sp{int(i[2:]) % 4}" for i in ids])
+    species[ids == "id007"] = "sp9"
+    for variant, threshold in (("E00", None), ("E01", 0.6), ("E02", None), ("E03", None)):
+        labels, _scores = rank_queries(
+            queries, gallery, ids, species, variant=variant, threshold=threshold
+        )
+        assert labels == _reference(queries, gallery, ids, species, variant, threshold), variant
+
+
+def test_ratio_rule_matches_first_place_column_construction() -> None:
+    """1 位の作り方: 個体スコア行列の末尾に定数列を足し、二分探索した閾値で上位 5 件を取る。"""
+    rng = np.random.default_rng(1)
+    gallery = np.abs(rng.normal(size=(200, 6)))
+    gallery /= np.linalg.norm(gallery, axis=1, keepdims=True)
+    queries = np.abs(rng.normal(size=(400, 6)))
+    queries /= np.linalg.norm(queries, axis=1, keepdims=True)
+    ids = np.array([f"id{int(v):03d}" for v in rng.integers(0, 40, size=200)])
+    species = np.array(["sp"] * 200)
+    labels, _scores, threshold = rank_by_ratio(queries, gallery, ids, species, new_ratio=0.165)
+    names = sorted(set(ids.tolist()))
+    matrix = np.array(
+        [
+            [
+                max(float(g @ q) for g, i in zip(gallery, ids.tolist(), strict=True) if i == n)
+                for n in names
+            ]
+            for q in queries
+        ]
+    )
+    best = matrix.max(axis=1)
+    ok, ng = 0.0, 1.0
+    for _ in range(30):
+        mid = (ok + ng) / 2
+        with_new = np.concatenate([matrix, np.full((len(matrix), 1), mid)], axis=1)
+        if float(np.mean(np.argmax(with_new, axis=1) == len(names))) <= 0.165:
+            ok = mid
+        else:
+            ng = mid
+    assert threshold == ok
+    assert 0.0 < float(np.mean(best < ok)) <= 0.165
+    full = np.concatenate([matrix, np.full((len(matrix), 1), ok)], axis=1)
+    columns = [*names, NEW_INDIVIDUAL]
+    expected = [[columns[c] for c in np.argsort(-row, kind="stable")[:5].tolist()] for row in full]
+    assert labels == expected

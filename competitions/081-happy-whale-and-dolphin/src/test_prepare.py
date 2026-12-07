@@ -1,9 +1,13 @@
 import csv
 from pathlib import Path
 
-from experiment import official_frame
+import numpy as np
+import pytest
+from experiment import crop, official_frame
 from PIL import Image
-from prepare import load_train_csv, summarize, write_dummy_submission
+from prepare import load_fullbody_boxes, load_train_csv, summarize, write_dummy_submission
+
+NL = chr(10)
 
 
 def test_dummy_submission_keeps_sample_order(tmp_path: Path) -> None:
@@ -46,3 +50,23 @@ def test_official_frame_appends_sample_order(tmp_path: Path) -> None:
     assert frame.image == ("a.jpg", "z.jpg")
     assert frame.train == (True, False)
     assert paths == [train_dir / "a.jpg", test_dir / "z.jpg"]
+
+
+def _boxes_csv(path: Path, conf: str, bbox: str) -> Path:
+    path.write_text(f'image,conf,bbox{NL}a.jpg,{conf},"{bbox}"{NL}', encoding="utf-8")
+    return path
+
+
+def test_fullbody_boxes_reject_multiple_or_empty_boxes(tmp_path: Path) -> None:
+    good = _boxes_csv(tmp_path / "good.csv", "[ 0.7]", "[[  1  2 30 40]]")
+    assert load_fullbody_boxes(good) == {"a.jpg": (1, 2, 30, 40)}
+    two = _boxes_csv(tmp_path / "two.csv", "[ 0.7 0.6]", "[[1 2 3 4] [5 6 7 8]]")
+    with pytest.raises(ValueError, match="1 個"):
+        load_fullbody_boxes(two)
+    flat = _boxes_csv(tmp_path / "flat.csv", "[ 0.7]", "[[5 2 5 40]]")
+    with pytest.raises(ValueError, match="0 以下"):
+        load_fullbody_boxes(flat)
+    image = np.zeros((10, 20, 3), dtype=np.uint8)
+    assert crop(image, (-3, 2, 50, 8)).shape == (6, 20, 3)
+    with pytest.raises(ValueError, match="画像の外"):
+        crop(image, (25, 0, 30, 5))

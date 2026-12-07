@@ -5,7 +5,7 @@ import experiment
 import numpy as np
 import torch
 from embed import encode_batch, preprocess
-from experiment import SOURCE_FILES, Frame, publish_suite
+from experiment import FULL, SOURCE_FILES, Frame, View, publish_p6, publish_suite
 from torchvision.models import resnet18
 
 from kumite.runs import RunStore
@@ -111,10 +111,37 @@ def test_gate_runs_frozen_resnet18(tmp_path: Path) -> None:
     assert RunStore(root).record("E00R").metric == "map@5"
 
 
-def test_cli_stops_without_official_csv() -> None:
+def test_cli_stops_without_official_csv(tmp_path: Path) -> None:
     try:
-        experiment.main()
+        experiment.main(tmp_path)
     except SystemExit as error:
         assert error.code != 0
     else:
         raise AssertionError("公式 CSV が無いのに終了しませんでした")
+
+
+def test_p6_publishes_each_run_and_exports_it(tmp_path: Path) -> None:
+    root = _stage(tmp_path)
+    frame, embeddings = _orthogonal_frame()
+    rng = np.random.default_rng(0)
+    cropped = embeddings + 0.05 * rng.random(embeddings.shape)
+    fullbody = View("fullbody", (("fullbody_train", "0" * 64), ("fullbody_test", "1" * 64)))
+    publish_p6(
+        root,
+        frame,
+        {"full": (FULL, embeddings), "fullbody": (fullbody, cropped)},
+        _weights(tmp_path),
+        revision="orthogonal-fixture",
+    )
+    store = RunStore(root)
+    expected = {"P6A": ("P6A", "full"), "P6B": ("E00", "fullbody"), "P6AB": ("P6A", "fullbody")}
+    for run_id, (variant, view) in expected.items():
+        record = store.record(run_id)
+        assert (record.params["variant"], record.params["view"]) == (variant, view)
+        assert record.split_version == "individual-open-v1"
+    # 切り出しの run は別のキャッシュと、bbox を含むデータハッシュを使う。
+    assert store.record("P6B").data_hash != store.record("P6A").data_hash
+    assert (root / "outputs" / "cache" / "embeddings-fullbody" / "CURRENT").is_file()
+    exports = RunStore(root / "outputs" / "exports").runs_dir
+    for run_id in expected:
+        assert (exports / f"F-{run_id}" / "submission.csv").is_file()

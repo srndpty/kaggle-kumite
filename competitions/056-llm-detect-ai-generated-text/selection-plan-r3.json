@@ -1,0 +1,15 @@
+{
+  "candidates": ["E00-r3", "E01-r3", "E02-r3"],
+  "tolerance": 0.005,
+  "configuration": {
+    "split_version": "prompt-v1",
+    "score": "pooled AUC",
+    "full_refit": "all labeled rows, same seed and block, no extra iterations",
+    "reason": "selection-plan-r2.json と同じ候補を、学習表ハッシュの改行を LF に固定してやり直す。r2 の data_hash は Windows の CRLF を含み、Linux の採点環境で照合できなかったため",
+    "recipes": {
+      "E00-r3": {"block": "char", "change": "char-ngram"},
+      "E01-r3": {"block": "surface", "change": "surface"},
+      "E02-r3": {"block": "nll", "change": "frozen-nll"}
+    }
+  }
+}

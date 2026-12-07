@@ -16,7 +16,10 @@ def text_id(text: str) -> str:
 
 
 def table_sha256(frame: pd.DataFrame) -> str:
-    payload = frame.loc[:, ["id", "prompt_id", "generated", "text"]].to_csv(index=False)
+    """改行を LF に固定する。既定の os.linesep だと Windows と Linux でハッシュが変わる。"""
+    payload = frame.loc[:, ["id", "prompt_id", "generated", "text"]].to_csv(
+        index=False, lineterminator="\n"
+    )
     return hashlib.sha256(payload.encode()).hexdigest()
 
 

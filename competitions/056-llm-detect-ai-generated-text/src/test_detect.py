@@ -1,3 +1,5 @@
+import hashlib
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -84,6 +86,12 @@ def test_table_rejects_missing_official_text(tmp_path) -> None:
     paths = _write_inputs(tmp_path, essays, corpus)
     with pytest.raises(ValueError, match="すべて含まれていません"):
         load_training_table(*paths)
+
+
+def test_table_hash_does_not_depend_on_line_separator() -> None:
+    frame = pd.DataFrame({"id": ["a"], "prompt_id": [0], "generated": [1], "text": ["x"]})
+    payload = "id,prompt_id,generated,text\na,0,1,x\n"
+    assert table_sha256(frame) == hashlib.sha256(payload.encode()).hexdigest()
 
 
 def test_prompt_split_holds_out_one_prompt() -> None:

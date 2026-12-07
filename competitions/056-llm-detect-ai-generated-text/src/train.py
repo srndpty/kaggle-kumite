@@ -47,8 +47,11 @@ _ORIGINAL_TRIALS = {
     ),
 }
 # r2 はクラウド実行の成果物が手元に無いため、重みをローカルの固定ファイルから読む版で E00–E02 をやり直したもの。
+# r3 は表ハッシュの改行を LF に固定したあとのやり直し（r2 の data_hash は Windows の CRLF を含む）。
 TRIALS = _ORIGINAL_TRIALS | {
-    f"{run_id}-r2": _ORIGINAL_TRIALS[run_id] for run_id in ("E00", "E01", "E02")
+    f"{run_id}-{retry}": _ORIGINAL_TRIALS[run_id]
+    for run_id in ("E00", "E01", "E02")
+    for retry in ("r2", "r3")
 }
 PLANS = {
     "E00": "selection-plan.json",
@@ -58,6 +61,9 @@ PLANS = {
     "E00-r2": "selection-plan-r2.json",
     "E01-r2": "selection-plan-r2.json",
     "E02-r2": "selection-plan-r2.json",
+    "E00-r3": "selection-plan-r3.json",
+    "E01-r3": "selection-plan-r3.json",
+    "E02-r3": "selection-plan-r3.json",
 }
 FULL_REFIT = "all labeled rows, same seed and block, no extra iterations"
 

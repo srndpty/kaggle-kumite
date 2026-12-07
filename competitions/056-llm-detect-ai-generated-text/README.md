@@ -8,7 +8,7 @@
 
 このコンペは Code Competition である。配布の `test_essays.csv` は3行のダミーで、採点時に約9,000行のテストへ差し替わる。ファイルの直接提出では採点されない。Notebook はインターネット無効の CPU で、`/kaggle/working/submission.csv` を書く。
 
-公式3ファイルは、Kaggle API の掲載サイズ（`train_essays.csv` 4,399,547 バイト、`train_prompts.csv` 26,761 バイト、`test_essays.csv` 90 バイト）と一致する公開コピーを使った。ハッシュは [data-manifest.json](data-manifest.json)。この環境には Kaggle の認証が無く、API からは再取得していない。
+公式3ファイルは、Kaggle API の掲載サイズ（`train_essays.csv` 4,399,547 バイト、`train_prompts.csv` 26,761 バイト、`test_essays.csv` 90 バイト）と一致する公開コピーを使った。ハッシュは [data-manifest.json](data-manifest.json)。E00–E03 と S00 を実行したクラウド環境には Kaggle の認証が無かった。その後、認証のあるローカル環境で `dev download 056` から取り直した3ファイルは、manifest の SHA-256 と一致した。
 
 公式学習データは 1,378 行、生成ラベルは 3 行（課題 0 が 1 行、課題 1 が 2 行）。課題は2つで、Car-free cities と Does the electoral college work? である。本文長の平均は 3,169 文字。課題あたり1〜2件の陽性では、1件の当たり外れで AUC が跳ぶ。人間のエッセイだけを足しても陽性は3件のままなので、公開済みの生成文を含む [DAIGT v2 の Hugging Face 版](https://huggingface.co/datasets/Yunij/kaggle-comp-daigt) `8460dd337298f84efc22339f6da7f3c0137e5fbb` を使う。実行時に LLM へ新しい文章は作らせない。
 
@@ -40,13 +40,40 @@ E00 の fold AUC は 0.96116 と 0.95219 で、全体の 0.91786 より高い。
 
 上位解法は E00–E03 の学習後に読んだ。再現するのは、1位 writeup が書いた「記号除去、空白の正規化、小文字化」だけである。モデル、文字 3–5 gram、課題分割は E00 のまま。予想は、この2課題には文字攻撃が無く、句読点の並びも n-gram に入るので、S00 の AUC は E00 より下がる。計画は [selection-plan-p6.json](selection-plan-p6.json)。E00–E02 の計画には入れない。実測は 0.89048 で、E00 より 0.02738 低い。E02 は置き換えない。
 
+## ローカルでの再実行と提出（r2・r3、F01）
+
+クラウドの run 成果物（`outputs/`）は手元に無く、Quality Gate の選定・export を通せない。また選定 Notebook は `distilgpt2` を名前で読むので、インターネット無効の採点環境で落ちる。そこで次のように直してから、E00–E02 を別の run_id でやり直した。
+
+- distilgpt2 は `huggingface.co/distilbert/distilgpt2` の同じ revision から取り、推論に使う7ファイルの SHA-256 を `features.py` に固定した。NLL はそのディレクトリから読み、読む前にハッシュを照合する
+- 公開コーパスの parquet（`external/train-00000-of-00001.parquet`）はハッシュが manifest と一致した。公式2課題の CSV は改行を LF にして書き出すと manifest と同じバイト列になった
+- 提出 Notebook の入力は、重みとこの CSV を入れた非公開 Dataset `shion5/kumite-056-assets`（`src/assets.py` が組む）だけにした。`thedrcat/daigt-v2-train-dataset` は使わない。Notebook は全量学習の前に、学習表のハッシュが CV の data_hash と一致することを確かめる
+
+r2（[selection-plan-r2.json](selection-plan-r2.json)）の OOF AUC は E00-r2 0.91771、E01-r2 0.63571、E02-r2 0.96844 で、勝者は E02-r2。ただし `table_sha256` が `to_csv` の既定改行（`os.linesep`）を使っていたため、Windows の data_hash（`0da8b4…`）が Linux（`04b335…`）と違った。export F00 の Notebook は Kaggle 上でこの照合に止まり、提出していない。改行を LF に固定し、計画 [selection-plan-r3.json](selection-plan-r3.json) を commit してから r3 をやり直した。
+
+| run | OOF AUC | クラウド実行の値 |
+|---|---|---|
+| E00-r3 | 0.91771 | E00 0.91786 |
+| E01-r3 | 0.63571 | E01 0.63571 |
+| E02-r3 | 0.96844 | E02 0.96844 |
+
+r3 の data_hash はクラウド実行と同じ `04b335…`。E00 だけ 0.00015 違う原因は調べていない（TF-IDF の実装や浮動小数の環境差が候補）。選定は E02-r3 で、元の計画と同じ結論になった。
+
+export F01 を Kaggle の CPU Notebook（`shion5/kumite-daigt-f01` v1）で実行した。学習側 9,151 行の NLL に約 70 分かかった。ダミーテスト3行の予測は、ローカルの export と相対差 1e-5 程度で一致した。
+
+| 提出 | Public AUC | Private AUC |
+|---|---|---|
+| P0 定数 0.5（`shion5/kumite-daigt-p0` v2） | 0.50000 | 0.50000 |
+| F01 = E02-r3（凍結 NLL 1列のロジスティック回帰） | 0.67359 | 0.49414 |
+
+課題分割の OOF 0.96844 に対し、Private は 0.49414 で定数と同程度だった。公式学習の2課題の中で課題をまたいでも残った NLL は、隠れテストでは順位を付けられなかった。原因は切り分けていない。
+
 ## 進捗
 
-- [ ] P0. 公式 Late Submission の採点疎通。この環境には `KAGGLE_API_TOKEN` も `~/.kaggle/access_token` も無く、定数 0.5 の Notebook（`outputs/p0`、`shion5/kumite-daigt-p0`）の `kaggle kernels push` は認証エラーで止まった。採点は未確認
+- [x] P0. 定数 0.5 の Notebook で採点できた（Public / Private とも 0.50000）。最初の版は `/kaggle/input/llm-detect-ai-generated-text/` を直接開いて落ちたので、`/kaggle/input` 以下から `test_essays.csv` を探す形に直した
 - [x] P1–P2. EDA と固定分割
 - [x] P3–P4. Baseline と単独変更
 - [x] P5–P6. 上位解法の調査と、E00 に対する単独の再現。詳細は [report.md](report.md)
-- [ ] P7. 最終提出。選定 Notebook の push も認証エラーで止まり、採点は未確認。Notebook はインターネット無効のまま `distilgpt2` を名前で読む
+- [x] P7. F01（E02-r3）の Late は Public 0.67359、Private 0.49414
 - [x] P8. 知見の記録。 [K011](../../knowledge/K011-group-split-vs-random-split.md) と [K073](../../knowledge/K073-frozen-nll-across-prompts.md)
 
 ## 容量
@@ -65,3 +92,18 @@ uv run python competitions/056-llm-detect-ai-generated-text/src/train.py E03
 uv run python competitions/056-llm-detect-ai-generated-text/src/export.py select competitions/056-llm-detect-ai-generated-text/outputs/selection.json --plan competitions/056-llm-detect-ai-generated-text/selection-plan.json
 uv run python competitions/056-llm-detect-ai-generated-text/src/train_p6.py
 ```
+
+提出までの再実行。`data/distilgpt2/` に固定 revision の7ファイルがある状態から始める。
+
+```powershell
+$c = "competitions/056-llm-detect-ai-generated-text"
+uv run python $c/src/train.py E00-r3
+uv run python $c/src/train.py E01-r3
+uv run python $c/src/train.py E02-r3
+uv run python $c/src/export.py select $c/outputs/selection-r3.json --plan $c/selection-plan-r3.json
+uv run python $c/src/export.py export $c/outputs/selection-r3.json --plan $c/selection-plan-r3.json --owner shion5 --export-id F01
+cd $c/src; uv run python assets.py --owner shion5 --output ../outputs/kaggle-assets; cd ../../..
+uv run kaggle datasets create -p (Resolve-Path $c/outputs/kaggle-assets).Path
+```
+
+Notebook は `outputs/exports/outputs/runs/F01` の `submit.ipynb` と `kernel-metadata.json` を別ディレクトリに写して `kaggle kernels push` し、`kaggle competitions submit -k shion5/kumite-daigt-f01 -v 1 -f submission.csv` で提出した。

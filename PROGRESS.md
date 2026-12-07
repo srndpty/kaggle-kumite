@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-03
+更新日 2026-12-07
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -9,11 +9,11 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 50 |
+| 完了 | 51 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 46 |
+| 未着手 | 45 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -92,7 +92,7 @@
 | 053 | Feedback Prize - English Language Learning | 未着手 | — |
 | 054 | [U.S. Patent Phrase to Phrase Matching](competitions/054-us-patent-phrase-to-phrase-matching/README.md) | 完了 | E05 の Late Private Pearson 0.4864。 |
 | 055 | [NBME - Score Clinical Patient Notes](competitions/055-nbme-score-clinical-patient-notes/README.md) | 完了 | dropout 修正後の E03-dropout は OOF micro-F1 0.79770、F02 の Late Private 0.81945。 |
-| 056 | LLM - Detect AI Generated Text | 未着手 | — |
+| 056 | [LLM - Detect AI Generated Text](competitions/056-llm-detect-ai-generated-text/README.md) | 完了 | E02-r3 の OOF AUC 0.96844、F01 の Late Public 0.67359、Private 0.49414。 |
 | 057 | Kaggle - LLM Science Exam | 未着手 | — |
 | 058 | [Eedi - Mining Misconceptions in Mathematics](competitions/058-eedi-mining-misconceptions-in-mathematics/README.md) | 完了 | — |
 

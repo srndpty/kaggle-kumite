@@ -46,7 +46,8 @@
 - #056 生成文検出（二値、ROC AUC。説得文の課題2つ）
   - 同じ 9,151 行・文字 3–5 gram・ロジスティック回帰で、課題 GroupKFold の OOF は 0.91786、層化ランダム2分割は 0.99988（+0.08202）
   - 本文の完全一致は0件。楽観は近重複の記憶ではなく、同じ課題の語が両側に入ること
-  - 表面統計と凍結 NLL はランダム分割で学習していない。特徴の採否が分割で逆転するかは未計測。外部の Public / Private も未計測
+  - 表面統計と凍結 NLL はランダム分割で学習していない。特徴の採否が分割で逆転するかは未計測
+  - 課題分割で選んだ凍結 NLL（OOF 0.96844）も、Late は Public 0.67359、Private 0.49414。課題分割にしても外部評価との差は 0.47 残った。E00・E03 は提出していない
 
 ## 適用条件
 
@@ -78,4 +79,4 @@
 | [#074 Global Wheat Detection](../competitions/074-global-wheat-detection/experiments.jsonl) | E00-r2・E01 | 画像単位ランダム分割の OOF は撮影元分割より 0.167923 高い |
 | [#050 CommonLit](../competitions/050-commonlit-evaluate-student-summaries/experiments.jsonl) | E00・E04 | 行単位ランダム分割の OOF MCRMSE は課題分割より 0.12768 低い |
 | [#094 OpenVaccine](../competitions/094-stanford-covid-vaccine/experiments.jsonl) | E00・E00R | ランダム分割の OOF MCRMSE は類似配列クラスタ分割より 0.02053 低い。外部評価はほぼ同じ |
-| [#056 生成文検出](../competitions/056-llm-detect-ai-generated-text/experiments.jsonl) | E00・E03 | 同じ文字 n-gram で、ランダム分割の OOF AUC は課題分割より 0.08202 高い。特徴の採否逆転と外部評価は未計測 |
+| [#056 生成文検出](../competitions/056-llm-detect-ai-generated-text/experiments.jsonl) | E00・E03・E02-r3 | 同じ文字 n-gram で、ランダム分割の OOF AUC は課題分割より 0.08202 高い。課題分割で選んだ NLL も Late Private 0.49414 で、分割で縮むのは差の一部だけ |

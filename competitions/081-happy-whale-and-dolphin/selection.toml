@@ -1,0 +1,17 @@
+# 学習前に固定する選定。候補の順が、許容差内の同点で勝つ。
+candidates = ["E00", "E01", "E02", "E03"]
+tolerance = 0.005
+score_basis = "pooled"
+
+[configuration]
+recipe = "frozen-resnet18-v1"
+backbone = "resnet18"
+image_size = 224
+seed = 42
+n_folds = 3
+top_k = 5
+threshold_grid = 9
+top3 = 3
+split_version = "individual-open-v1"
+score_basis = "pooled"
+tolerance = 0.005

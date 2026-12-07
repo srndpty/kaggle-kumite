@@ -122,7 +122,7 @@
 | 078 | HuBMAP + HPA - Hacking the Human Body | 未着手 | — |
 | 079 | HuBMAP - Hacking the Human Vasculature | 未着手 | — |
 | 080 | UW-Madison GI Tract Image Segmentation | 未着手 | — |
-| 081 | Happywhale - Whale and Dolphin Identification | 未着手 | — |
+| 081 | [Happywhale - Whale and Dolphin Identification](competitions/081-happy-whale-and-dolphin/README.md) | 着手 | 提出は開いている。公式画像は未取得。 |
 | 082 | Google Research - Identify Contrails to Reduce Global Warming | 未着手 | — |
 
 ## F. 音声・波形・センサ（10）

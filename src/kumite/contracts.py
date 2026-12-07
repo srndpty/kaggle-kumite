@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from io import BytesIO, StringIO
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal, Protocol, cast
 
 import numpy as np
@@ -371,14 +372,76 @@ def _snapshot_tracked_callable(
     }
 
 
+def _snapshot_input_paths(input_paths: Mapping[str, Path], label: str) -> dict[str, str]:
+    """検証器・再構築器が参照する外部入力ファイルのパス群を、絶対パスではなく内容 SHA-256 で指紋化する。"""
+    result: dict[str, str] = {}
+    for key, path in sorted(input_paths.items()):
+        if not key:
+            raise ValueError(f"{label}: input_paths のキーが空です")
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{label}: input_paths[{key!r}] が存在するファイルではありません: {path}"
+            )
+        result[key] = file_sha256(path)
+    return result
+
+
+def _invoke_contract_callable(
+    fn: Callable[..., Any],
+    target: Path,
+    settings: Mapping[str, object],
+    input_paths: Mapping[str, Path],
+    label: str,
+) -> Any:
+    """封印された settings / input_paths を、明示引数名で宣言したトップレベル関数へ直接渡す。"""
+    sig = inspect.signature(fn)
+    kwargs: dict[str, object] = {}
+    if "settings" in sig.parameters:
+        frozen_settings = _loads_strict_json(
+            canonical_json(dict(settings)).encode("utf-8"), f"{label}.settings"
+        )
+        assert isinstance(frozen_settings, dict)
+        kwargs["settings"] = MappingProxyType(cast(dict[str, object], frozen_settings))
+    if "input_paths" in sig.parameters:
+        kwargs["input_paths"] = MappingProxyType(dict(input_paths))
+    return fn(target, **kwargs)
+
+
+class ValidatorWithSettings(Protocol):
+    def __call__(self, path: Path, *, settings: Mapping[str, object]) -> Mapping[str, str]: ...
+
+
+class ValidatorWithInputs(Protocol):
+    def __call__(self, path: Path, *, input_paths: Mapping[str, Path]) -> Mapping[str, str]: ...
+
+
+class ValidatorWithContext(Protocol):
+    def __call__(
+        self,
+        path: Path,
+        *,
+        settings: Mapping[str, object],
+        input_paths: Mapping[str, Path],
+    ) -> Mapping[str, str]: ...
+
+
+ValidatorCallable = (
+    Callable[[Path], Mapping[str, str]]
+    | ValidatorWithSettings
+    | ValidatorWithInputs
+    | ValidatorWithContext
+)
+
+
 @dataclass(frozen=True)
 class ValidatorContract:
-    """カスタム成果物検証器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定を封印する）。"""
+    """カスタム成果物検証器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定・参照入力ハッシュを封印する）。"""
 
     validator_id: str
     source: GeneratorSpec
-    validate: Callable[[Path], Mapping[str, str]] = field(repr=False, compare=False)
+    validate: ValidatorCallable = field(repr=False, compare=False)
     settings: Mapping[str, object] = field(default_factory=dict[str, object])
+    input_paths: Mapping[str, Path] = field(default_factory=dict[str, Path])
 
     def __post_init__(self) -> None:
         if _ID_RE.fullmatch(self.validator_id) is None:
@@ -387,13 +450,23 @@ class ValidatorContract:
         _snapshot_tracked_callable(
             self.validate, self.source, f"ValidatorContract({self.validator_id})"
         )
+        _snapshot_input_paths(self.input_paths, f"ValidatorContract({self.validator_id})")
 
     def __call__(self, path: Path) -> Mapping[str, str]:
-        return self.validate(path)
+        return cast(
+            Mapping[str, str],
+            _invoke_contract_callable(
+                self.validate,
+                path,
+                self.settings,
+                self.input_paths,
+                f"ValidatorContract({self.validator_id})",
+            ),
+        )
 
     def snapshot(self) -> dict[str, object]:
         settings_json = canonical_json(dict(self.settings))
-        return {
+        doc: dict[str, object] = {
             "kind": "validator_contract",
             "validator_id": self.validator_id,
             "callable": _snapshot_tracked_callable(
@@ -403,6 +476,11 @@ class ValidatorContract:
                 settings_json.encode("utf-8"), f"ValidatorContract({self.validator_id}).settings"
             ),
         }
+        if self.input_paths:
+            doc["input_hashes"] = _snapshot_input_paths(
+                self.input_paths, f"ValidatorContract({self.validator_id})"
+            )
+        return doc
 
 
 def valid_masks_snapshot(
@@ -1025,15 +1103,48 @@ class ReconciliationPolicy:
         }
 
 
+class ReconcilerWithSettings(Protocol):
+    def __call__(
+        self, directory: Path, *, settings: Mapping[str, object]
+    ) -> Mapping[str, object]: ...
+
+
+class ReconcilerWithInputs(Protocol):
+    def __call__(
+        self, directory: Path, *, input_paths: Mapping[str, Path]
+    ) -> Mapping[str, object]: ...
+
+
+class ReconcilerWithContext(Protocol):
+    def __call__(
+        self,
+        directory: Path,
+        *,
+        settings: Mapping[str, object],
+        input_paths: Mapping[str, Path],
+    ) -> Mapping[str, object]: ...
+
+
+ReconcilerBuildFn = (
+    Callable[[Path], Mapping[str, object]]
+    | ReconcilerWithSettings
+    | ReconcilerWithInputs
+    | ReconcilerWithContext
+)
+
+ReconcilerCallable = Callable[[Path], Mapping[str, object]]
+
+
 @dataclass(frozen=True)
 class ReconcilerContract:
-    """JSON 証跡再構築器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定・照合ポリシーを封印する）。"""
+    """JSON 証跡再構築器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定・参照入力ハッシュ・照合ポリシーを封印する）。"""
 
     reconciler_id: str
     source: GeneratorSpec
-    build_expected: Callable[[Path], Mapping[str, object]] = field(repr=False, compare=False)
+    build_expected: ReconcilerBuildFn = field(repr=False, compare=False)
     settings: Mapping[str, object] = field(default_factory=dict[str, object])
     policy: ReconciliationPolicy = ReconciliationPolicy()
+    input_paths: Mapping[str, Path] = field(default_factory=dict[str, Path])
 
     def __post_init__(self) -> None:
         if _ID_RE.fullmatch(self.reconciler_id) is None:
@@ -1042,13 +1153,23 @@ class ReconcilerContract:
         _snapshot_tracked_callable(
             self.build_expected, self.source, f"ReconcilerContract({self.reconciler_id})"
         )
+        _snapshot_input_paths(self.input_paths, f"ReconcilerContract({self.reconciler_id})")
 
     def __call__(self, directory: Path) -> Mapping[str, object]:
-        return self.build_expected(directory)
+        return cast(
+            Mapping[str, object],
+            _invoke_contract_callable(
+                self.build_expected,
+                directory,
+                self.settings,
+                self.input_paths,
+                f"ReconcilerContract({self.reconciler_id})",
+            ),
+        )
 
     def snapshot(self) -> dict[str, object]:
         settings_json = canonical_json(dict(self.settings))
-        return {
+        doc: dict[str, object] = {
             "kind": "reconciler_contract",
             "reconciler_id": self.reconciler_id,
             "callable": _snapshot_tracked_callable(
@@ -1059,9 +1180,11 @@ class ReconcilerContract:
             ),
             "policy": self.policy.snapshot(),
         }
-
-
-ReconcilerCallable = Callable[[Path], Mapping[str, object]]
+        if self.input_paths:
+            doc["input_hashes"] = _snapshot_input_paths(
+                self.input_paths, f"ReconcilerContract({self.reconciler_id})"
+            )
+        return doc
 
 
 def resolve_reconciliation_policy(

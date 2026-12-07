@@ -131,9 +131,14 @@ def publish_cv_run(
         if save_query and not np.isfinite(result.query).all():
             raise ValueError("クエリ予測に NaN または Inf があります")
         merged_masks: dict[str, np.ndarray[Any, Any]] | None = None
+        if valid_masks:
+            merged_masks = dict(valid_masks)
         if artifact_contract is not None:
-            merged_masks = dict(valid_masks or {})
-            if "oof.npy" not in merged_masks:
+            oof_rule = artifact_contract.rules.get("oof.npy")
+            if getattr(oof_rule, "finite", None) == "masked" and (
+                merged_masks is None or "oof.npy" not in merged_masks
+            ):
+                merged_masks = dict(merged_masks or {})
                 merged_masks["oof.npy"] = (split_roles(len(y), splits) == 2).any(axis=0)
         final = publish_gated_cv(
             store,

@@ -1654,3 +1654,98 @@ def test_b3_p2_1_analysis_manifest_forbids_unrecomputable_and_distinguishes_exte
     )
     assert pure_rep.level == "analysis_reproduced"
     assert pure_rep.unverified_aspects == ()
+
+
+def _top_level_validator_with_context(
+    path: Path,
+    *,
+    settings: Mapping[str, object],
+    input_paths: Mapping[str, Path],
+) -> Mapping[str, str]:
+    expected_rows = settings["rows"]
+    assert isinstance(expected_rows, int)
+    ref_bytes = input_paths["reference"].read_bytes()
+    actual = path.read_bytes()
+    if len(actual) != expected_rows or actual != ref_bytes:
+        raise ValueError("validator mismatch")
+    return {"checked": file_sha256(path), "ref": file_sha256(input_paths["reference"])}
+
+
+def _top_level_reconciler_with_context(
+    directory: Path,
+    *,
+    settings: Mapping[str, object],
+    input_paths: Mapping[str, Path],
+) -> Mapping[str, object]:
+    return {
+        "tag": settings["tag"],
+        "artifact_sha": file_sha256(directory / "payload.bin"),
+        "ref_sha": file_sha256(input_paths["reference"]),
+    }
+
+
+def test_validator_and_reconciler_contract_settings_and_input_paths(tmp_path: Path) -> None:
+    """Phase C 最小修正: トップレベル関数が封印された settings と input_paths を受け取り、パス非依存に決定的な指紋になる。"""
+    from kumite.contracts import ReconcilerContract, ValidatorContract
+    from kumite.quality_gates import SourceSpec
+
+    src = SourceSpec(root=Path(__file__).parent, files=(Path(__file__).name,), settings={})
+    dir_a = tmp_path / "dir_a"
+    dir_b = tmp_path / "dir_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    ref_a = dir_a / "ref.bin"
+    ref_b = dir_b / "ref.bin"
+    ref_a.write_bytes(b"hello")
+    ref_b.write_bytes(b"hello")
+    payload = dir_a / "payload.bin"
+    payload.write_bytes(b"hello")
+
+    vc_a = ValidatorContract(
+        validator_id="ctx_val",
+        source=src,
+        validate=_top_level_validator_with_context,
+        settings={"rows": 5},
+        input_paths={"reference": ref_a},
+    )
+    vc_b = ValidatorContract(
+        validator_id="ctx_val",
+        source=src,
+        validate=_top_level_validator_with_context,
+        settings={"rows": 5},
+        input_paths={"reference": ref_b},
+    )
+    # 異なる絶対パスでもファイル内容が同一なら snapshot と契約ハッシュが完全一致する
+    assert vc_a.snapshot() == vc_b.snapshot()
+    assert canonical_sha256(vc_a.snapshot()) == canonical_sha256(vc_b.snapshot())
+    checked = vc_a(payload)
+    assert checked["ref"] == file_sha256(ref_a)
+
+    # input_paths の参照先が改変されると snapshot が変化する
+    ref_a.write_bytes(b"HELLO")
+    assert vc_a.snapshot() != vc_b.snapshot()
+    with pytest.raises(ValueError, match="validator mismatch"):
+        vc_a(payload)
+
+    # ReconcilerContract も同様に settings と input_paths を受け取り内容ハッシュで封印する
+    rc_a = ReconcilerContract(
+        reconciler_id="ctx_rec",
+        source=src,
+        build_expected=_top_level_reconciler_with_context,
+        settings={"tag": "v3"},
+        input_paths={"reference": ref_b},
+    )
+    rebuilt = rc_a(dir_a)
+    assert rebuilt["tag"] == "v3"
+    assert rebuilt["ref_sha"] == file_sha256(ref_b)
+    assert "input_hashes" in rc_a.snapshot()
+
+    # 存在しない input_paths は生成時に拒否
+    with pytest.raises(FileNotFoundError, match="input_paths"):
+        ValidatorContract(
+            validator_id="missing_ref",
+            source=src,
+            validate=_top_level_validator_with_context,
+            settings={"rows": 5},
+            input_paths={"reference": tmp_path / "does_not_exist.bin"},
+        )

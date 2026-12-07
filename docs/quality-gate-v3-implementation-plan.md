@@ -169,3 +169,20 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
 - [x] Phase C のパイロット検証（`tests/test_quality_gates_v3_pilots.py`）へ進める状態である
 - [x] 過去の成果物・選定記録・historical verdict が一切変更されていない
 - [x] commit・push・merge は実施せず、レビュー待ち状態で停止している
+
+---
+
+## 4. Phase C 完了条件チェックリスト（実コンペパイロット・導入適格性評価）
+
+詳細は `docs/quality-gate-v3-pilot-report.md` および `docs/quality-gate-v3-pilot-results.json` を参照。
+
+- [x] 全 5 パイロット（C1 `#008` / C2 `#056` / C3 `#062` / C4 `#057` / C5 `#017`）で実際のコンペ処理経路と v3 正式予約・検証・公開経路を結合して検証完了
+- [x] 全 5 パイロットで正常対照が正式公開され、`verify_cv_run` / `verify_export`（`semantic_reverified`）および `AnalysisManifest`（`analysis_reproduced`）の再検証に成功
+- [x] 各パイロットで対象障害の拒否に加え、v3 公開契約による追加的検出効果（検証器呼び忘れ・証跡欠落・契約不一致）を実証
+- [x] Phase B.3 トップレベル callable 契約の実用性検証（`settings` / `input_paths` 明示注入の最小修正 + 別プロセス決定性テスト通過）
+- [x] `publish_cv_run` の dense OOF に対する不要 `valid_masks` 注入バグを最小修正し回帰テストを追加
+- [x] ポリシー弱体化対策（`kumite.policy_check`）を `.github/workflows/ci.yml` に組み込み、`tests/test_policy_check.py` で正常・異常対照を検証
+- [x] v3 導入コスト（追加 LOC・実行時間・ピークメモリ・10k 行マイクロベンチマーク）を実測しレポートに記録
+- [x] `templates/competition/quality-gates.toml` は `version = 2` を維持（Phase C レビュー承認後に切替）
+- [x] 既存コンペの本番コード・`quality-gates.toml`・`experiments.jsonl`・保存済み成果物は一切無変更
+- [x] `dev check` 全通過（commit・push・merge は人間レビュー待ちで未実施）

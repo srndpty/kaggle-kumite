@@ -4,20 +4,25 @@
 予測の検査（`kumite.checks`）は、呼ぶ前にコンペ側で済ませる。
 """
 
+from __future__ import annotations
+
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from kumite.crossfit import CrossFitResult, Split
+from kumite.crossfit import CrossFitResult, Split, split_roles
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
 from kumite.provenance import code_version, peak_memory_mb
 from kumite.quality_gates import CVStart, SourceSpec, dense_oof, publish_gated_cv
 from kumite.runs import Reservation, RunStore
+
+if TYPE_CHECKING:
+    from kumite.contracts import ArtifactContract, ReconciliationPolicy
 
 
 @dataclass(frozen=True)
@@ -51,7 +56,7 @@ def publish_cv_run(
     reservation: Reservation,
     evaluation: Evaluation,
     trial: Trial,
-    y: np.ndarray,
+    y: np.ndarray[Any, Any],
     splits: Sequence[Split],
     result: CrossFitResult,
     runtime_sec: float,
@@ -59,6 +64,12 @@ def publish_cv_run(
     *,
     save_query: bool = True,
     gate: tuple[SourceSpec, CVStart, tuple[int, ...]] | None = None,
+    artifact_contract: ArtifactContract | None = None,
+    reconcilers: Mapping[str, Callable[[Path], Mapping[str, object]]] | None = None,
+    reconciliation_policies: Mapping[str, ReconciliationPolicy] | None = None,
+    oof_dtype: str | None = None,
+    oof_range: tuple[float | None, float | None] | None = None,
+    valid_masks: Mapping[str, np.ndarray[Any, Any]] | None = None,
 ) -> Path:
     """分割ごと・検証行全体を採点し、`oof.npy`・`fold_info.json` と追加成果物を保存する。
 
@@ -114,9 +125,16 @@ def publish_cv_run(
             evaluation.score,
             expected_shape=expected_oof_shape,
             data_hash=evaluation.data_hash,
+            expected_dtype=oof_dtype,
+            value_range=oof_range,
         )
         if save_query and not np.isfinite(result.query).all():
             raise ValueError("クエリ予測に NaN または Inf があります")
+        merged_masks: dict[str, np.ndarray[Any, Any]] | None = None
+        if artifact_contract is not None:
+            merged_masks = dict(valid_masks or {})
+            if "oof.npy" not in merged_masks:
+                merged_masks["oof.npy"] = (split_roles(len(y), splits) == 2).any(axis=0)
         final = publish_gated_cv(
             store,
             reservation,
@@ -125,6 +143,10 @@ def publish_cv_run(
             source=source,
             before_training=before_training,
             assess=assess,
+            artifact_contract=artifact_contract,
+            reconcilers=reconcilers,
+            reconciliation_policies=reconciliation_policies,
+            valid_masks=merged_masks,
         )
     print(f"出力: {final}")
     return final

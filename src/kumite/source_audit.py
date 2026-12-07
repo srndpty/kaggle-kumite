@@ -2,8 +2,56 @@
 
 import ast
 import tokenize
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+
+
+def _is_type_checking_guard(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    if isinstance(test, ast.Attribute):
+        return test.attr == "TYPE_CHECKING"
+    return False
+
+
+def _walk_runtime_ast(node: ast.AST) -> Iterator[ast.AST]:
+    """`if TYPE_CHECKING:` ブロックを除いて AST を走査する。"""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.If) and _is_type_checking_guard(child.test):
+            for branch in child.orelse:
+                yield from _walk_runtime_ast(branch)
+            continue
+        yield from _walk_runtime_ast(child)
+
+
+def imported_top_level_modules(root: Path, files: Iterable[str]) -> frozenset[str]:
+    """宣言済み Python ファイルのトップレベル import 名を収集する（補助的な矛盾検出用）。
+
+    注意: 静的 import 解析は特性宣言との明白な矛盾を検出する補助機構であり、
+    特定の import が存在しないことをもって外部モデル・派生資産・複数実行経路の
+    不在を証明するものではない（動的 import、共通ヘルパー経由、別ライブラリ、
+    subprocess 呼び出しなどは検出できない）。`if TYPE_CHECKING:` は誤拒否を避けるため除外する。
+    """
+    modules: set[str] = set()
+    resolved_root = root.resolve()
+    for name in sorted(set(files)):
+        source = (resolved_root / name).resolve()
+        if source.suffix != ".py" or not source.is_file():
+            continue
+        with tokenize.open(source) as file:
+            tree = ast.parse(file.read(), filename=name)
+        for node in _walk_runtime_ast(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".", 1)[0]
+                    if top:
+                        modules.add(top)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                top = node.module.split(".", 1)[0]
+                if top:
+                    modules.add(top)
+    return frozenset(modules)
 
 
 def _module_files(base: Path, parts: tuple[str, ...]) -> Iterator[Path]:
@@ -20,7 +68,7 @@ def _module_files(base: Path, parts: tuple[str, ...]) -> Iterator[Path]:
 def _imports(
     tree: ast.AST, source: Path, import_roots: tuple[Path, ...]
 ) -> Iterator[tuple[Path, tuple[str, ...]]]:
-    for node in ast.walk(tree):
+    for node in _walk_runtime_ast(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 for base in import_roots:

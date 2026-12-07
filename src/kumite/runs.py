@@ -12,6 +12,7 @@
 - 読み込み時は、ログに記録したハッシュと照合する。差し替えられた成果物は読まない
 """
 
+import inspect
 import os
 import re
 import shutil
@@ -38,7 +39,19 @@ _TMP_PREFIX = ".tmp-"
 _LOG_LOCK_TIMEOUT_SEC = 30.0
 _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 CV_EVIDENCE = "cv_evidence.json"
+EXPORT_EVIDENCE_FILE = "export_evidence.json"
 QUALITY_GATE_MARKER = "quality-gates.toml"
+
+
+def _caller_module_name() -> str | None:
+    frame = inspect.currentframe()
+    try:
+        if frame is None or frame.f_back is None or frame.f_back.f_back is None:
+            return None
+        name = frame.f_back.f_back.f_globals.get("__name__")
+        return name if isinstance(name, str) else None
+    finally:
+        del frame
 
 
 def validate_run_id(run_id: str) -> None:
@@ -159,10 +172,19 @@ class RunStore:
 
         seal があれば、成果物のハッシュを渡して証跡を生成し、同じ確定処理に含める。
         """
+        caller = _caller_module_name()
         if (self.competition_dir / QUALITY_GATE_MARKER).is_file() and (
-            seal is None or seal[0] != CV_EVIDENCE
+            seal is None or seal[0] != CV_EVIDENCE or caller != "kumite.quality_gates"
         ):
             raise ValueError("このコンペの CV run は publish_gated_cv で公開してください")
+        if (
+            (self.competition_dir.parent.name, self.competition_dir.name) == ("outputs", "exports")
+            and (self.competition_dir.parent.parent / QUALITY_GATE_MARKER).is_file()
+            and (
+                seal is None or seal[0] != EXPORT_EVIDENCE_FILE or caller != "kumite.quality_gates"
+            )
+        ):
+            raise ValueError("このコンペの export は publish_export で公開してください")
         run_id = reservation.run_id
         if record.run_id != run_id:
             raise ValueError(f"予約 {run_id} と記録 {record.run_id} の run_id が違います")

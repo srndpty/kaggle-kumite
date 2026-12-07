@@ -67,10 +67,81 @@ CV と export の共有コードを `SourceSpec` に指定し、Notebook 生成�
 - 終了後に Private 正解が公開されているコンペでは、採点コードを学習・選定・export のソースから分け、最終選定記録の確定までは Private 評価を実行しない。選定コードが Private を使わないことと、開発者が Private を見ずに方針を決めたことは別の保証なので、観測した時点を README に残す。
 - 保証の範囲は申告された入力・ソースと正本に照合するアダプターで決まる。コード・設定・ログを一式置換する権限を持つ第三者、実行途中に改変して元に戻す操作、未宣言の依存、検査を迂回する独自 export は対象外。ラベルリークの設計検査や提出先での採点は別途行う。
 
+## 新規コンペの作業順
+
+新規コンペの既定契約は v3 である。正規の参照はこの文書と `dev new` が置く `templates/competition/quality-gates.toml` である。Phase A〜C.1 の開発経緯は、着手のたびに読まなくてよい。
+
+1. コンペの特性と検証方式を調べる。
+2. `quality-gates.toml` を確定する。`task_family = "unconfirmed"` と、未確認の `false` のまま学習しない。`false` は、その特性が設計上無いと決めたあとにだけ残す。
+3. `SourceSpec` と `ExecutionContract` を作る。`quality-gates.toml` を `files` に入れる。
+4. 外部資産や派生資産があるときだけ、その契約を定義する。無い特性を `[v3.not_applicable]` で消して検査を避けない。
+5. `ArtifactContract` と、必要な `required_invariants` を定義する。
+6. 正常対照と、契約を破る異常対照を用意する。
+7. `reserve_cv` の中で学習し、`publish_cv_run` または `publish_gated_cv` で公開する。検査した対象を、その学習と CV に使う。
+8. 選定、必要なホールドアウト、export、`verify_cv_run` と `verify_export` を行う。意味まで再検証するときは `semantic_reverified` を指定する。
+9. 報告書の主要な定量は、必要なら `AnalysisManifest` に結ぶ。未検証を PASS と書かない。
+
+共通基盤が保証するのは、ポリシーの解析、ソースと設定の指紋、予約と公開の原子性、宣言した特性に対応する検査の有無、成果物スキーマ、OOF の再採点、選定計画の一致、export の証跡である。指標の定義、分割とリーク、validator の中身が実際の入出力と一致すること、正常対照と異常対照はコンペ側のテストが保証する。
+
 ## Quality Gate v2 の入力と再学習契約
 
-新規コンペの雛形は v2 を選ぶ。v2 の CV 予約と export は、実効設定を含む SelectionPlan と、SourceSpec.execution に入れた ExecutionContract を必須にする。従来の CV と export は保存時の契約のまま検証できる。v2 の export を新規作成するには、v2 の契約で CV を公開する。
+v3 はここにある実行契約を含む。新規コンペの雛形は v3 である。既存コンペは、そのディレクトリの `quality-gates.toml` が v1 または v2 なら、そのバージョンのまま扱う。テンプレートを v3 にしても既存コンペのポリシーは変わらない。v2 の CV 予約と export は、実効設定を含む SelectionPlan と、SourceSpec.execution に入れた ExecutionContract を必須にする。従来の CV と export は保存時の契約のまま検証できる。v2 の export を新規作成するには、v2 の契約で CV を公開する。
 
 - data_hash はコンペ側が検証した入力マニフェストの SHA-256。CSV の解析・重みの復元などには照合したバイト列を渡す。反復学習中に開く入力は読み取り時にも照合するか、検証済みの不変スナップショットを使う。データの構造、分割・除外の意味、実際に読んだバイト列の検査はコンペ側に実装する。
 - training には学習レシピ、実効ハイパーパラメータ、学習入力や初期重みの識別子、全量再学習で許す行・seed・反復数の変更規則を入れる。CV と export で同じ生成関数を使い、実行コードは封印したレシピの引数から設定を解決する。Gate は CV レコードの data_hash と契約を公開前に照合し、export の開始前に選定 CV のソース・実行契約全体との一致を要求する。
 - 派生 CV は親の選定記録を再検証し、verify_parent_execution で共有する学習契約を照合する。再利用するチェックポイントを依存成果物に含め、検証した同一バイト列から復元する。候補 ID とレシピの対応、親の指定などは SelectionPlan.configuration に入れる。構成付き計画は学習時の計画ハッシュを必須とする。
+
+## Quality Gate v3 の意味的正当性と証跡保証
+
+Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契約・選定計画固定・原子的公開を維持したまま、成果物の中身・依存先の意味契約・証跡の完全照合・処理境界の不変条件・外部/派生資産の由来と原子的キャッシュ・分析 provenance を共通基盤（`kumite.contracts` + `kumite.quality_gates`）で強制する。既存の v1・v2 の証跡形式・`selection_plan_hash`・過去 run は非破壊互換を維持する。新規コンペの `templates/competition/quality-gates.toml` は `version = 3` である。
+
+### v3 宣言と必須・条件付き・適用除外の運用
+
+- `quality-gates.toml` に `version = 3` と `[v3]`（`task_family`, `uses_external_assets`, `uses_pretrained_model`, `uses_derived_cache`, `has_postprocessing`, `has_dual_execution_path`, `uses_holdout`, `external_evaluation`, `external_evaluation_reason`, `required_invariants`, `[v3.not_applicable]`）を記述し、`SourceSpec.files` に必ず含める。
+- **構造的必須（免除不可）**:
+  - `artifact_schema`: 書き出す全非証跡成果物に `ArtifactContract(allow_extra=False, roles=...)` を適用し、shape・厳密 dtype・有限性・値域・列スキーマ・未宣言ファイル・未宣言ネストディレクトリ・シンボリックリンク・危険パスを拒否する。`TableSchema` は標準ライブラリで `.csv` を検証し、Parquet 等の未対応形式は `custom_validator` 未指定のまま通過させない。`roles` に `"model"`・`"submission"`・`"holdout_prediction"`・`"holdout_evidence"` 等を明示宣言し、拡張子やファイル名だけに依存しない役割契約を持たせる（拡張子・ファイル名は補助的な矛盾検出として併用）。
+  - `oof_schema`: `dense_oof(..., expected_dtype=..., value_range=...)` で OOF の形状・dtype・マスク有限性・値域・再計算スコアを検証する。
+  - `dependency_contract`: `inputs` に親 run がある場合、`reserve_cv(..., dependency_contracts=...)` で全親の実行契約を自動照合し、`cv_evidence.json` に封印する（v3 からの依存先は v2/v3 run に限定し、Legacy/v1 は拒否）。
+  - `evidence_reconciliation`: `reconcilers` で指定された JSON 証跡を `reconcile_json_evidence` で全キー再帰比較する（許容差は `ReconciliationPolicy.tolerances`、再計算不能キーは `unrecomputable`、整数同士は既定で float 変換せず厳密比較し `int` と `float` の型混同も既定で拒否）。`uses_holdout = true`（`external_evaluation = "unavailable"` の代替評価を含む）の export では、`ArtifactContract.roles` に `"holdout_prediction"` と `"holdout_evidence"` の両方が必須であり、全 `"holdout_evidence"` の再構築照合を強制する。
+  - `export_reload`: `roles` で `"model"` と予測・提出成果物（`"submission"` / `"holdout_prediction"`）を出力する export（および拡張子でモデル成果物を出力する export）では、保存→再ロード→再予測パリティ（`export_reload`）を `CheckRecorder.verify_parity("export_reload", boundary="export_reload", ...)` 経路かつ実際の公開成果物ハッシュ結合で必須化する。JSON・NumPy 配列・独自形式で保存したモデルも `"model"` 役割宣言により強制対象となる。一方、Notebook 内部で全量学習して提出を生成するなど保存済みモデル成果物を持たない実行経路では `export_reload` ではなく `has_dual_execution_path = true`（`execution_path_parity`）と `export_files` 封印によってローカル経路と提出実行経路の同値性を担保する。
+- **条件付き必須（`[v3]` 宣言と適用除外で管理）**: `model_load`、`pre_postprocess`、`execution_path_parity`、`external_assets`、`derived_cache`、および `required_invariants`。CV 公開と export 公開のそれぞれで、その集合を当該 recorder の通過記録と照合する。CV の通過は export の通過を兼ねない。各必須検査は名前だけでなく期待する `kind`・`boundary`・資産アンカー・実行方式（`execution_path_parity` / `export_reload` は `verify_parity()` 経路のみ許可、`run(..., kind="parity")` は拒否）を強制する。`[v3]` の特性フラグが `true` なのに `[v3.not_applicable]` で除外する矛盾、構造的必須検査や `required_invariants` の免除、および未知の検査 ID 指定は `load_gate_policy` で拒否する。`external_evaluation = "unavailable"` とする場合は理由と `uses_holdout = true` が必須。
+- **静的 import 解析の位置付け**: `reserve_cv` は宣言済み `.py` ファイルの AST から `transformers`/`timm`/`safetensors` の import（`if TYPE_CHECKING:` は除外）を補助検出し、`uses_pretrained_model = false` かつ `not_applicable.model_load` 不在の矛盾を拒否する。ただし動的 import・共通ヘルパー経由・別ライブラリ・subprocess は検出できないため、特定 import の不在をモデル不使用の証明とはしない。
+
+### 検査対象結合・失敗永続性・原子的キャッシュ・再検証レベル
+
+- **検査対象の結合と失敗永続性（`CheckRecorder`）**: `reserve_cv`（および `create_export_recorder`）は run / 予約 / ソース / 入力契約へ結合した `CheckRecorder` を発行する。失敗や例外は永続記録されるため、呼び出し側が例外を捕捉して処理を続けても、重複 ID で上書きしようとしても、構造的必須検査 ID と衝突させても、別 run の recorder を流用しても公開は拒否される。`subject_paths` で渡したファイルは検査前後と公開時に再ハッシュされ、`verify_parity` は `bool`・符号付き/符号なし整数・固定長文字列を厳密一致比較（float 変換しない）、`float`・`complex` は許容差比較、未対応 dtype は拒否し、比較実体のハッシュ（`left_sha256` / `right_sha256`）を証跡へ封印する。なお、任意のカスタム validator のドメイン上の正しさや申告された処理境界の実際の時系列自体は自動証明できないため、正常対照・異常対照テスト（targeted mutation）とレビューで補う。
+- **外部資産と派生キャッシュ（`PinnedAsset` / `DerivedAssetStore`）**: `PinnedAsset` は `hash_origin` で `upstream_pinned` と `local_observed` を区別し、`stage_pinned_files` で宣言ファイルのみを隔離複写する。`DerivedAssetContract` は既存の `SourceSpec` を再利用して生成コード・依存モジュール・設定を契約化し、`snapshot()` に出力ファイル名だけでなく `output_contract` 全体（スキーマ・カスタム `ValidatorContract` 契約）を含める。`DerivedAssetStore` は排他ロック取得後および生成完了後・`CURRENT` 更新直前に上位原本と生成契約を再照合し、生成途中の原本・コード・設定・出力契約変更を拒否して以前の正常世代を保護する。キャッシュヒット時にも上位 `PinnedAsset`・生成契約・出力ハッシュ・出力スキーマを全照合し、同一契約での値不一致や不完全公開（`CURRENT` 欠落・世代不一致・`.tmp-*` 残存）は黙って再計算せず即拒否する。既定（`lock_timeout_sec=0.0`）は同時生成を `FileExistsError` で明示拒否し、`lock_timeout_sec > 0` で先行完了待ち・ヒット再利用を行える。
+- **再検証の保証レベルと契約結合**: 公開時の `ArtifactContract`（スキーマ・役割・`ValidatorContract`）、`valid_masks`、`ReconcilerContract` / `ReconciliationPolicy` の決定的な契約指紋を v3 `assurance` に封印する。正式契約（v3 `publish_*`・`DerivedAssetContract`・`audit_mode="published_contract"`）で使用するカスタム検証器・再構築器は、`SourceSpec`（`GeneratorSpec`）とモジュールトップレベルのクロージャなし関数を結合した `ValidatorContract` / `ReconcilerContract` に限定し、定義ファイル・依存ソース・関数定義ソース・デフォルト引数・実効設定（`settings`）・外部参照ファイルの内容ハッシュ（`input_paths`）の決定的な指紋を共通基盤側で計算・検証する（関数がキーワード引数 `settings` または `input_paths` を受け取る場合は読み取り専用 `MappingProxyType` として明示注入する。`MappingProxyType` は辞書の変更防止であり、参照先ファイルのバイト列は固定しない。入力ファイルの内容 SHA-256 は `ValidatorContract.snapshot` / `ReconcilerContract.snapshot` が採取し、公開処理は成果物生成の直前と検証完了の直後にその指紋を再照合する。`published_contract` の再監査も、渡された契約の `snapshot()` を公開時指紋と比較する。単独の `ValidatorContract.__call__` は呼出直前にファイルを再ハッシュしない。ファイル内容と成果物の意味的な不一致は、各 validator / reconciler が検出する。lambda・ローカル関数・クロージャ・callable instance・未ラップ関数等の追跡不能な動的 callable は `audit_mode="custom_audit"` 等に限定し、正式契約では拒否する。なお、環境変数・非宣言グローバル状態・外部副作用は自動追跡対象外）。公開処理（`publish_gated_cv` / `publish_export`）では、開始時に採取した契約指紋を成果物生成直後・検証完了直後・封印直前に再照合し、実行途中の契約・マスク・設定変更を拒否する。`audit_cv_run` / `audit_export`（および `verify_cv_run` / `verify_export`）も既定の `audit_mode="published_contract"` で実行前後ともに公開時と同一の契約・マスク・照合ポリシーであることを検証し、弱体化契約や検証途中の契約変更を拒否する。別契約で追加監査する場合は `audit_mode="custom_audit"` を明示指定し、`level="custom_audited"` として `semantic_reverified` と区別する。保証レベルは次の 4 区分とする。
+  1. `sealed_identity`: 封印済み証跡・全ファイルハッシュ・推移的依存・親実行契約ハッシュ（および CV では OOF 再採点）の一致。
+  2. `semantic_reverified`: 上記に加え、公開時と同一契約による全成果物スキーマ再検証と全封印証跡の再構築照合を完了した状態。公開時にのみ実行し再実行していない `model_load`・`pre_postprocess`・パリティ等の項目は `unverified_aspects` に `not_reexecuted:<name>(<kind>@<boundary>)` として明示される。
+  3. `custom_audited`: `audit_mode="custom_audit"` で別契約を用いた追加監査を実施した状態（`require_level="semantic_reverified"` は満たさない）。
+  4. `reproduced_from_inputs`: 原始入力データからの再学習・再推論（`verify_*` では自動実行せず `unverified_aspects` に明示する）。
+- **降格・弱体化対策と低レベル経路保護**: `reserve_cv`・`publish_gated_cv`・`publish_export` は `quality-gates.toml` を単一読み込みして解析バイト列と `policy_hash` の整合性を保ち、最初の v3 予約後であっても予約時と公開時（および export 開始時と封印直前）のゲートバージョン・ポリシー不一致をバージョン別分岐や書込み前に拒否する。既存 v3 run 保有コンペでの降格も拒否する。さらに `RunStore` は `reserve` 時にゲート状態を `Reservation.gate_mode` へ結合し、v3 公開済み run を持つコンペでマーカーが削除された場合の低レベル `reserve` / `publish`、およびマーカー存在時に予約してから削除して低レベル `publish` を呼ぶ誤使用を拒否する（呼び出し元モジュール名検査を含め通常の API 誤使用防止であり、任意コード実行権限者に対するセキュリティ境界ではない）。PR 上での `quality-gates.toml` の削除・降格・必須不変条件削除・特性フラグ弱体化・適用除外追加・外部評価降格は、CI（`.github/workflows/ci.yml` の `pull_request`、checkout の `fetch-depth: 0`、`shell: bash`）が `python -m kumite.policy_check` を実行して検出する。検出、理由の申告、人間の承認は別である。`QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` を PR 本文（`PR_BODY`）または比較範囲のコミットメッセージに書くと `reason_declared` として記録されるが、検査は失敗のまま終了する（標準エラーに `human_approval=not_inferred`）。不正な TOML は理由申告の対象にならず、同じく失敗する。2026-12-08（JST）時点で `main` のブランチ保護は無効で、必須ステータスチェックも無い。人間レビューを GitHub の規則では強制できないため、弱体化を検出した PR は CI を失敗させ、その失敗を見た人間が別途判断するまでマージしない。ACK の存在を人間の承認とは報告しない。実 GitHub Actions 上でのこのステップの成否は、この改訂時点では未観測である。ローカルの bash 再現は Actions の結果ではない。
+- **分析 provenance（`AnalysisManifest`）**: 報告書や知見カードの主要定量集計は `write_analysis_bundle` で軽量 JSON（Git 管理可、大容量配列は `outputs/` 管理外として `external_outputs` にハッシュのみ記録）へ保存する。`audit_analysis_bundle` / `verify_analysis_bundle` は、入力・コード・保存結果ハッシュの一致確認（`level="analysis_identity"`）と、`recompute` コールバックで原始成果物から集計結果全体を再構築して照合する検証（`level="analysis_reproduced"`）を明示区別する。`policy.unrecomputable` に未再計算項目が含まれる場合は完全再生成済み（`analysis_reproduced`）とみなさず `level="analysis_identity"`（`results_recomputation_partial`・`unrecomputable_results:<key>`）として扱い、`require_level="analysis_reproduced"` を拒否する。また `external_outputs` が存在する場合はハッシュ照合（`external_outputs_hash`）と再生成を明確に区別し、`unverified_aspects` に `external_outputs_recomputation` を明記する。既存 v1/v2 コンペの読み取り専用再監査にも履歴不変で利用できる。
+
+### 最小利用例（v3 CV + export）
+
+```python
+with reserve_cv(
+    store, "E01", source, inputs, plan, dependency_contracts={"E00": parent_contract}
+) as (reservation, start):
+    assert start.recorder is not None
+    start.recorder.run(
+        "pre_postprocess",
+        kind="invariant",
+        boundary="pre_postprocess",
+        subject_hashes={"data_hash": data_hash, "raw": array_sha256(raw_preds)},
+        check=lambda: check_finite_before_clip(raw_preds),
+    )
+    publish_gated_cv(
+        store,
+        reservation,
+        record,
+        write_outputs,
+        source=source,
+        before_training=start,
+        assess=assess,
+        artifact_contract=cv_contract,
+        valid_masks={"oof.npy": valid_mask},
+    )
+```

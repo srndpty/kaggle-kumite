@@ -12,6 +12,8 @@
 - 読み込み時は、ログに記録したハッシュと照合する。差し替えられた成果物は読まない
 """
 
+import inspect
+import json
 import os
 import re
 import shutil
@@ -22,6 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Literal, cast
 
 import numpy as np
 
@@ -38,7 +41,19 @@ _TMP_PREFIX = ".tmp-"
 _LOG_LOCK_TIMEOUT_SEC = 30.0
 _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 CV_EVIDENCE = "cv_evidence.json"
+EXPORT_EVIDENCE_FILE = "export_evidence.json"
 QUALITY_GATE_MARKER = "quality-gates.toml"
+
+
+def _caller_module_name() -> str | None:
+    frame = inspect.currentframe()
+    try:
+        if frame is None or frame.f_back is None or frame.f_back.f_back is None:
+            return None
+        name = frame.f_back.f_back.f_globals.get("__name__")
+        return name if isinstance(name, str) else None
+    finally:
+        del frame
 
 
 def validate_run_id(run_id: str) -> None:
@@ -80,10 +95,15 @@ def _lock_token(path: Path) -> str | None:
 
 @dataclass(frozen=True)
 class Reservation:
-    """`RunStore.reserve` が発行する予約。token でこの予約自身を識別する。"""
+    """`RunStore.reserve` が発行する予約。token でこの予約自身を識別する。
+
+    `gate_mode` には予約時点での Quality Gate 状態（`none` / `cv` / `export`）を保持し、
+    予約後にマーカーが削除されても低レベル `publish` での誤公開を防ぐ。
+    """
 
     run_id: str
     token: str
+    gate_mode: Literal["none", "cv", "export"] = "none"
 
 
 class PublishStateUnknownError(RuntimeError):
@@ -132,10 +152,53 @@ class RunStore:
                 "`dev orphans <番号>` で確認して削除してください"
             )
 
+    def _is_export_store(self) -> bool:
+        return (self.competition_dir.parent.name, self.competition_dir.name) == (
+            "outputs",
+            "exports",
+        )
+
+    def _gate_marker_path(self) -> Path:
+        if self._is_export_store():
+            return self.competition_dir.parent.parent / QUALITY_GATE_MARKER
+        return self.competition_dir / QUALITY_GATE_MARKER
+
+    def _has_sealed_v3_runs(self) -> bool:
+        """既存ログに v3 証跡を持つ公開済み run が含まれているかを返す。"""
+        evidence_name = EXPORT_EVIDENCE_FILE if self._is_export_store() else CV_EVIDENCE
+        for rec in self.records():
+            if evidence_name not in rec.artifacts:
+                continue
+            ev_path = self.runs_dir / rec.run_id / evidence_name
+            if not ev_path.is_file():
+                return True
+            try:
+                doc: object = json.loads(ev_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return True
+            if isinstance(doc, dict) and cast(dict[str, object], doc).get("gate_version") == 3:
+                return True
+        if self._is_export_store():
+            parent_store = RunStore(self.competition_dir.parent.parent)
+            if parent_store._has_sealed_v3_runs():
+                return True
+        return False
+
     @contextmanager
     def reserve(self, run_id: str) -> Generator[Reservation]:
         """run_id を予約する。学習から publish までをこの中で行う。"""
-        reservation = Reservation(run_id=run_id, token=uuid.uuid4().hex)
+        is_export = self._is_export_store()
+        marker_exists = self._gate_marker_path().is_file()
+        has_v3 = self._has_sealed_v3_runs()
+        if not marker_exists and has_v3:
+            raise ValueError(
+                "v3 公開済み run が存在するコンペで quality-gates.toml が見つかりません。"
+                "マーカーを復元したうえで publish_gated_cv / publish_export を使用してください"
+            )
+        gate_mode: Literal["none", "cv", "export"] = (
+            ("export" if is_export else "cv") if (marker_exists or has_v3) else "none"
+        )
+        reservation = Reservation(run_id=run_id, token=uuid.uuid4().hex, gate_mode=gate_mode)
         message = (
             f"run_id {run_id} は別の処理が使用中です。"
             "その処理が残っていないことを確かめてからロックファイルを削除してください"
@@ -158,11 +221,34 @@ class RunStore:
         """一時ディレクトリに成果物を書き、ハッシュを記録して公開する。
 
         seal があれば、成果物のハッシュを渡して証跡を生成し、同じ確定処理に含める。
+        なお呼び出し元モジュール名（`_caller_module_name`）と予約時 `gate_mode` による検査は、
+        Quality Gate 対象コンペでの通常の API 誤使用を防ぐためのガードであり、
+        任意コード実行権限者に対するセキュリティ境界ではない。
         """
-        if (self.competition_dir / QUALITY_GATE_MARKER).is_file() and (
-            seal is None or seal[0] != CV_EVIDENCE
+        caller = _caller_module_name()
+        is_export = self._is_export_store()
+        marker_exists = self._gate_marker_path().is_file()
+        has_v3 = self._has_sealed_v3_runs()
+        requires_cv_gate = (
+            not is_export and (marker_exists or has_v3)
+        ) or reservation.gate_mode == "cv"
+        requires_export_gate = (
+            is_export and (marker_exists or has_v3)
+        ) or reservation.gate_mode == "export"
+        if requires_cv_gate and (
+            not marker_exists
+            or seal is None
+            or seal[0] != CV_EVIDENCE
+            or caller != "kumite.quality_gates"
         ):
             raise ValueError("このコンペの CV run は publish_gated_cv で公開してください")
+        if requires_export_gate and (
+            not marker_exists
+            or seal is None
+            or seal[0] != EXPORT_EVIDENCE_FILE
+            or caller != "kumite.quality_gates"
+        ):
+            raise ValueError("このコンペの export は publish_export で公開してください")
         run_id = reservation.run_id
         if record.run_id != run_id:
             raise ValueError(f"予約 {run_id} と記録 {record.run_id} の run_id が違います")

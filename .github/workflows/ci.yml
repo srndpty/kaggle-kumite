@@ -31,6 +31,19 @@ jobs:
       # competitions/ の型検査に ML ライブラリが要るため、全既定グループ（audio含む。torch は CPU 版）を入れる。
       - run: uv sync --locked
         if: steps.scope.outputs.mode != 'docs'
+      - name: Quality Gate ポリシー弱体化検査
+        if: github.event_name == 'pull_request' && steps.scope.outputs.mode != 'docs'
+        shell: bash
+        env:
+          UV_NO_SYNC: "1"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "${BASE_SHA}^{commit}"
+          git cat-file -e "${HEAD_SHA}^{commit}"
+          uv run python -m kumite.policy_check --base "$BASE_SHA" --head "$HEAD_SHA"
       - name: lint・型検査・テスト
         if: steps.scope.outputs.mode != 'docs'
         shell: pwsh

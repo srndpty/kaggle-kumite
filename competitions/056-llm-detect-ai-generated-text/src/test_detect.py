@@ -3,7 +3,14 @@ import pandas as pd
 import pytest
 from data import load_training_table, table_sha256
 from export import notebook_code
-from features import cached_nll, char_matrices, masked_mean_nll, surface_matrix
+from features import (
+    NLL_FILES,
+    cached_nll,
+    char_matrices,
+    masked_mean_nll,
+    surface_matrix,
+    verify_model_dir,
+)
 from model import check_probabilities, fit_probabilities, fold_matrices, roc_auc, write_submission
 from reproduce import normalize_essay
 from split import prompt_splits, random_splits
@@ -191,17 +198,44 @@ def test_submission_matches_test_ids(tmp_path) -> None:
         {"id": ["t2", "t1"], "prompt_id": [2, 3], "text": ["cars model !!!", "votes student"]}
     )
     test.to_csv(paths[0].parent / "test_essays.csv", index=False)
+    table_hash = table_sha256(load_training_table(*paths))
     frame = write_submission(
-        paths[0].parent, paths[0].parent, "surface", tmp_path / "submission.csv", tmp_path / "cache"
+        paths[0].parent,
+        paths[2],
+        "surface",
+        tmp_path / "submission.csv",
+        tmp_path / "cache",
+        tmp_path / "unused-model",
+        table_hash,
     )
     assert list(frame["id"]) == ["t2", "t1"]
     check_probabilities(frame["generated"].to_numpy(), 2)
+    with pytest.raises(ValueError, match="CV のデータ"):
+        write_submission(
+            paths[0].parent,
+            paths[2],
+            "surface",
+            tmp_path / "other.csv",
+            tmp_path / "cache",
+            tmp_path / "unused-model",
+            "0" * 64,
+        )
+
+
+def test_model_dir_must_match_pinned_files(tmp_path) -> None:
+    for name in NLL_FILES:
+        (tmp_path / name).write_bytes(b"not the pinned bytes")
+    with pytest.raises(ValueError, match="固定 revision と違います"):
+        verify_model_dir(tmp_path)
+    with pytest.raises(ValueError, match="ファイルがありません"):
+        verify_model_dir(tmp_path / "missing")
 
 
 def test_notebook_code_compiles() -> None:
-    code = notebook_code("char")
+    code = notebook_code("char", "a" * 64)
     compile(code, "submit.ipynb", "exec")
     assert "write_submission" in code
+    assert "'a" + "a" * 63 + "'" in code
     assert "from data " not in code
 
 

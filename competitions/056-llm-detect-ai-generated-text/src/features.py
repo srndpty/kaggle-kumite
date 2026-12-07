@@ -16,6 +16,16 @@ NLL_MODEL = "distilgpt2"
 NLL_REVISION = "2290a62682d06624634c1f46a6ad5be0f47f38aa"
 NLL_MAX_LENGTH = 256
 NLL_BATCH = 8
+# huggingface.co/distilbert/distilgpt2 の上記 revision から取った、推論に使うファイルの SHA-256。
+NLL_FILES = {
+    "config.json": "4ec5947c1d59fee6212cdf3b0ec1a53eac02092554c5ff0a733488cbd2c64f3a",
+    "generation_config.json": "b90eadacf585a743a30ea51e8b5c88b8d282a2a34dc0c7e556d0987cdbd68805",
+    "merges.txt": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
+    "model.safetensors": "e1ff18884359fe8beb795a5f414feb85a6ce3d929ad019c0d958c039d2b94a1b",
+    "tokenizer.json": "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6",
+    "tokenizer_config.json": "5e04eb606e3a1583530a42e36c2a6b6615c86f34fe77e44d9ddeb43ff940931f",
+    "vocab.json": "196139668be63f3b5d6574427317ae82f612a97c5d1cdaf36ed2256dbf636783",
+}
 
 
 def char_matrices(
@@ -144,13 +154,25 @@ def cached_nll(
     return values
 
 
-def distilgpt2_nll(texts: list[str]) -> np.ndarray:
+def verify_model_dir(model_dir: Path) -> None:
+    """重みディレクトリの各ファイルが、固定した revision のバイト列と一致することを確かめる。"""
+    for name, expected in NLL_FILES.items():
+        path = model_dir / name
+        if not path.is_file():
+            raise ValueError(f"distilgpt2 のファイルがありません: {path}")
+        with path.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != expected:
+                raise ValueError(f"distilgpt2 のファイルが固定 revision と違います: {name}")
+
+
+def distilgpt2_nll(texts: list[str], model_dir: Path) -> np.ndarray:
     """重みを更新しない distilgpt2 の、先頭トークンを除いた平均 NLL。"""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(NLL_MODEL, revision=NLL_REVISION)
-    model = AutoModelForCausalLM.from_pretrained(NLL_MODEL, revision=NLL_REVISION)
+    verify_model_dir(model_dir)
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(model_dir, local_files_only=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     model.eval()

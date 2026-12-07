@@ -7,8 +7,7 @@ from time import perf_counter
 
 import numpy as np
 from data import load_training_table, table_sha256
-from features import cached_nll, distilgpt2_nll
-from model import SEED, fit_probabilities, fold_matrices, model_settings, roc_auc
+from model import SEED, fit_probabilities, fold_matrices, model_settings, nll_features, roc_auc
 from split import prompt_splits, random_splits
 
 from kumite.crossfit import FoldOutput, cross_fit_splits, split_roles
@@ -19,6 +18,7 @@ from kumite.quality_gates import ExecutionContract, SelectionPlan, SourceSpec, r
 from kumite.runs import RunStore
 
 COMP = Path(__file__).resolve().parents[1]
+MODEL_DIR = COMP / "data" / "distilgpt2"
 SHARED = (
     "__init__",
     "crossfit",
@@ -30,7 +30,7 @@ SHARED = (
     "runs",
     "source_audit",
 )
-TRIALS = {
+_ORIGINAL_TRIALS = {
     "E00": ("char", "prompt-v1", "char-ngram", "文字 3–5 gram を、課題を分けた分割の基準にする"),
     "E01": ("surface", "prompt-v1", "surface", "表面統計は課題が変わっても文字 n-gram より残る"),
     "E02": (
@@ -46,9 +46,18 @@ TRIALS = {
         "同じ文字特徴でも、ランダム分割の AUC は課題分割より高い",
     ),
 }
+# r2 はクラウド実行の成果物が手元に無いため、重みをローカルの固定ファイルから読む版で E00–E02 をやり直したもの。
+TRIALS = _ORIGINAL_TRIALS | {
+    f"{run_id}-r2": _ORIGINAL_TRIALS[run_id] for run_id in ("E00", "E01", "E02")
+}
 PLANS = {
-    "prompt-v1": "selection-plan.json",
-    "random-v1": "selection-plan-random.json",
+    "E00": "selection-plan.json",
+    "E01": "selection-plan.json",
+    "E02": "selection-plan.json",
+    "E03": "selection-plan-random.json",
+    "E00-r2": "selection-plan-r2.json",
+    "E01-r2": "selection-plan-r2.json",
+    "E02-r2": "selection-plan-r2.json",
 }
 FULL_REFIT = "all labeled rows, same seed and block, no extra iterations"
 
@@ -121,12 +130,12 @@ def read_plan(path: Path) -> SelectionPlan:
 
 def run(trial: str, plan_file: Path) -> None:
     block, split_version, change, hypothesis = TRIALS[trial]
-    if plan_file.name != PLANS[split_version]:
-        raise ValueError(f"{trial} の計画ファイルは {PLANS[split_version]} です")
+    if plan_file.name != PLANS[trial]:
+        raise ValueError(f"{trial} の計画ファイルは {PLANS[trial]} です")
     texts, labels, splits, evaluation = load_cv(split_version)
     nll = None
     if block == "nll":
-        nll = cached_nll(texts, COMP / "data" / "nll-cache", distilgpt2_nll)
+        nll = nll_features(texts, COMP / "data" / "nll-cache" / "train", MODEL_DIR)
     source = source_spec(block, split_version, plan_file, evaluation.data_hash)
     store = RunStore(COMP)
 
@@ -164,8 +173,7 @@ def main() -> None:
     parser.add_argument("trial", choices=TRIALS)
     parser.add_argument("--plan", type=Path)
     args = parser.parse_args()
-    _, split_version, _, _ = TRIALS[args.trial]
-    plan = args.plan or (COMP / PLANS[split_version])
+    plan = args.plan or (COMP / PLANS[args.trial])
     run(args.trial, plan.resolve())
 
 

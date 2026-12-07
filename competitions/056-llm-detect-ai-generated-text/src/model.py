@@ -5,8 +5,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from data import load_training_table
+from data import load_training_table, table_sha256
 from features import (
+    NLL_FILES,
     NLL_MAX_LENGTH,
     NLL_MODEL,
     NLL_REVISION,
@@ -21,7 +22,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 SLUG = "llm-detect-ai-generated-text"
-CORPUS_NAMES = ("train_v2_drcat_02.csv", "daigt-v2-official-prompts.csv")
+CORPUS_NAME = "daigt-v2-official-prompts.csv"
 SEED = 56
 LOGISTIC_C = 1.0
 BLOCKS = ("char", "surface", "nll")
@@ -113,11 +114,15 @@ def fold_matrices(
     return nll[train_idx].reshape(-1, 1), nll[valid_idx].reshape(-1, 1)
 
 
-def find_corpus(root: Path) -> Path:
-    found = [path for name in CORPUS_NAMES for path in root.rglob(name)]
+def find_one(root: Path, name: str) -> Path:
+    found = sorted(root.rglob(name))
     if len(found) != 1:
-        raise ValueError(f"公開コーパスを1件に特定できません: {len(found)}件")
+        raise ValueError(f"{name} を1件に特定できません: {len(found)}件")
     return found[0]
+
+
+def nll_features(texts: list[str], cache: Path, model_dir: Path) -> np.ndarray:
+    return cached_nll(texts, cache, lambda batch: distilgpt2_nll(batch, model_dir))
 
 
 def predict_texts(
@@ -126,27 +131,37 @@ def predict_texts(
     test_texts: list[str],
     block: str,
     cache: Path,
+    model_dir: Path,
 ) -> np.ndarray:
     if block == "char":
         x_train, x_test, _ = char_matrices(train_texts, test_texts)
     elif block == "surface":
         x_train, x_test = surface_matrix(train_texts), surface_matrix(test_texts)
     elif block == "nll":
-        x_train = cached_nll(train_texts, cache, distilgpt2_nll).reshape(-1, 1)
-        x_test = cached_nll(test_texts, cache, distilgpt2_nll).reshape(-1, 1)
+        x_train = nll_features(train_texts, cache / "train", model_dir).reshape(-1, 1)
+        x_test = nll_features(test_texts, cache / "test", model_dir).reshape(-1, 1)
     else:
         raise ValueError(f"未知の特徴です: {block}")
     return fit_probabilities(x_train, y, x_test)
 
 
 def write_submission(
-    competition_dir: Path, corpus_root: Path, block: str, destination: Path, cache: Path
+    competition_dir: Path,
+    corpus: Path,
+    block: str,
+    destination: Path,
+    cache: Path,
+    model_dir: Path,
+    table_hash: str,
 ) -> pd.DataFrame:
+    """CV と同じ学習表（ハッシュで照合）で全量学習し、テストの確率を書く。"""
     table = load_training_table(
         competition_dir / "train_essays.csv",
         competition_dir / "train_prompts.csv",
-        find_corpus(corpus_root),
+        corpus,
     )
+    if table_sha256(table) != table_hash:
+        raise ValueError("学習表が CV のデータと一致しません")
     test = pd.read_csv(competition_dir / "test_essays.csv")
     if "id" not in test.columns or "text" not in test.columns:
         raise ValueError("テストには id と text が必要です")
@@ -158,6 +173,7 @@ def write_submission(
         test["text"].astype(str).tolist(),
         block,
         cache,
+        model_dir,
     )
     check_probabilities(scores, len(test))
     frame = pd.DataFrame({"id": test["id"].tolist(), "generated": scores})
@@ -179,4 +195,5 @@ def model_settings(block: str, split_version: str) -> dict[str, object]:
         "nll_model": NLL_MODEL,
         "nll_revision": NLL_REVISION,
         "nll_max_length": NLL_MAX_LENGTH,
+        "nll_weights_sha256": NLL_FILES["model.safetensors"],
     }

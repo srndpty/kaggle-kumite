@@ -8,9 +8,14 @@ from model import SLUG
 
 from kumite.kaggle_notebook import validate_cpu_notebook, write_cpu_notebook
 
-CODE = """import pandas as pd
+CODE = """from pathlib import Path
 
-test = pd.read_csv("/kaggle/input/llm-detect-ai-generated-text/test_essays.csv")
+import pandas as pd
+
+found = sorted(Path("/kaggle/input").rglob("test_essays.csv"))
+if len(found) != 1:
+    raise ValueError(f"test_essays.csv を1件に特定できません: {found}")
+test = pd.read_csv(found[0])
 out = pd.DataFrame({"id": test["id"], "generated": 0.5})
 out.to_csv("/kaggle/working/submission.csv", index=False)
 """

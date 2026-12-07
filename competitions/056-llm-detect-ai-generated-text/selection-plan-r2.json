@@ -1,0 +1,15 @@
+{
+  "candidates": ["E00-r2", "E01-r2", "E02-r2"],
+  "tolerance": 0.005,
+  "configuration": {
+    "split_version": "prompt-v1",
+    "score": "pooled AUC",
+    "full_refit": "all labeled rows, same seed and block, no extra iterations",
+    "reason": "selection-plan.json の候補をローカルで再実行する。クラウド実行の run 成果物が手元に無く、提出 Notebook がオフラインで読む固定ファイルの distilgpt2 に揃えるため",
+    "recipes": {
+      "E00-r2": {"block": "char", "change": "char-ngram"},
+      "E01-r2": {"block": "surface", "change": "surface"},
+      "E02-r2": {"block": "nll", "change": "frozen-nll"}
+    }
+  }
+}

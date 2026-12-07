@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import subprocess
 from pathlib import Path
+from typing import Protocol, cast
 
 import numpy as np
 import pytest
@@ -21,7 +24,7 @@ from kumite.cv_run import Evaluation, Trial, publish_cv_run
 from kumite.experiments import ExperimentRecord
 from kumite.paths import CATALOG_CSV, REPO_ROOT, TEMPLATE_DIR
 from kumite.policy_check import audit_git_policy_diff, main
-from kumite.provenance import array_sha256
+from kumite.provenance import array_sha256, file_sha256
 from kumite.quality_gates import (
     ExecutionContract,
     SelectionPlan,
@@ -34,12 +37,114 @@ from kumite.quality_gates import (
     verify_export,
     write_selection,
 )
-from kumite.runs import RunStore
+from kumite.runs import CV_EVIDENCE, EXPORT_EVIDENCE_FILE, RunStore
 from kumite.scaffold import create_competition_dir
 
 _COMPETITION = find_competition(load_catalog(CATALOG_CSV), 1)
 _TEMPLATE = (TEMPLATE_DIR / "quality-gates.toml").read_text(encoding="utf-8")
-_DATA_HASH = "a" * 64
+# 正式採用時点の competitions/。この集合だけが v1 / v2 / Legacy のままであることを見る。
+# 後から足したディレクトリは v3 でもよい。
+_ADOPTED_COMPETITIONS = frozenset(
+    {
+        "001-otto-group-product-classification-challenge",
+        "002-porto-seguro-safe-driver-prediction",
+        "003-santander-customer-transaction-prediction",
+        "004-home-credit-default-risk",
+        "005-home-credit-credit-risk-model-stability",
+        "006-amex-default-prediction",
+        "007-ieee-fraud-detection",
+        "008-microsoft-malware-prediction",
+        "009-talkingdata-adtracking-fraud-detection",
+        "010-bnp-paribas-cardif-claims-management",
+        "011-allstate-claims-severity",
+        "012-mercedes-benz-greener-manufacturing",
+        "013-bosch-production-line-performance",
+        "014-zillow-prize-1",
+        "015-elo-merchant-category-recommendation",
+        "016-petfinder-adoption-prediction",
+        "017-riiid-test-answer-prediction",
+        "018-data-science-bowl-2019",
+        "019-rossmann-store-sales",
+        "020-favorita-grocery-sales-forecasting",
+        "021-m5-forecasting-accuracy",
+        "022-m5-forecasting-uncertainty",
+        "023-ashrae-energy-prediction",
+        "024-recruit-restaurant-visitor-forecasting",
+        "025-optiver-realized-volatility-prediction",
+        "026-optiver-trading-at-the-close",
+        "031-LANL-Earthquake-Prediction",
+        "033-h-and-m-personalized-fashion-recommendations",
+        "034-santander-product-recommendation",
+        "035-kkbox-music-recommendation-challenge",
+        "036-kkbox-churn-prediction-challenge",
+        "037-shopee-product-matching",
+        "040-otto-recommender-system",
+        "041-jigsaw-toxic-comment-classification-challenge",
+        "042-jigsaw-unintended-bias-in-toxicity-classification",
+        "043-jigsaw-multilingual-toxic-comment-classification",
+        "044-jigsaw-toxic-severity-rating",
+        "045-quora-question-pairs",
+        "046-quora-insincere-questions-classification",
+        "047-google-quest-challenge",
+        "048-tweet-sentiment-extraction",
+        "049-commonlitreadabilityprize",
+        "050-commonlit-evaluate-student-summaries",
+        "051-feedback-prize-2021",
+        "052-feedback-prize-effectiveness",
+        "053-feedback-prize-english-language-learning",
+        "054-us-patent-phrase-to-phrase-matching",
+        "055-nbme-score-clinical-patient-notes",
+        "056-llm-detect-ai-generated-text",
+        "057-kaggle-llm-science-exam",
+        "058-eedi-mining-misconceptions-in-mathematics",
+        "059-cassava-leaf-disease-classification",
+        "060-state-farm-distracted-driver-detection",
+        "061-planet-understanding-the-amazon-from-space",
+        "062-rsna-pneumonia-detection-challenge",
+        "068-siim-isic-melanoma-classification",
+        "069-isic-2024-challenge",
+        "070-tgs-salt-identification-challenge",
+        "071-carvana-image-masking-challenge",
+        "072-severstal-steel-defect-detection",
+        "073-airbus-ship-detection",
+        "074-global-wheat-detection",
+        "077-sartorius-cell-instance-segmentation",
+        "080-uw-madison-gi-tract-image-segmentation",
+        "082-google-research-identify-contrails-reduce-global-warming",
+        "083-tensorflow-speech-recognition-challenge",
+        "084-freesound-audio-tagging-2019",
+        "085-rfcx-species-audio-detection",
+        "086-birdclef-2021",
+        "088-birdclef-2026",
+        "089-hms-harmful-brain-activity-classification",
+        "090-child-mind-institute-detect-sleep-states",
+        "091-tlvmc-parkinsons-freezing-gait-prediction",
+        "092-g2net-gravitational-wave-detection",
+        "093-lish-moa",
+        "094-stanford-covid-vaccine",
+    }
+)
+_SPLITS: list[tuple[np.ndarray, np.ndarray]] = [
+    (np.array([0, 1]), np.array([2, 3])),
+    (np.array([2, 3]), np.array([0, 1])),
+]
+_QUERY = np.array([[10.0], [11.0]], dtype=np.float64)
+_TRAIN_SOURCE = '''\
+"""合成データの平均値予測。検証行のラベルは学習に渡さない。"""
+
+import numpy as np
+
+
+def fit(x: np.ndarray, y: np.ndarray) -> float:
+    if x.shape[0] != y.shape[0] or y.size == 0:
+        raise ValueError("学習行がありません")
+    return float(np.mean(y))
+
+
+def predict(model: float, x: np.ndarray) -> np.ndarray:
+    return np.full(x.shape[0], model, dtype=np.float64)
+'''
+_load_count = 0
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -70,23 +175,110 @@ def _confirm_tabular(marker: Path, *, postprocess: bool = False) -> None:
     marker.write_text(text, encoding="utf-8")
 
 
-def _fit(y: np.ndarray) -> np.ndarray:
-    return y + 0.1
+class _MeanTrainer(Protocol):
+    def fit(self, x: np.ndarray, y: np.ndarray) -> float: ...
+
+    def predict(self, model: float, x: np.ndarray) -> np.ndarray: ...
+
+
+def _table() -> np.ndarray:
+    features = np.array([[0.0], [1.0], [2.0], [3.0]], dtype=np.float64)
+    target = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64)
+    return np.column_stack((features, target))
+
+
+def _install_training(comp: Path) -> Path:
+    (comp / "src" / "train.py").write_text(_TRAIN_SOURCE, encoding="utf-8")
+    data = comp / "data" / "train.npy"
+    np.save(data, _table())
+    return data
+
+
+def _load_train(path: Path) -> _MeanTrainer:
+    global _load_count
+    _load_count += 1
+    spec = importlib.util.spec_from_file_location(f"adoption_train_{_load_count}", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"学習ソースを読み込めません: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return cast(_MeanTrainer, module)
+
+
+def _training_columns(table: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return np.asarray(table[:, :1], dtype=np.float64), np.asarray(table[:, 1], dtype=np.float64)
+
+
+def _fold_oof(
+    train: _MeanTrainer,
+    features: np.ndarray,
+    target: np.ndarray,
+    splits: list[tuple[np.ndarray, np.ndarray]],
+) -> np.ndarray:
+    oof = np.empty(len(target), dtype=np.float64)
+    covered = np.zeros(len(target), dtype=bool)
+    for train_idx, valid_idx in splits:
+        model = train.fit(features[train_idx], target[train_idx])
+        oof[valid_idx] = train.predict(model, features[valid_idx])
+        covered[valid_idx] = True
+    if not covered.all():
+        raise ValueError("検証行が fold を覆っていません")
+    return oof
+
+
+def _sealed_source(store: RunStore, run_id: str, evidence_name: str) -> dict[str, object]:
+    decoded_payload: object = json.loads(
+        store.artifact_path(run_id, evidence_name).read_text(encoding="utf-8")
+    )
+    if not isinstance(decoded_payload, dict):
+        raise AssertionError("証跡の形式が不正です")
+    payload = cast(dict[str, object], decoded_payload)
+    source = payload.get("source")
+    if not isinstance(source, str):
+        raise AssertionError("学習ソースが証跡にありません")
+    decoded_source: object = json.loads(source)
+    if not isinstance(decoded_source, dict):
+        raise AssertionError("学習ソースの形式が不正です")
+    return cast(dict[str, object], decoded_source)
 
 
 def test_existing_competitions_keep_their_own_gate_version() -> None:
-    """テンプレートが v3 でも、既存コンペの quality-gates.toml は v3 にならない。"""
-    markers = list((REPO_ROOT / "competitions").glob("*/quality-gates.toml"))
-    assert markers
-    for marker in markers:
-        policy = parse_gate_policy_bytes(marker.read_bytes())
-        assert policy.version < 3
-    legacy = [
-        path
-        for path in (REPO_ROOT / "competitions").iterdir()
-        if path.is_dir() and not (path / "quality-gates.toml").is_file()
-    ]
-    assert legacy
+    """正式採用時点のコンペは v3 にしない。対象外の新規コンペは v3 でもよい。"""
+    root = REPO_ROOT / "competitions"
+    seen_marker = False
+    seen_legacy = False
+    for name in sorted(_ADOPTED_COMPETITIONS):
+        path = root / name
+        assert path.is_dir()
+        marker = path / "quality-gates.toml"
+        if marker.is_file():
+            seen_marker = True
+            assert parse_gate_policy_bytes(marker.read_bytes()).version < 3
+        else:
+            seen_legacy = True
+    assert seen_marker
+    assert seen_legacy
+
+
+def test_v3_marker_does_not_change_older_gate_versions(tmp_path: Path) -> None:
+    root = tmp_path / "competitions"
+    legacy = root / "001-legacy"
+    legacy.mkdir(parents=True)
+    versions = {"002-v1": "version = 1\n", "003-v2": "version = 2\n", "004-v3": _TEMPLATE}
+    for name, text in versions.items():
+        path = root / name
+        path.mkdir()
+        (path / "quality-gates.toml").write_text(text, encoding="utf-8")
+    assert not (legacy / "quality-gates.toml").exists()
+    assert (
+        parse_gate_policy_bytes((root / "002-v1" / "quality-gates.toml").read_bytes()).version == 1
+    )
+    assert (
+        parse_gate_policy_bytes((root / "003-v2" / "quality-gates.toml").read_bytes()).version == 2
+    )
+    assert (
+        parse_gate_policy_bytes((root / "004-v3" / "quality-gates.toml").read_bytes()).version == 3
+    )
 
 
 def test_template_upgrade_is_allowed_and_downgrade_stays_red(tmp_path: Path) -> None:
@@ -168,22 +360,24 @@ def test_ci_scope_does_not_treat_policy_template_as_docs(tmp_path: Path) -> None
     assert "mode=docs" in docs_scope.stdout
 
 
-def _source(comp: Path) -> SourceSpec:
+def _source(comp: Path, data_hash: str) -> SourceSpec:
     return SourceSpec(
         comp,
         ("quality-gates.toml", "src/train.py"),
         {"seed": 1},
-        execution=ExecutionContract(_DATA_HASH, {"seed": 1, "recipe": "mean"}),
+        execution=ExecutionContract(data_hash, {"seed": 1, "recipe": "mean"}),
     )
 
 
-def _evaluation(y: np.ndarray, splits: list[tuple[np.ndarray, np.ndarray]]) -> Evaluation:
+def _evaluation(
+    y: np.ndarray, splits: list[tuple[np.ndarray, np.ndarray]], data_hash: str
+) -> Evaluation:
     return Evaluation(
         "adoption-smoke",
         "mae",
         False,
         lambda yt, yp: float(np.mean(np.abs(yt - yp))),
-        _DATA_HASH,
+        data_hash,
         "s1",
         array_sha256(split_roles(len(y), splits)),
         1,
@@ -203,25 +397,32 @@ def _contract(n_rows: int) -> ArtifactContract:
 def _publish(
     comp: Path,
     run_id: str,
-    y: np.ndarray,
-    splits: list[tuple[np.ndarray, np.ndarray]],
-    oof: np.ndarray,
     *,
     source: SourceSpec | None = None,
     contract: ArtifactContract | None = None,
     record_fit: bool = True,
     extra_file: bool = False,
+    corrupt_prediction: bool = False,
 ) -> None:
     store = RunStore(comp)
     plan = SelectionPlan((run_id,), 0.0, {"task": "tabular"})
-    spec = source if source is not None else _source(comp)
+    data_path = comp / "data" / "train.npy"
+    data_hash = file_sha256(data_path)
+    spec = source if source is not None else _source(comp, data_hash)
+    if spec.execution is None:
+        raise AssertionError("実行契約がありません")
     with reserve_cv(store, run_id, spec, {}, plan) as (reservation, start):
+        train = _load_train(comp / "src" / "train.py")
+        features, target = _training_columns(np.load(data_path))
+        oof = _fold_oof(train, features, target, _SPLITS)
+        if corrupt_prediction:
+            oof = oof + 1.0
         recorder = start.recorder
         assert recorder is not None
         if record_fit:
 
             def _check_fit() -> dict[str, int]:
-                expected = _fit(y)
+                expected = _fold_oof(train, features, target, _SPLITS)
                 if oof.shape != expected.shape or not np.array_equal(oof, expected):
                     raise ValueError("CV に使った予測が fit の結果と一致しません")
                 return {"rows": len(oof)}
@@ -231,7 +432,7 @@ def _publish(
                 kind="invariant",
                 boundary="feature_build",
                 check=_check_fit,
-                subject_hashes={"data_hash": _DATA_HASH},
+                subject_hashes={"data_hash": spec.execution.data_hash},
             )
         result = CrossFitResult(oof=oof, query=np.zeros(0), infos=[{}, {}])
 
@@ -242,15 +443,15 @@ def _publish(
         publish_cv_run(
             store,
             reservation,
-            _evaluation(y, splits),
-            Trial("baseline", "synthetic", "constant", "smoke"),
-            y,
-            splits,
+            _evaluation(target, _SPLITS, spec.execution.data_hash),
+            Trial("baseline", "synthetic", "mean", "smoke"),
+            target,
+            _SPLITS,
             result,
             0.01,
             _write,
             save_query=False,
-            gate=(spec, start, (len(y),)),
+            gate=(spec, start, (len(target),)),
             artifact_contract=contract,
         )
 
@@ -261,22 +462,30 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
     assert marker.read_text(encoding="utf-8") == _TEMPLATE
     assert parse_gate_policy_bytes(marker.read_bytes()).task_family == "unconfirmed"
     _confirm_tabular(marker)
-    (comp / "src" / "train.py").write_text("# synthetic baseline\n", encoding="utf-8")
-    y = np.array([1.0, 2.0, 3.0, 4.0])
-    splits = [
-        (np.array([0, 1]), np.array([2, 3])),
-        (np.array([2, 3]), np.array([0, 1])),
-    ]
-    oof = _fit(y)
-    contract = _contract(len(y))
-    _publish(comp, "E00", y, splits, oof, contract=contract)
+    data_path = _install_training(comp)
+    data_hash = file_sha256(data_path)
+    contract = _contract(len(_table()))
+    _publish(comp, "E00", contract=contract)
     store = RunStore(comp)
+    target = np.asarray(np.load(data_path)[:, 1], dtype=np.float64)
+    saved_oof = np.load(store.artifact_path("E00", "oof.npy"))
+    fresh = _load_train(comp / "src" / "train.py")
+    features, loaded_target = _training_columns(np.load(data_path))
+    assert np.array_equal(saved_oof, _fold_oof(fresh, features, loaded_target, _SPLITS))
+    assert np.array_equal(saved_oof, np.array([3.5, 3.5, 1.5, 1.5]))
+    sealed = _sealed_source(store, "E00", CV_EVIDENCE)
+    sealed_files = sealed["files"]
+    sealed_execution = sealed["execution"]
+    assert isinstance(sealed_files, dict)
+    assert isinstance(sealed_execution, dict)
+    assert sealed_files["src/train.py"] == file_sha256(comp / "src" / "train.py")
+    assert sealed_execution["data_hash"] == data_hash
     assess = dense_oof(
-        y,
-        splits,
+        target,
+        _SPLITS,
         lambda yt, yp: float(np.mean(np.abs(yt - yp))),
-        expected_shape=(len(y),),
-        data_hash=_DATA_HASH,
+        expected_shape=(len(target),),
+        data_hash=data_hash,
     )
     verified = verify_cv_run(
         store,
@@ -297,12 +506,20 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
         allow_extra=False,
     )
 
+    def _submission(train: _MeanTrainer) -> str:
+        table = np.load(data_path)
+        model = train.fit(*_training_columns(table))
+        pred = train.predict(model, _QUERY)
+        rows = "".join(f"{index},{value:.1f}\n" for index, value in enumerate(pred))
+        return f"id,target\n{rows}"
+
     def _write_export(out: Path, _winner: ExperimentRecord) -> None:
-        (out / "submission.csv").write_text("id,target\n0,1.1\n1,2.1\n", encoding="utf-8")
+        text = _submission(_load_train(comp / "src" / "train.py"))
+        (out / "submission.csv").write_text(text, encoding="utf-8")
 
     def _validate(path: Path) -> None:
         text = (path / "submission.csv").read_text(encoding="utf-8")
-        if not text.startswith("id,target\n"):
+        if text != _submission(_load_train(comp / "src" / "train.py")):
             raise ValueError("提出の列が違います")
 
     publish_export(
@@ -311,7 +528,7 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
         plan=plan,
         receipt=receipt,
         assess=assess,
-        source=_source(comp),
+        source=_source(comp, data_hash),
         write=_write_export,
         required_outputs=("submission.csv",),
         validate_outputs=_validate,
@@ -325,42 +542,44 @@ def test_new_competition_smoke_publishes_selection_and_export(tmp_path: Path) ->
         require_level="semantic_reverified",
     )
     assert exported.run_id == "final"
+    submission = export_store.artifact_path("final", "submission.csv").read_text(encoding="utf-8")
+    assert submission == "id,target\n0,2.5\n1,2.5\n"
+    exported_source = _sealed_source(export_store, "final", EXPORT_EVIDENCE_FILE)
+    exported_files = exported_source["files"]
+    assert isinstance(exported_files, dict)
+    assert exported_files["src/train.py"] == file_sha256(comp / "src" / "train.py")
 
 
 def test_new_competition_smoke_rejects_broken_publishes(tmp_path: Path) -> None:
     comp = _scaffold(tmp_path)
     _confirm_tabular(comp / "quality-gates.toml")
-    (comp / "src" / "train.py").write_text("# synthetic baseline\n", encoding="utf-8")
-    y = np.array([1.0, 2.0, 3.0, 4.0])
-    splits = [
-        (np.array([0, 1]), np.array([2, 3])),
-        (np.array([2, 3]), np.array([0, 1])),
-    ]
-    oof = _fit(y)
+    data_path = _install_training(comp)
+    data_hash = file_sha256(data_path)
+    contract = _contract(len(_table()))
     bare = SourceSpec(
         comp,
         ("src/train.py",),
         {"seed": 1},
-        execution=ExecutionContract(_DATA_HASH, {"seed": 1, "recipe": "mean"}),
+        execution=ExecutionContract(data_hash, {"seed": 1, "recipe": "mean"}),
     )
     with pytest.raises(ValueError, match=r"quality-gates\.toml"):
-        _publish(comp, "E10", y, splits, oof, source=bare, contract=_contract(len(y)))
+        _publish(comp, "E10", source=bare, contract=contract)
     assert RunStore(comp).records() == []
 
     with pytest.raises(ValueError, match="artifact_contract"):
-        _publish(comp, "E11", y, splits, oof, contract=None)
+        _publish(comp, "E11", contract=None)
     assert all(record.run_id != "E11" for record in RunStore(comp).records())
 
     _confirm_tabular(comp / "quality-gates.toml", postprocess=True)
     with pytest.raises(ValueError, match="pre_postprocess"):
-        _publish(comp, "E12", y, splits, oof, contract=_contract(len(y)))
+        _publish(comp, "E12", contract=contract)
     assert all(record.run_id != "E12" for record in RunStore(comp).records())
 
     _confirm_tabular(comp / "quality-gates.toml", postprocess=False)
     with pytest.raises(ValueError, match="未宣言"):
-        _publish(comp, "E13", y, splits, oof, contract=_contract(len(y)), extra_file=True)
+        _publish(comp, "E13", contract=contract, extra_file=True)
     assert all(record.run_id != "E13" for record in RunStore(comp).records())
 
     with pytest.raises(ValueError, match="fit の結果"):
-        _publish(comp, "E14", y, splits, oof + 1.0, contract=_contract(len(y)))
+        _publish(comp, "E14", contract=contract, corrupt_prediction=True)
     assert all(record.run_id != "E14" for record in RunStore(comp).records())

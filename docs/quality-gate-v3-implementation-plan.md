@@ -205,7 +205,7 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
 共通基盤の機能追加はしない。既存コンペの一斉移行、再学習、再選定はしない。
 
 - [x] `templates/competition/quality-gates.toml` を `version = 3` にし、特性は未確認の初期値だとコメントした。`task_family = "unconfirmed"`。`[v3.not_applicable]` は置かない
-- [x] `dev new`（`create_competition_dir`）がこのテンプレートを置く。生成物を読んだ smoke test が、小規模 CV・選定・export・`semantic_reverified` と、マーカー漏れ・契約漏れ・条件付き検査漏れ・不正成果物の拒否を通る
+- [x] `dev new`（`create_competition_dir`）がこのテンプレートを置く。生成物を読んだ smoke test が、`src/train.py` の学習関数を `reserve_cv` の中で fold ごとに実行し、同じ関数で export し、`semantic_reverified` と、マーカー漏れ・契約漏れ・条件付き検査漏れ・不正成果物の拒否を通る。既存コンペの版は正式採用時点の固定集合で確認し、新規 v3 コンペの追加では失敗しない
 - [x] `AGENTS.md` と `docs/agent/experiment-quality-gates.md` を、新規コンペの既定が v3 であることに更新した。作業順の正規参照は仕様書
 - [x] テンプレートの v2 から v3 への変更は弱体化ではない。v3 から v2 への降格は ACK があっても検査が失敗する。`templates/competition/quality-gates.toml` の変更は CI の docs 判定に含まれず、ポリシー検査の対象になる
 - [ ] 実 GitHub Actions 上のポリシー検査は、PR の CI で確認する。この文書を書いた時点では未実行

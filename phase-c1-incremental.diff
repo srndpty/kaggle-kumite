@@ -1,0 +1,1671 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index c2d7bd6..074485f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -33,12 +33,17 @@ jobs:
+         if: steps.scope.outputs.mode != 'docs'
+       - name: Quality Gate ポリシー弱体化検査
+         if: github.event_name == 'pull_request' && steps.scope.outputs.mode != 'docs'
++        shell: bash
+         env:
+           UV_NO_SYNC: "1"
+           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+           PR_BODY: ${{ github.event.pull_request.body }}
+-        run: uv run python -m kumite.policy_check --base "$BASE_SHA" --head "$HEAD_SHA"
++        run: |
++          set -euo pipefail
++          git cat-file -e "${BASE_SHA}^{commit}"
++          git cat-file -e "${HEAD_SHA}^{commit}"
++          uv run python -m kumite.policy_check --base "$BASE_SHA" --head "$HEAD_SHA"
+       - name: lint・型検査・テスト
+         if: steps.scope.outputs.mode != 'docs'
+         shell: pwsh
+diff --git a/docs/agent/experiment-quality-gates.md b/docs/agent/experiment-quality-gates.md
+index 2a08241..066a47a 100644
+--- a/docs/agent/experiment-quality-gates.md
++++ b/docs/agent/experiment-quality-gates.md
+@@ -95,12 +95,12 @@ Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契
+ 
+ - **検査対象の結合と失敗永続性（`CheckRecorder`）**: `reserve_cv`（および `create_export_recorder`）は run / 予約 / ソース / 入力契約へ結合した `CheckRecorder` を発行する。失敗や例外は永続記録されるため、呼び出し側が例外を捕捉して処理を続けても、重複 ID で上書きしようとしても、構造的必須検査 ID と衝突させても、別 run の recorder を流用しても公開は拒否される。`subject_paths` で渡したファイルは検査前後と公開時に再ハッシュされ、`verify_parity` は `bool`・符号付き/符号なし整数・固定長文字列を厳密一致比較（float 変換しない）、`float`・`complex` は許容差比較、未対応 dtype は拒否し、比較実体のハッシュ（`left_sha256` / `right_sha256`）を証跡へ封印する。なお、任意のカスタム validator のドメイン上の正しさや申告された処理境界の実際の時系列自体は自動証明できないため、正常対照・異常対照テスト（targeted mutation）とレビューで補う。
+ - **外部資産と派生キャッシュ（`PinnedAsset` / `DerivedAssetStore`）**: `PinnedAsset` は `hash_origin` で `upstream_pinned` と `local_observed` を区別し、`stage_pinned_files` で宣言ファイルのみを隔離複写する。`DerivedAssetContract` は既存の `SourceSpec` を再利用して生成コード・依存モジュール・設定を契約化し、`snapshot()` に出力ファイル名だけでなく `output_contract` 全体（スキーマ・カスタム `ValidatorContract` 契約）を含める。`DerivedAssetStore` は排他ロック取得後および生成完了後・`CURRENT` 更新直前に上位原本と生成契約を再照合し、生成途中の原本・コード・設定・出力契約変更を拒否して以前の正常世代を保護する。キャッシュヒット時にも上位 `PinnedAsset`・生成契約・出力ハッシュ・出力スキーマを全照合し、同一契約での値不一致や不完全公開（`CURRENT` 欠落・世代不一致・`.tmp-*` 残存）は黙って再計算せず即拒否する。既定（`lock_timeout_sec=0.0`）は同時生成を `FileExistsError` で明示拒否し、`lock_timeout_sec > 0` で先行完了待ち・ヒット再利用を行える。
+-- **再検証の保証レベルと契約結合**: 公開時の `ArtifactContract`（スキーマ・役割・`ValidatorContract`）、`valid_masks`、`ReconcilerContract` / `ReconciliationPolicy` の決定的な契約指紋を v3 `assurance` に封印する。正式契約（v3 `publish_*`・`DerivedAssetContract`・`audit_mode="published_contract"`）で使用するカスタム検証器・再構築器は、`SourceSpec`（`GeneratorSpec`）とモジュールトップレベルのクロージャなし関数を結合した `ValidatorContract` / `ReconcilerContract` に限定し、定義ファイル・依存ソース・関数定義ソース・デフォルト引数・実効設定（`settings`）・外部参照ファイルの内容ハッシュ（`input_paths`）の決定的な指紋を共通基盤側で計算・検証する（関数がキーワード引数 `settings` または `input_paths` を受け取る場合は読み取り専用 `MappingProxyType` として明示注入し、実行直前に入力ファイルの内容 SHA-256 を再照合する。lambda・ローカル関数・クロージャ・callable instance・未ラップ関数等の追跡不能な動的 callable は `audit_mode="custom_audit"` 等に限定し、正式契約では拒否する。なお、環境変数・非宣言グローバル状態・外部副作用は自動追跡対象外）。公開処理（`publish_gated_cv` / `publish_export`）では、開始時に採取した契約指紋を成果物生成直後・検証完了直後・封印直前に再照合し、実行途中の契約・マスク・設定変更を拒否する。`audit_cv_run` / `audit_export`（および `verify_cv_run` / `verify_export`）も既定の `audit_mode="published_contract"` で実行前後ともに公開時と同一の契約・マスク・照合ポリシーであることを検証し、弱体化契約や検証途中の契約変更を拒否する。別契約で追加監査する場合は `audit_mode="custom_audit"` を明示指定し、`level="custom_audited"` として `semantic_reverified` と区別する。保証レベルは次の 4 区分とする。
++- **再検証の保証レベルと契約結合**: 公開時の `ArtifactContract`（スキーマ・役割・`ValidatorContract`）、`valid_masks`、`ReconcilerContract` / `ReconciliationPolicy` の決定的な契約指紋を v3 `assurance` に封印する。正式契約（v3 `publish_*`・`DerivedAssetContract`・`audit_mode="published_contract"`）で使用するカスタム検証器・再構築器は、`SourceSpec`（`GeneratorSpec`）とモジュールトップレベルのクロージャなし関数を結合した `ValidatorContract` / `ReconcilerContract` に限定し、定義ファイル・依存ソース・関数定義ソース・デフォルト引数・実効設定（`settings`）・外部参照ファイルの内容ハッシュ（`input_paths`）の決定的な指紋を共通基盤側で計算・検証する（関数がキーワード引数 `settings` または `input_paths` を受け取る場合は読み取り専用 `MappingProxyType` として明示注入する。`MappingProxyType` は辞書の変更防止であり、参照先ファイルのバイト列は固定しない。入力ファイルの内容 SHA-256 は `ValidatorContract.snapshot` / `ReconcilerContract.snapshot` が採取し、公開処理は成果物生成の直前と検証完了の直後にその指紋を再照合する。`published_contract` の再監査も、渡された契約の `snapshot()` を公開時指紋と比較する。単独の `ValidatorContract.__call__` は呼出直前にファイルを再ハッシュしない。ファイル内容と成果物の意味的な不一致は、各 validator / reconciler が検出する。lambda・ローカル関数・クロージャ・callable instance・未ラップ関数等の追跡不能な動的 callable は `audit_mode="custom_audit"` 等に限定し、正式契約では拒否する。なお、環境変数・非宣言グローバル状態・外部副作用は自動追跡対象外）。公開処理（`publish_gated_cv` / `publish_export`）では、開始時に採取した契約指紋を成果物生成直後・検証完了直後・封印直前に再照合し、実行途中の契約・マスク・設定変更を拒否する。`audit_cv_run` / `audit_export`（および `verify_cv_run` / `verify_export`）も既定の `audit_mode="published_contract"` で実行前後ともに公開時と同一の契約・マスク・照合ポリシーであることを検証し、弱体化契約や検証途中の契約変更を拒否する。別契約で追加監査する場合は `audit_mode="custom_audit"` を明示指定し、`level="custom_audited"` として `semantic_reverified` と区別する。保証レベルは次の 4 区分とする。
+   1. `sealed_identity`: 封印済み証跡・全ファイルハッシュ・推移的依存・親実行契約ハッシュ（および CV では OOF 再採点）の一致。
+   2. `semantic_reverified`: 上記に加え、公開時と同一契約による全成果物スキーマ再検証と全封印証跡の再構築照合を完了した状態。公開時にのみ実行し再実行していない `model_load`・`pre_postprocess`・パリティ等の項目は `unverified_aspects` に `not_reexecuted:<name>(<kind>@<boundary>)` として明示される。
+   3. `custom_audited`: `audit_mode="custom_audit"` で別契約を用いた追加監査を実施した状態（`require_level="semantic_reverified"` は満たさない）。
+   4. `reproduced_from_inputs`: 原始入力データからの再学習・再推論（`verify_*` では自動実行せず `unverified_aspects` に明示する）。
+-- **降格・弱体化対策と低レベル経路保護**: `reserve_cv`・`publish_gated_cv`・`publish_export` は `quality-gates.toml` を単一読み込みして解析バイト列と `policy_hash` の整合性を保ち、最初の v3 予約後であっても予約時と公開時（および export 開始時と封印直前）のゲートバージョン・ポリシー不一致をバージョン別分岐や書込み前に拒否する。既存 v3 run 保有コンペでの降格も拒否する。さらに `RunStore` は `reserve` 時にゲート状態を `Reservation.gate_mode` へ結合し、v3 公開済み run を持つコンペでマーカーが削除された場合の低レベル `reserve` / `publish`、およびマーカー存在時に予約してから削除して低レベル `publish` を呼ぶ誤使用を拒否する（呼び出し元モジュール名検査を含め通常の API 誤使用防止であり、任意コード実行権限者に対するセキュリティ境界ではない）。PR 上での `quality-gates.toml` の削除・降格・必須不変条件削除・特性フラグ弱体化・適用除外追加・外部評価降格は、CI（`.github/workflows/ci.yml`）が `python -m kumite.policy_check` を自動実行して拒否する。正当な弱体化が必要な場合のみ、PR 本文またはコミットメッセージに `QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` を記載して明示的な人間判断を残す（不正 TOML は承認不可）。
++- **降格・弱体化対策と低レベル経路保護**: `reserve_cv`・`publish_gated_cv`・`publish_export` は `quality-gates.toml` を単一読み込みして解析バイト列と `policy_hash` の整合性を保ち、最初の v3 予約後であっても予約時と公開時（および export 開始時と封印直前）のゲートバージョン・ポリシー不一致をバージョン別分岐や書込み前に拒否する。既存 v3 run 保有コンペでの降格も拒否する。さらに `RunStore` は `reserve` 時にゲート状態を `Reservation.gate_mode` へ結合し、v3 公開済み run を持つコンペでマーカーが削除された場合の低レベル `reserve` / `publish`、およびマーカー存在時に予約してから削除して低レベル `publish` を呼ぶ誤使用を拒否する（呼び出し元モジュール名検査を含め通常の API 誤使用防止であり、任意コード実行権限者に対するセキュリティ境界ではない）。PR 上での `quality-gates.toml` の削除・降格・必須不変条件削除・特性フラグ弱体化・適用除外追加・外部評価降格は、CI（`.github/workflows/ci.yml` の `pull_request`、checkout の `fetch-depth: 0`、`shell: bash`）が `python -m kumite.policy_check` を実行して検出する。検出、理由の申告、人間の承認は別である。`QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` を PR 本文（`PR_BODY`）または比較範囲のコミットメッセージに書くと `reason_declared` として記録されるが、検査は失敗のまま終了する（標準エラーに `human_approval=not_inferred`）。不正な TOML は理由申告の対象にならず、同じく失敗する。2026-12-08（JST）時点で `main` のブランチ保護は無効で、必須ステータスチェックも無い。人間レビューを GitHub の規則では強制できないため、弱体化を検出した PR は CI を失敗させ、その失敗を見た人間が別途判断するまでマージしない。ACK の存在を人間の承認とは報告しない。実 GitHub Actions 上でのこのステップの成否は、この改訂時点では未観測である。ローカルの bash 再現は Actions の結果ではない。
+ - **分析 provenance（`AnalysisManifest`）**: 報告書や知見カードの主要定量集計は `write_analysis_bundle` で軽量 JSON（Git 管理可、大容量配列は `outputs/` 管理外として `external_outputs` にハッシュのみ記録）へ保存する。`audit_analysis_bundle` / `verify_analysis_bundle` は、入力・コード・保存結果ハッシュの一致確認（`level="analysis_identity"`）と、`recompute` コールバックで原始成果物から集計結果全体を再構築して照合する検証（`level="analysis_reproduced"`）を明示区別する。`policy.unrecomputable` に未再計算項目が含まれる場合は完全再生成済み（`analysis_reproduced`）とみなさず `level="analysis_identity"`（`results_recomputation_partial`・`unrecomputable_results:<key>`）として扱い、`require_level="analysis_reproduced"` を拒否する。また `external_outputs` が存在する場合はハッシュ照合（`external_outputs_hash`）と再生成を明確に区別し、`unverified_aspects` に `external_outputs_recomputation` を明記する。既存 v1/v2 コンペの読み取り専用再監査にも履歴不変で利用できる。
+ 
+ ### 最小利用例（v3 CV + export）
+diff --git a/docs/quality-gate-v3-implementation-plan.md b/docs/quality-gate-v3-implementation-plan.md
+index 8503565..bb54a4b 100644
+--- a/docs/quality-gate-v3-implementation-plan.md
++++ b/docs/quality-gate-v3-implementation-plan.md
+@@ -177,12 +177,25 @@ Phase B のコードレビュー通過後、以下の順で 5 コンペの小規
+ 詳細は `docs/quality-gate-v3-pilot-report.md` および `docs/quality-gate-v3-pilot-results.json` を参照。
+ 
+ - [x] 全 5 パイロット（C1 `#008` / C2 `#056` / C3 `#062` / C4 `#057` / C5 `#017`）で実際のコンペ処理経路と v3 正式予約・検証・公開経路を結合して検証完了
+-- [x] 全 5 パイロットで正常対照が正式公開され、`verify_cv_run` / `verify_export`（`semantic_reverified`）および `AnalysisManifest`（`analysis_reproduced`）の再検証に成功
+-- [x] 各パイロットで対象障害の拒否に加え、v3 公開契約による追加的検出効果（検証器呼び忘れ・証跡欠落・契約不一致）を実証
++- [x] 全 5 パイロットで正常対照の CV が正式公開され、`verify_cv_run`（`semantic_reverified`）に成功。export と分析再生成の実施範囲は Phase C.1 で訂正する（全パイロットが両方を実施した、という Phase C 当初の記述は撤回）
++- [x] 各パイロットで v3 公開契約による追加的検出を確認した。v2 正式経路との直接比較は Phase C.1 の代表 1 件ずつに限る
+ - [x] Phase B.3 トップレベル callable 契約の実用性検証（`settings` / `input_paths` 明示注入の最小修正 + 別プロセス決定性テスト通過）
+ - [x] `publish_cv_run` の dense OOF に対する不要 `valid_masks` 注入バグを最小修正し回帰テストを追加
+ - [x] ポリシー弱体化対策（`kumite.policy_check`）を `.github/workflows/ci.yml` に組み込み、`tests/test_policy_check.py` で正常・異常対照を検証
+ - [x] v3 導入コスト（追加 LOC・実行時間・ピークメモリ・10k 行マイクロベンチマーク）を実測しレポートに記録
+ - [x] `templates/competition/quality-gates.toml` は `version = 2` を維持（Phase C レビュー承認後に切替）
+ - [x] 既存コンペの本番コード・`quality-gates.toml`・`experiments.jsonl`・保存済み成果物は一切無変更
+-- [x] `dev check` 全通過（commit・push・merge は人間レビュー待ちで未実施）
++- [x] `dev check` 全通過（Phase C のコードと diff は `codex/quality-gate-v3` に push 済み。merge は未実施）
++
++## 5. Phase C.1 完了条件チェックリスト（パイロット証拠の精度と運用契約）
++
++共通基盤の新機能は追加しない。`templates/competition/quality-gates.toml` は `version = 2` のまま停止する。詳細は `docs/quality-gate-v3-pilot-report.md` の Phase C.1 節と `docs/quality-gate-v3-pilot-results.json` の `phase_c1`。
++
++- [x] P1-1: C2 は `reserve_cv` 内で検証済み世代の `nll.npy` を読み、その配列で `fit_probabilities` と CV を行い、使用配列の指紋を `CheckRecorder` に結合する。別 NLL は拒否し、正常ヒットでは生成関数を再実行しない。C1 のマスクは公開成果物そのもので、派生キャッシュと学習入力の分離には該当しない。C3・C4・C5 は検査対象と CV 入力を予約内で結合した
++- [x] P1-2: 弱体化の検出、理由申告、人間承認を分離した。ACK があっても CI は失敗する。不正 TOML は理由申告できない。`main` のブランチ保護は無効だったため、失敗させる単純な設計を採った。実 GitHub Actions の実行結果は未観測で、ローカル bash とは区別する
++- [x] P2-1: 実行直前の再ハッシュは `ValidatorContract.__call__` には無い。公開時は成果物生成の直前と検証完了の直後、再監査は `snapshot()` と封印指紋の比較である。入力ファイルの改変は公開と再監査で拒否される。辞書の不変化とファイルの不変性は別である
++- [x] P2-2: 各パイロット 1 件の代表障害を v2 正式経路と v3 正式経路で実行し、v2 公開・v3 拒否を記録した
++- [x] P2-3: 報告書・JSON・本プランの範囲、LOC、時間、メモリ、ベンチマークを C.1 の実測に合わせた。小規模 fixture を本番へ一般化しない
++- [x] テンプレートは `version = 2`。既存コンペの本番コード・historical verdict・選定・Late スコアは変更しない
++
++新しい重大な契約違反がこの改訂では見つからなかった。追加の v3 機能開発はここで止め、次はテンプレートを `version = 3` に切り替える正式採用判断である。その切替はこのチェックリストの範囲外とする。
+diff --git a/docs/quality-gate-v3-pilot-report.md b/docs/quality-gate-v3-pilot-report.md
+index 4dc5e12..8dae703 100644
+--- a/docs/quality-gate-v3-pilot-report.md
++++ b/docs/quality-gate-v3-pilot-report.md
+@@ -4,7 +4,8 @@
+ - 機械可読サマリ: `docs/quality-gate-v3-pilot-results.json`
+ - パイロットテスト・アダプター: `tests/test_quality_gates_v3_pilots.py`, `tests/pilot_adapters_v3.py`
+ - ポリシー弱体化 CI 検査: `src/kumite/policy_check.py`, `.github/workflows/ci.yml`, `tests/test_policy_check.py`
+-- 既定テンプレート状態: `templates/competition/quality-gates.toml` は `version = 2` を維持（Phase C レビュー完了まで未切替）
++- 既定テンプレート状態: `templates/competition/quality-gates.toml` は `version = 2` のまま（正式採用の切替は次の判断であり、この改訂では行わない）
++- Phase C.1 は証拠の精度と運用契約の訂正である。共通基盤の新機能は追加していない。以下の数値と v2 の位置づけは、この改訂で取り直した実測に置き換える。Phase C 当初の「全パイロットが export と分析再生成を実施した」「v2 は呼び忘れを PASS した」という記述は撤回する。
+ 
+ ---
+ 
+@@ -12,11 +13,11 @@
+ 
+ ### 結論（提案）
+ 
+-**新規コンペへの Quality Gate v3 の正式採用を推奨する（条件付き承認：Phase C レビュー完了後に `templates/competition/quality-gates.toml` を `version = 3` へ切替）。**
++**新規コンペへの Quality Gate v3 の正式採用を推奨する。テンプレートの `version = 3` への切替は、この改訂の次の人間判断とする。この改訂では切替えない。**
+ 
+-- **Effectiveness（有効性）**: 全 5 パイロット（C1〜C5）で実際のコンペ処理経路と v3 正式予約・検証・公開経路を結合し、**対象障害の拒否だけでなく、v2 では捕捉できなかった「検証器の呼び忘れ・証跡の欠落・契約不一致・未宣言依存」の追加的拒否を全パイロットで実証した**。
+-- **Usability（使いやすさ）**: Phase B.3 のトップレベル callable 制約（`ValidatorContract` / `ReconcilerContract`）を実コンペへ適用する中で、2 件の実用上の即時修正点（`settings` / `input_paths` の明示注入、`publish_cv_run` の dense OOF に対する不要な `valid_masks` 注入の解消）を発見・最小修正した。修正後はクロージャや非宣言グローバルに頼らず、1 コンペあたり **39〜80 行（平均 60 行）** の薄いアダプターで自然に適用できた。
+-- **Cost（コスト）**: 10,000 行 `float64` OOF の実測マイクロベンチマークで、v2 に対する v3 の追加オーバーヘッドは **公開時 +0.86 ms（15.22 ms → 16.08 ms）、再検証時 +0.96 ms（1.00 ms → 1.96 ms）** と実用上無視できる水準であり、追加実装コストも既存個別 validator の流用・代替と釣り合う。
++- **Effectiveness（有効性）**: 全 5 パイロットで正常対照の CV は正式公開され、`verify_cv_run` は `semantic_reverified` だった。代表的な追加効果は、各パイロット 1 件を v2 の正式公開経路（`reserve_cv` → `publish_cv_run` → `verify_cv_run`）と v3 の正式公開経路の両方で実行した。5 件とも v2 では公開され、v3 では拒否された。それ以外の障害を v2 の PASS とは記録しない。
++- **Usability（使いやすさ）**: Phase C で入れた `settings` / `input_paths` と dense OOF の `valid_masks` 修正は維持する。C.1 のアダプター行数（空行・コメントを除く。`validate_` / `reconcile_` と `*_contract` の合計）は **43〜78 行、平均 65.2 行**。
++- **Cost（コスト）**: 10,000 行 `float64` の再測定（ウォームアップ 1 回のあと 5 回の中央値）では、公開が v2 17.73 ms、v3 19.69 ms（+1.96 ms）、再検証が v2 0.85 ms（既定の sealed identity）、v3 2.23 ms（`semantic_reverified`、+1.38 ms）。これは小規模 fixture の結果であり、本番の大容量資産へそのまま当てはめない。
+ 
+ ---
+ 
+@@ -26,43 +27,51 @@
+ > - **C2 (`#056`)**: 実際の修正前コミット `7642f7c~1:competitions/056-llm-detect-ai-generated-text/src/features.py` を `git show` で取得し、**実修正前コードそのもの**で障害を再現した。
+ > - **C1 (`#008`, `dcf79cc`) / C3 (`#062`, `a87eea9`) / C4 (`#057`, `e675359`) / C5 (`#017`, `a07a74a`)**: いずれも単一コミットでコンペがリポジトリに投入されており、修正前コミットが履歴上取得できない。そのため「当時の問題を模擬した明示的な targeted mutation」によって区分 A を再現しており、実修正前コードの検証とは明確に区別している。
+ 
+-| Pilot | 障害ID | 実際に使用したコンペ関数 | 修正前またはmutation | 現行v2 | v3 | 拒否段階 | 正式公開の有無 |
++`現行v2` 列は次の 5 語だけを使う。実測していない結果は書かない。
++
++- 実際に公開された: その障害を v2 の `reserve_cv` / `publish_cv_run` / `verify_cv_run` に通し、run が残った。
++- 個別validatorが拒否: コンペ関数、スキーマ、または資産検査が拒否した。v2 正式公開は未実施。
++- 共通検査としては強制されていない: v2 の正式公開 API はその検査 ID を要求しない。その省略そのものの v2 公開試験は未実施。
++- 未検証: v2 正式公開を実行していない。
++- 適用対象外: v2 に対応する契約が無い、または検証対象と処理対象の分離という問いに当てはまらない。
++
++| Pilot | 障害ID | 実際に使用したコンペ関数 | 修正前またはmutation | v2の位置づけ | v3 | 拒否段階 | 正式公開の有無 |
+ |---|---|---|---|---|---|---|---|
+-| C1 (#008) | G301 正常対照 (bool unknown mask + holdout + manifest) | `features.make_unknown_mask`, `experiment.validate_unknown`, `experiment.check_saved_unknown`, `experiment.audit`, `experiment.score` | NOT_APPLICABLE | PASS | PASS (`semantic_reverified` / `analysis_reproduced`) | なし | あり (検証済) |
+-| C1 (#008) | G301 int64 型 unknown mask 混入 | `experiment.validate_unknown`, `experiment.check_saved_unknown` | FAIL (targeted mutation: 素の `.npy` 保存は通過) | REJECTED | REJECTED | CV 公開前 (`ArtifactContract`) | なし |
+-| C1 (#008) | G301 行数・対応行が異なる unknown mask | `features.make_unknown_mask`, `experiment.validate_unknown` | FAIL (targeted mutation) | REJECTED | REJECTED | CV 公開前 (`ValidatorContract`) | なし |
+-| C1 (#008) | G303 ホールドアウト証跡改変・欠落・余剰キー | `experiment.audit`, `experiment.score` | FAIL (targeted mutation) | REJECTED (個別照合時のみ) | REJECTED | Export 公開前 (`ReconcilerContract` / `ArtifactContract`) | なし |
+-| C1 (#008) | G303 公開時と再監査時の契約不一致 | `experiment.audit` | FAIL (targeted mutation) | UNVERIFIED (再監査契約なし) | REJECTED | 再監査時 (`verify_export`) | 既存のみ (改変不可) |
+-| C1 (#008) | G308 誤集計だが `results_sha256` が整合する `AnalysisManifest` | `experiment.audit` | FAIL (targeted mutation) | UNVERIFIED | REJECTED | Manifest 再検証 (`verify_analysis_manifest`) | なし |
+-| C1 (#008) | **v3追加効果**: `artifact_contract` / `unknown_mask_integrity` / `reconcilers` 省略 | `experiment.validate_unknown`, `experiment.audit` | FAIL | PASS (呼び忘れ通過) | REJECTED | CV / Export 公開ゲート (`publish_gated_cv` / `export_gated_bundle`) | なし |
+-| C2 (#056) | G307 正常対照 (NLL キャッシュ生成・ヒット・Export・モデル再ロード一致) | `features.cached_nll`, `data.load_training_table`, `models.SubmissionModel` | NOT_APPLICABLE | PASS | PASS (`semantic_reverified`, ヒット時再計算なし) | なし | あり (検証済) |
+-| C2 (#056) | G307 同一生成契約での値ファイル (`nll.npy`) 改変 | **実修正前コミット** `7642f7c~1:features.py` vs 現行 `features.cached_nll` | FAIL (**実修正前コードが改変済配列を無検証返却**) | REJECTED | REJECTED | `DerivedAssetStore.get_or_compute` | なし |
+-| C2 (#056) | G307 生成コード・設定・出力スキーマ変更時の契約不一致 | `features.cached_nll` | FAIL (**実修正前コード**) | REJECTED | REJECTED | `DerivedAssetStore` / `ArtifactContract` | なし |
+-| C2 (#056) | G307 キャッシュヒット時の上位モデル原本 1 バイト改変 | `features.load_pinned_model` | FAIL (**実修正前コードに原本照合なし**) | REJECTED | REJECTED | `DerivedAssetStore` / `PinnedAsset.verify` | なし |
+-| C2 (#056) | G307 生成途中の原本変更による公開拒否 | `features.cached_nll` | FAIL (targeted mutation) | UNVERIFIED (途中変更の事前/事後照合なし) | REJECTED | `DerivedAssetStore` 公開前 | なし |
+-| C2 (#056) | G307 未宣言ファイルのモデルロード対象からの隔離 | `features.load_pinned_model` | FAIL (**実修正前コード**) | REJECTED (個別) | REJECTED / 隔離 (`stage_pinned_files`) | ステージング境界 | なし |
+-| C2 (#056) | G304 公式学習データと外部コーパスのラベル・課題番号不一致 | `data.load_training_table` | FAIL (targeted mutation) | REJECTED | REJECTED | 学習データ照合 / `CheckRecorder` | なし |
+-| C2 (#056) | G306 提出 CSV の行 ID・予測対応変更 & モデル再ロード不一致 | `models.SubmissionModel` | FAIL (targeted mutation) | REJECTED (個別) | REJECTED | Export 公開前 (`ValidatorContract`) | なし |
+-| C2 (#056) | **v3追加効果**: `derived_cache` / `external_assets` 証跡欠落・無検証キャッシュ経路 | `features.cached_nll`, `models.SubmissionModel` | FAIL | PASS (呼び忘れ通過) | REJECTED | CV 公開ゲート (`publish_gated_cv`) | なし |
+-| C3 (#062) | G302/G304/G306 正常対照 (親→子 `RunStore`・連続学習と resume 一致) | `experiment.model_dependencies`, `model.predict`, `model.fit`, `model.validate_checkpoint` | NOT_APPLICABLE | PASS | PASS (`semantic_reverified`) | なし | あり (検証済) |
+-| C3 (#062) | G302 ファイルハッシュ一致だが `ExecutionContract` 不一致の親 run | `experiment.model_dependencies` | FAIL (targeted mutation) | REJECTED (個別照合時のみ) | REJECTED | 予約時 (`reserve_cv` / `verify_parent_execution`) | なし |
+-| C3 (#062) | G302 `dependency_contracts` の欠落 | `experiment.model_dependencies` | FAIL (targeted mutation) | PASS (v2 は任意) | REJECTED | 予約時 (`reserve_cv`) | なし |
+-| C3 (#062) | G304/G306 生予測座標への NaN/Inf 注入 (clip/filter 隠蔽の再現と事前拒否) | `model.predict` | FAIL (targeted mutation: clip/filter が NaN を除去し無エラー化) | REJECTED (実 `model.predict` の事前検査) | REJECTED (検査失敗後は `CheckRecorder` が恒久ブロック) | 後処理前検査 + CV 公開ゲート | なし |
+-| C3 (#062) | G307 チェックポイントの epoch・設定・入力行不一致 | `model.validate_checkpoint` | FAIL (targeted mutation) | REJECTED | REJECTED | resume 前検査 (`validate_checkpoint`) | なし |
+-| C3 (#062) | **v3追加効果**: 親契約照合の呼び忘れ・`pre_postprocess` 検査未記録 | `experiment.model_dependencies`, `model.predict` | FAIL | PASS (呼び忘れ通過) | REJECTED | 予約時 (`reserve_cv`) / CV 公開ゲート (`publish_gated_cv`) | なし |
+-| C4 (#057) | G304/G305/G307 正常対照 (固定資産・重み共有・内容依存 logits 循環逆写像) | `science.Reader.infer`, `science.verify_frozen_weights`, `experiment.verify_comparison_baseline` | NOT_APPLICABLE | PASS | PASS (`semantic_reverified`) | なし | あり (検証済) |
+-| C4 (#057) | G307 `tokenizer.json` 固定資産 1 バイト改変 | 実 `PreTrainedTokenizerFast` (`tokenizer.json`) | FAIL (targeted mutation) | UNVERIFIED (個別 digest 呼出時のみ) | REJECTED | ロード前 (`PinnedAsset.verify`) | なし |
+-| C4 (#057) | G304 入力埋め込み共有切断 & r2 ロード不具合 (`missing_keys` / `tie_word_embeddings`) | `science.verify_frozen_weights` | FAIL (targeted mutation) | REJECTED | REJECTED | モデルロード時 (`verify_frozen_weights` + `CheckRecorder`) | なし |
+-| C4 (#057) | G302 実 `RunStore` での対照 run 契約不一致 | `experiment.verify_comparison_baseline` | FAIL (targeted mutation) | REJECTED (個別) | REJECTED | 予約時 (`reserve_cv` / `verify_parent_execution`) | なし |
+-| C4 (#057) | G305 循環配置の逆写像向き反転・逆写像省略 (内容依存 logits) | `science.Reader.infer` | FAIL (targeted mutation: 予測順位が不正化) | REJECTED (内容依存検証で検出) | REJECTED (`cyclic_inverse_mapping` 不変条件) | CV 公開前 (`CheckRecorder`) | なし |
+-| C4 (#057) | **v3追加効果**: `model_load` / `cyclic_inverse_mapping` 実行証跡欠落 | `science.verify_frozen_weights`, `science.Reader.infer` | FAIL | PASS (呼び忘れ通過) | REJECTED | CV 公開ゲート (`publish_gated_cv`) | なし |
+-| C5 (#017) | G304/G306/G301 正常対照 (時系列・リング境界 19/20/21・offline/online 一致・ホールドアウト再構築) | `replay.offline`, `replay.Replay`, `serving.Predictor`, `experiment.score`, `experiment.audit` | NOT_APPLICABLE | PASS | PASS (`semantic_reverified`) | なし | あり (検証済) |
+-| C5 (#017) | G304 ユーザー時刻逆行・不正 `part`/`question_id`・保存状態欠損・ラベル開示順破壊 | `replay.Replay.step`, `replay.Replay.restore`, `serving.Predictor` | FAIL (targeted mutation) | REJECTED | REJECTED | 特徴生成・復元境界 (`Replay` / `ValidatorContract`) | なし |
+-| C5 (#017) | G304 コンテナ内ラベルリーク (mutation) | `replay.offline`, `replay.Replay.step` | FAIL (targeted mutation) | REJECTED (parity 検査時) | REJECTED (`execution_path_parity`) | 特徴生成境界 (`CheckRecorder`) | なし |
+-| C5 (#017) | G301 Notebook 入口 / 推論経路 (`serving.py`) のソース契約漏れ | `notebooks/predict.py`, `serving.py` | FAIL (targeted mutation) | UNVERIFIED (静的 import 矛盾未検査) | REJECTED | 予約時 (`reserve_cv` 静的 import 矛盾検査) | なし |
+-| C5 (#017) | 外部評価不能契約 (`external_evaluation="unavailable"` で `uses_holdout=false`) | `quality-gates.toml` | FAIL (targeted mutation) | NOT_APPLICABLE (v2 に契約なし) | REJECTED | ポリシー読込時 (`parse_gate_policy_bytes`) | なし |
+-| C5 (#017) | G303 ホールドアウト予測・評価対象・選定証跡の改変 | `experiment.score`, `experiment.audit` | FAIL (targeted mutation) | REJECTED (個別) | REJECTED | Export 公開前 (`ReconcilerContract`) | なし |
+-| C5 (#017) | **v3追加効果**: `execution_path_parity` / `serving_state_contract` / ホールドアウト成果物欠落 | `replay.offline`, `serving.Predictor`, `experiment.audit` | FAIL | PASS (呼び忘れ通過) | REJECTED | CV / Export 公開ゲート (`publish_gated_cv` / `export_gated_bundle`) | なし |
++| C1 (#008) | G301 正常対照 (bool unknown mask + holdout + manifest) | `features.make_unknown_mask`, `experiment.validate_unknown`, `experiment.check_saved_unknown`, `experiment.audit`, `experiment.score` | NOT_APPLICABLE | 未検証 | PASS（CV `semantic_reverified`、export `semantic_reverified`、分析 `analysis_reproduced`） | なし | あり (検証済) |
++| C1 (#008) | G301 int64 型 unknown mask 混入 | `experiment.validate_unknown`, `experiment.check_saved_unknown` | FAIL (targeted mutation: 素の `.npy` 保存は通過) | 個別validatorが拒否 | REJECTED | CV 公開前 (`ArtifactContract`) | なし |
++| C1 (#008) | G301 行数・対応行が異なる unknown mask | `features.make_unknown_mask`, `experiment.validate_unknown` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | CV 公開前 (`ValidatorContract`) | なし |
++| C1 (#008) | G303 ホールドアウト証跡改変・欠落・余剰キー | `experiment.audit`, `experiment.score` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | Export 公開前 (`ReconcilerContract` / `ArtifactContract`) | なし |
++| C1 (#008) | G303 公開時と再監査時の契約不一致 | `experiment.audit` | FAIL (targeted mutation) | 未検証 | REJECTED | 再監査時 (`verify_export`) | 既存のみ (改変不可) |
++| C1 (#008) | G308 誤集計だが `results_sha256` が整合する `AnalysisManifest` | `experiment.audit` | FAIL (targeted mutation) | 未検証 | REJECTED | Manifest 再検証 (`verify_analysis_manifest`) | なし |
++| C1 (#008) | **v3追加効果**: `artifact_contract` / `unknown_mask_integrity` / `reconcilers` 省略 | `experiment.validate_unknown`, `experiment.audit` | FAIL | `unknown_mask_integrity` の省略は実際に公開された。`artifact_contract` と reconcilers の省略は共通検査としては強制されていない | REJECTED | CV / Export 公開ゲート | なし（v3）。v2 はマスク不変条件の省略だけ公開 |
++| C2 (#056) | G307 正常対照 (NLL キャッシュ生成・ヒット・Export・モデル再ロード一致) | `features.cached_nll`, `data.load_training_table`, `models.SubmissionModel` | NOT_APPLICABLE | 未検証 | PASS（CV と export は `semantic_reverified`。分析再生成は未実施。ヒット時 `call_count == 1`） | なし | あり (検証済) |
++| C2 (#056) | G307 同一生成契約での値ファイル (`nll.npy`) 改変 | **実修正前コミット** `7642f7c~1:features.py` vs 現行 `features.cached_nll` | FAIL (**実修正前コードが改変済配列を無検証返却**) | 未検証 | REJECTED | `DerivedAssetStore.get_or_compute` | なし |
++| C2 (#056) | G307 生成コード・設定・出力スキーマ変更時の契約不一致 | `features.cached_nll` | FAIL (**実修正前コード**) | 未検証 | REJECTED | `DerivedAssetStore` / `ArtifactContract` | なし |
++| C2 (#056) | G307 キャッシュヒット時の上位モデル原本 1 バイト改変 | `features.load_pinned_model` | FAIL (**実修正前コードに原本照合なし**) | 未検証 | REJECTED | `DerivedAssetStore` / `PinnedAsset.verify` | なし |
++| C2 (#056) | G307 生成途中の原本変更による公開拒否 | `features.cached_nll` | FAIL (targeted mutation) | 未検証 | REJECTED | `DerivedAssetStore` 公開前 | なし |
++| C2 (#056) | G307 未宣言ファイルのモデルロード対象からの隔離 | `features.load_pinned_model` | FAIL (**実修正前コード**) | 未検証 | REJECTED / 隔離 (`stage_pinned_files`) | ステージング境界 | なし |
++| C2 (#056) | G304 公式学習データと外部コーパスのラベル・課題番号不一致 | `data.load_training_table` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | 学習データ照合 / `CheckRecorder` | なし |
++| C2 (#056) | G306 提出 CSV の行 ID・予測対応変更 & モデル再ロード不一致 | `models.SubmissionModel` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | Export 公開前 (`ValidatorContract`) | なし |
++| C2 (#056) | **v3追加効果**: 検証済み世代と別の NLL で学習。ほかに証跡欠落・裸キャッシュ | `features.cached_nll`, `models.SubmissionModel` | FAIL | 別 NLL での学習は実際に公開された。証跡欠落と裸キャッシュは共通検査としては強制されていない | REJECTED | CV 公開ゲート | なし（v3）。v2 は別 NLL の CV だけ公開 |
++| C3 (#062) | G302/G304/G306 正常対照 (親→子 `RunStore`・連続学習と resume 一致) | `experiment.model_dependencies`, `model.predict`, `model.fit`, `model.validate_checkpoint` | NOT_APPLICABLE | 未検証 | PASS（CV `semantic_reverified`。export と分析再生成は未実施） | なし | あり (検証済) |
++| C3 (#062) | G302 ファイルハッシュ一致だが `ExecutionContract` 不一致の親 run | `experiment.model_dependencies` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | 予約時 (`reserve_cv` / `verify_parent_execution`) | なし |
++| C3 (#062) | G302 `dependency_contracts` の欠落 | `experiment.model_dependencies` | FAIL (targeted mutation) | 共通検査としては強制されていない | REJECTED | 予約時 (`reserve_cv`) | なし |
++| C3 (#062) | G304/G306 生予測座標への NaN/Inf 注入 (clip/filter 隠蔽の再現と事前拒否) | `model.predict` | FAIL (targeted mutation: clip/filter が NaN を除去し無エラー化) | 個別validatorが拒否 | REJECTED（検査失敗後は `CheckRecorder` が恒久ブロック） | 後処理前検査 + CV 公開ゲート | なし |
++| C3 (#062) | G307 チェックポイントの epoch・設定・入力行不一致 | `model.validate_checkpoint` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | resume 前検査 (`validate_checkpoint`) | なし |
++| C3 (#062) | **v3追加効果**: `pre_postprocess` 未記録、および検査した配列と違う後処理 | `model.predict` | FAIL | `pre_postprocess` の省略は実際に公開された。親契約の呼び忘れは共通検査としては強制されていない | REJECTED | CV 公開ゲート | なし（v3）。v2 は `pre_postprocess` 省略だけ公開 |
++| C4 (#057) | G304/G305/G307 正常対照 (固定資産・重み共有・内容依存 logits 循環逆写像) | `science.Reader.infer`, `science.verify_frozen_weights`, `experiment.verify_comparison_baseline` | NOT_APPLICABLE | 未検証 | PASS（CV `semantic_reverified`。export と分析再生成は未実施） | なし | あり (検証済) |
++| C4 (#057) | G307 `tokenizer.json` 固定資産 1 バイト改変 | 実 `PreTrainedTokenizerFast` (`tokenizer.json`) | FAIL (targeted mutation) | 未検証 | REJECTED | ロード前 (`PinnedAsset.verify`) | なし |
++| C4 (#057) | G304 入力埋め込み共有切断 & r2 ロード不具合 (`missing_keys` / `tie_word_embeddings`) | `science.verify_frozen_weights` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | モデルロード時 (`verify_frozen_weights` + `CheckRecorder`) | なし |
++| C4 (#057) | G302 実 `RunStore` での対照 run 契約不一致 | `experiment.verify_comparison_baseline` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | 予約時 (`reserve_cv` / `verify_parent_execution`) | なし |
++| C4 (#057) | G305 循環配置の逆写像向き反転・逆写像省略 (内容依存 logits) | `science.Reader.infer` | FAIL (targeted mutation: 予測順位が不正化) | 個別validatorが拒否 | REJECTED（`cyclic_inverse_mapping`） | CV 公開前 (`CheckRecorder`) | なし |
++| C4 (#057) | **v3追加効果**: `model_load` 省略、および検証済み推論と別予測 | `science.verify_frozen_weights`, `science.Reader.infer` | FAIL | `model_load` の省略は実際に公開された。`cyclic_inverse_mapping` の省略は共通検査としては強制されていない | REJECTED | CV 公開ゲート | なし（v3）。v2 は `model_load` 省略だけ公開 |
++| C5 (#017) | G304/G306/G301 正常対照 (時系列・リング境界 19/20/21・offline/online 一致・ホールドアウト再構築) | `replay.offline`, `replay.Replay`, `serving.Predictor`, `experiment.score`, `experiment.audit` | NOT_APPLICABLE | 未検証 | PASS（CV と export は `semantic_reverified`。分析再生成は未実施） | なし | あり (検証済) |
++| C5 (#017) | G304 ユーザー時刻逆行・不正 `part`/`question_id`・保存状態欠損・ラベル開示順破壊 | `replay.Replay.step`, `replay.Replay.restore`, `serving.Predictor` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | 特徴生成・復元境界 (`Replay` / `ValidatorContract`) | なし |
++| C5 (#017) | G304 コンテナ内ラベルリーク (mutation) | `replay.offline`, `replay.Replay.step` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED（`execution_path_parity`） | 特徴生成境界 (`CheckRecorder`) | なし |
++| C5 (#017) | G301 Notebook 入口 / 推論経路 (`serving.py`) のソース契約漏れ | `notebooks/predict.py`, `serving.py` | FAIL (targeted mutation) | 未検証 | REJECTED | 予約時 (`reserve_cv` 静的 import 矛盾検査) | なし |
++| C5 (#017) | 外部評価不能契約 (`external_evaluation="unavailable"` で `uses_holdout=false`) | `quality-gates.toml` | FAIL (targeted mutation) | 適用対象外 | REJECTED | ポリシー読込時 (`parse_gate_policy_bytes`) | なし |
++| C5 (#017) | G303 ホールドアウト予測・評価対象・選定証跡の改変 | `experiment.score`, `experiment.audit` | FAIL (targeted mutation) | 個別validatorが拒否 | REJECTED | Export 公開前 (`ReconcilerContract`) | なし |
++| C5 (#017) | **v3追加効果**: `execution_path_parity` 省略、および online 特徴と別配列での学習 | `replay.offline`, `serving.Predictor` | FAIL | `execution_path_parity` の省略は実際に公開された。状態契約とホールドアウト欠落は共通検査としては強制されていない | REJECTED | CV 公開ゲート | なし（v3）。v2 はパリティ省略だけ公開 |
+ 
+ ---
+ 
+@@ -75,7 +84,8 @@
+   - 同 shape の `int64` unknown mask（dtype 不一致）および行数・対応行ずれを `ArraySchema` + `ValidatorContract` で拒否し、失敗後に run が公開されないことを確認。
+   - 実 `experiment.audit` / `experiment.score` によるホールドアウト証跡再構築 (`ReconcilerContract`)、部分改変・欠落・余剰キーの拒否、公開時と再監査時の契約不一致拒否を確認。
+   - `AnalysisManifest` で実 `experiment.audit` を再実行し `analysis_reproduced` を取得。さらに「誤った集計値に一致する `results_sha256` を持つ不正 manifest」が `verify_analysis_manifest(..., recompute=...)` で確実に拒否されることを実証（ハッシュ一致のみでは不十分で再計算照合が必要という G308 の核心を検証）。
+-- **v3 追加効果**: `artifact_contract` 省略、`unknown_mask_integrity` 検査省略、`reconcilers` 省略がいずれも正式公開ゲートで拒否された。
++- **検証対象と処理対象**: unknown mask は学習入力とは別の派生キャッシュではない。公開される `unknown.npy` を `ValidatorContract` が保存後に読み直す。派生資産と学習配列の分離という問いには適用対象外。
++- **v3 追加効果**: 3 つの省略はいずれも v3 正式公開で拒否された。v2 正式経路で実際に公開されたのは `unknown_mask_integrity` の省略だけである。残り 2 つは v2 の共通検査が要求しないが、その省略の v2 公開試験は未実施。
+ 
+ ### C2: `#056 LLM - Detect AI Generated Text`（対象: G307, G304, G306）
+ - **使用実コード**: 実際の修正前コミット `7642f7c~1:features.py`、現行 `features.cached_nll` / `features.load_pinned_model`、`data.load_training_table`、`models.SubmissionModel`。
+@@ -84,7 +94,8 @@
+   - `DerivedAssetStore` + `PinnedAsset` + `stage_pinned_files` による正常キャッシュ生成とヒット（ヒット時に生成関数 `compute_calls == 1` のままで再実行されないこと）。
+   - 生成コード・設定・出力スキーマ変更時の契約不一致、同一契約での値ファイル改変、ヒット時の上位モデル原本 1 バイト改変、生成途中の原本改変による公開拒否、未宣言ファイルのステージング隔離を全て実証。
+   - 公式学習データと外部コーパスのラベル・課題番号不一致（実 `data.load_training_table`）、提出 CSV の ID/予測対応改変、実 `SubmissionModel` の `joblib.load` 再推論と提出 CSV の parity 検証を確認。
+-- **v3 追加効果**: `derived_cache` 証跡欠落、`DerivedAssetStore` を経ない素のキャッシュ経路、`external_assets` 証跡欠落が正式公開ゲートで拒否された。
++- **検証対象と処理対象**: `reserve_cv` の中で `verify_cached` した世代の `nll.npy` を読み、その配列を `fit_probabilities` と CV に使う。`CheckRecorder` は使用配列をファイルから読み直して照合し、`used_nll_sha256` を証跡に残す。別配列を渡すと公開されない。正常対照のあと `call_count` は 1 のままである。
++- **v3 追加効果**: 証跡欠落・裸キャッシュ・別 NLL は v3 で拒否された。v2 正式経路で実際に公開されたのは、正しいキャッシュを使わず別 NLL で組んだ CV である。証跡欠落と裸キャッシュの v2 公開試験は未実施で、v2 の共通公開 API はそれらの検査 ID を要求しない。
+ - **発見した共通基盤の不具合**: `publish_cv_run` が `ArraySchema(finite="all")` の dense OOF に対しても `valid_masks["oof.npy"]` を自動注入してしまい、`verify_cv_run` が誤拒否する問題を発見・即時修正（§6 参照）。
+ 
+ ### C3: `#062 RSNA Pneumonia Detection Challenge`（対象: G302, G304, G306, G307）
+@@ -94,7 +105,8 @@
+   - ファイルハッシュは一致するが `ExecutionContract`（例: `seed` / `training`）が異なる親 run、および `dependency_contracts` 欠落を `reserve_cv` で拒否。
+   - 生座標への NaN/Inf 注入時、単純な clip+filter 変異では異常値が隠蔽されて無エラー通過する一方、実 `model.predict` の後処理前検査および v3 `CheckRecorder` 記録により確実に拒否され、一度失敗した recorder では呼出元が例外を握り潰しても公開できないことを確認。
+   - `model.validate_checkpoint` による epoch・設定・入力行不一致の拒否、および軽量 `_TinyDetector` での 2 epoch 連続学習と 1+1 epoch checkpoint resume の完全一致（parity）を確認。
+-- **v3 追加効果**: 親契約照合（`dependency_contracts`）の省略および `pre_postprocess` 検査の未記録を正式公開ゲートで拒否。
++- **検証対象と処理対象**: `pre_postprocess` は `post_all` の結果と、CV に渡した後処理配列の一致を見る。配列をずらすと公開されない。
++- **v3 追加効果**: 親契約の省略と `pre_postprocess` の未記録は v3 で拒否された。v2 正式経路で実際に公開されたのは `pre_postprocess` を省いた CV である。親契約省略の v2 公開試験は未実施で、v2 の `reserve_cv` はその引数を要求しない。export と分析再生成はこのパイロットでは未実施。
+ 
+ ### C4: `#057 Kaggle - LLM Science Exam`（対象: G304, G305, G307, G302）
+ - **使用実コード**: `science.Reader.infer`, `science.verify_frozen_weights`, `experiment.verify_comparison_baseline`、実 `tokenizers.Tokenizer` + `PreTrainedTokenizerFast` (`tokenizer.json`)、および実モデルと同じ重み共有・encoder-decoder 構造を持つ軽量 `_TinySeq2Seq`（出力 logits はプロンプト中の選択肢テキスト内容に依存）。
+@@ -103,7 +115,8 @@
+   - 実 `science.verify_frozen_weights` による共有埋め込み検証、入力埋め込み共有を切断する targeted mutation の拒否、r2 ロード不具合（`missing_keys` / `tie_word_embeddings=True`）の拒否。
+   - 実 `RunStore` + `experiment.verify_comparison_baseline` による対照 run 契約不一致の拒否。
+   - 選択肢内容に依存する logits を使った循環配置の逆写像検証（実 `Reader.infer`）。逆写像の向き反転および逆写像省略のいずれでも予測順位が崩れてテストが失敗することを確認。
+-- **v3 追加効果**: `model_load` 実行証跡の欠落および `cyclic_inverse_mapping` 不変条件証跡の欠落を正式公開ゲートで拒否。
++- **検証対象と処理対象**: `reserve_cv` の中で `Reader.infer` し、`model_load` はその場の推論結果と CV に使う予測の一致を見る。予測をずらすと公開されない。
++- **v3 追加効果**: `model_load` と `cyclic_inverse_mapping` の欠落は v3 で拒否された。v2 正式経路で実際に公開されたのは `model_load` を省いた CV である。循環不変条件の省略の v2 公開試験は未実施。export と分析再生成は未実施。
+ 
+ ### C5: `#017 Riiid Answer Correctness Prediction`（対象: G304, G306, G301, 外部評価不能契約）
+ - **使用実コード**: `replay.offline`, `replay.Replay` (`step`, `restore`), `serving.Predictor`, `experiment.score`, `experiment.audit`, `notebooks/predict.py`。
+@@ -113,7 +126,8 @@
+   - ユーザー単位の時刻逆行、不正な `part` / `question_id` / 保存状態、ラベル開示順の破壊、状態復元時のキー欠落が実 `Replay` / `Predictor` / `ValidatorContract` で拒否されることを確認。
+   - `notebooks/predict.py` が import する `serving.py` を `SourceSpec` から漏らした場合、予約時の静的 import 矛盾検査が拒否することを確認。
+   - `external_evaluation = "unavailable"` 時に `uses_holdout = false` がポリシー読込で拒否されること、およびホールドアウト予測・評価対象・選定証跡の再構築照合 (`ReconcilerContract`) と改変拒否、実 `serving.Predictor` 再ロード推論を確認。
+-- **v3 追加効果**: `execution_path_parity` 未実行、`serving_state_contract` 未記録、ホールドアウト成果物欠落がいずれも正式公開ゲートで拒否された。
++- **検証対象と処理対象**: `reserve_cv` の中で online 特徴から `booster.predict` する。`serving_state_contract` は学習に使った特徴と online 特徴の一致を見る。別特徴では公開されない。
++- **v3 追加効果**: パリティ未実行、状態契約の未記録、ホールドアウト欠落は v3 で拒否された。v2 正式経路で実際に公開されたのは `execution_path_parity` を省いた CV である。状態契約とホールドアウト欠落の v2 公開試験は未実施。分析再生成は未実施。
+ 
+ ---
+ 
+@@ -128,7 +142,7 @@ Phase B.3 で導入した「正式契約に使用できるカスタム validator
+ | 設定や入力の二重管理の有無 | **発生しない** | コンペ側の定数・設定辞書から `SourceSpec.settings` と `ValidatorContract.settings` を同一ソースで生成でき、入力ファイルも `input_paths` で直接ハッシュ封印されるため二重管理にならない。 |
+ | 別プロセスでの決定的な指紋 | **PASS（実測検証済み）** | `test_b3_callable_contract_cross_process_determinism` にて、別作業ディレクトリ・別 Python サブプロセスで生成した `ValidatorContract` / `ReconcilerContract` の `canonical_sha256(contract.snapshot())` が完全一致することを確認（`input_paths` は絶対パスではなく内容 SHA-256 をハッシュ化するため環境依存しない）。 |
+ | 正式契約と `custom_audit` の保証範囲の区別 | **適切に区別済み** | `ValidatorContract` / `ReconcilerContract` による検証は `semantic_reverified`、`AnalysisManifest` は再計算付きで `analysis_reproduced`、ハッシュのみは `sealed_identity` として厳密に区別され、保証水準の誤報告は発生しなかった。 |
+-| 検証器が参照する入力と封印設定の対応 | **対応済み** | `ValidatorContract` / `ReconcilerContract` は実行直前に `input_paths` の SHA-256 を再照合して改ざん・すり替えを拒否し、`settings` もスナップショットハッシュに結合される。 |
++| 検証器が参照する入力と封印設定の対応 | **境界を限定して対応** | `MappingProxyType` は渡す辞書の変更を防ぐだけで、参照先ファイルのバイト列は固定しない。内容 SHA-256 の再採取は `snapshot()` である。公開処理は成果物生成の直前と検証完了の直後に契約指紋を再照合し、`published_contract` の再監査は新しい `snapshot()` を公開時指紋と比較する。単独の `ValidatorContract.__call__` は呼出直前にファイルを再ハッシュしない。ファイル内容と成果物の意味的な不一致は各 validator / reconciler が検出する。公開中の入力改変と、再監査前の入力改変は `tests/test_cv_run.py::test_v3_input_path_drift_rejected_at_publish_and_reaudit` で拒否される。 |
+ 
+ ---
+ 
+@@ -145,39 +159,44 @@ Phase B から持ち越した `audit_policy_transition` / `assert_no_policy_weak
+   4. 特性フラグ（`uses_holdout` / `uses_derived_cache` 等）の `true -> false` 弱体化
+   5. `[v3.not_applicable]` への適用除外追加による保証範囲縮小
+   6. `external_evaluation` の降格（`kaggle_late -> unavailable` 等）
+-  7. 不正な TOML 構文（**明示承認でもバイパス不可**）
+-- **正当な変更の運用手順**: 弱体化が意図的かつ正当な場合のみ、PR 本文またはコミットメッセージに以下の 1 行を記載して人間の明示判断を残す。
+-  - `QUALITY_GATE_WEAKENING_ACK: <対象ファイルの相対パス> | <10文字以上の理由>`
+-  - 対象パス不一致や理由不足の記載は拒否される。
+-- **正常対照の確認**: 新規コンペの追加、従来 v1/v2 コンペの変更、v3 契約の強化（不変条件追加・フラグ `false -> true`）はいずれも承認不要で PASS することを確認。
++  7. 不正な TOML 構文（理由を書いてもバイパスできない）
++- **検出・理由・承認は別**: `QUALITY_GATE_WEAKENING_ACK: <対象ファイルの相対パス> | <10文字以上の理由>` は PR 本文または比較範囲のコミットメッセージから読む理由の申告である。パス不一致や理由不足では `reason_declared` にならない。理由が付いても `report.ok` は偽のままで、CLI は終了コード 1 を返し、標準エラーに `human_approval=not_inferred` を出す。ACK の存在を人間が承認したこととしては報告しない。不正 TOML は理由申告の対象にならず、同じく失敗する。
++- **人間レビューを強制できるか**: 2026-12-08（JST）に GitHub API で `srndpty/kaggle-kumite` の `main` を確認した。`protected` は false、`protection.enabled` は false、必須ステータスチェックの enforcement は off だった。ブランチ保護でレビューを強制できないため、弱体化を検出したら CI を失敗させる。赤のチェックをマージするかは、この検査の外で人間が決める。
++- **実 Actions とローカルの区別**: 上記の CI ステップが実 GitHub Actions 上で成功または失敗した記録は、この改訂時点ではない。`tests/test_policy_check.py::test_ci_bash_snippet_resolves_commits_and_keeps_weakening_red` はローカル bash で `git cat-file` と環境変数展開を確認しただけで、Actions の結果ではない。checkout 定義は `pull_request` のとき `fetch-depth: 0`、検査ステップは `shell: bash` で `"$BASE_SHA"` と `"$HEAD_SHA"` を展開する。
++- **正常対照の確認**: 新規コンペの追加、従来 v1/v2 コンペの変更、v3 契約の強化（不変条件追加・フラグ `false -> true`）は、弱体化所見が無いのでこの検査を通過する。これは承認ではなく、検出対象が無かったという結果である。
+ 
+ ---
+ 
+ ## 6. v3 導入コストの実測結果（§8）
+ 
+-> **実測値と概算値の区別**: 下表の LOC・実行時間・ピークメモリ・マイクロベンチマークはすべて実測値である。既存コンペ本番コードへ恒久適用した場合の「削減可能 LOC」のみ、現行個別検証関数との機能重複に基づく概算値として明記する。
++> 行数・時間・メモリ・ベンチマークは 2026-12-08（JST）にこの作業環境で取り直した実測である。Phase C 当初の 1.56 秒や 15.22 ms は、この改訂の数値ではない。流用した既存関数の行数は再計測していないので表から外した。本番コードへ置き換えたときの削減行数は測っていない。
+ 
+ ### 6.1 パイロット別の実装・実行コスト（実測値）
+ 
+-| Pilot | タスク固有 validator / reconciler 行数 (実測) | 共通 API 配線行数 (実測) | 合計追加アダプター行数 (実測) | 流用した既存検証関数行数 (実測) | 全テスト群 wall-clock (実測, `pytest`) | ピーク Python メモリ (実測, `tracemalloc`) | v2 比の追加検出障害 |
+-|---|---:|---:|---:|---:|---:|---:|---|
+-| C1 (#008) | 45 | 35 | 80 | 20 | 1.56 s | 66.43 MiB | 契約省略・証跡省略・再監査契約不一致・誤集計 manifest |
+-| C2 (#056) | 51 | 26 | 77 | 73 | 0.74 s | 5.08 MiB | キャッシュ証跡欠落・無検証キャッシュ経路・生成中原本改変・未宣言ファイル隔離 |
+-| C3 (#062) | 18 | 21 | 39 | 12 | 2.47 s | 139.55 MiB | 親契約照合呼び忘れ・親契約不一致・`pre_postprocess` 未記録・失敗 recorder ブロック |
+-| C4 (#057) | 0 | 20 | 20 | 31 | 1.11 s | 30.40 MiB | `tokenizer.json` 改変・`model_load` / `cyclic_inverse_mapping` 証跡欠落 |
+-| C5 (#017) | 50 | 26 | 76 | 17 | 3.44 s | 42.40 MiB | 静的 import 漏れ・外部評価不能契約違反・parity/状態/ホールドアウト証跡欠落 |
++行数は `tests/pilot_adapters_v3.py` を AST で関数範囲に切り、空行とコメント行を除いた数である。タスク固有は `validate_` / `reconcile_`、配線は `*_contract`。合計の最小は C4 の 43、最大は C1 の 78、5 件の平均は 65.2。共有ローダ `load_competition_modules` は 35 行で、この平均に含めない。
++
++時間とメモリは各テスト関数について 1 回である。`tracemalloc` は `pytest_runtest_setup` で開始し、`pytest_runtest_teardown` の開始時にピークを読む。プロセス起動時の import は含まない。中央値ではない。
+ 
+-- 共通テスト用モジュールローダ（`load_competition_modules`, 実コンペ本番コードのテスト隔離用）は 35 行（全パイロット共有。実コンペ本番適用時は不要）。
+-- **概算（新規コンペ適用時の削減効果）**: 新規コンペでは `cached_nll` のキャッシュ検証（#056 で 41 行）、`load_pinned_model` のファイルハッシュ照合（32 行）、`model_dependencies` の親検証（12 行）などの定型部分を `DerivedAssetStore` / `PinnedAsset` / `reserve_cv` に置き換えられるため、実質的な純増コードは 1 コンペあたり **+20〜+50 行程度**（概算）に収まる。
++再実行は、同じフックを持つ pytest プラグインを `PYTHONPATH` に置き、`uv run pytest tests/test_quality_gates_v3_pilots.py -p <plugin> -s` とする。プラグインはリポジトリに置いていない。
++
++| Pilot | タスク固有行数 | 配線行数 | 合計 | 経過秒 | ピーク MiB | 代表として v2 で公開し v3 で拒否した障害 |
++|---|---:|---:|---:|---:|---:|---|
++| C1 (#008) | 43 | 35 | 78 | 7.37 | 63.90 | `unknown_mask_integrity` の省略 |
++| C2 (#056) | 51 | 26 | 77 | 3.20 | 5.07 | 検証済み世代と別の NLL で組んだ CV |
++| C3 (#062) | 31 | 21 | 52 | 14.72 | 140.11 | `pre_postprocess` の省略 |
++| C4 (#057) | 23 | 20 | 43 | 6.34 | 30.10 | `model_load` の省略 |
++| C5 (#017) | 50 | 26 | 76 | 12.05 | 42.77 | `execution_path_parity` の省略 |
+ 
+ ### 6.2 v2 vs v3 公開・再検証オーバーヘッド（実測マイクロベンチマーク）
+ 
+-条件: `n_rows = 10,000` (`float64` OOF) + `test.npy` (`2,000` 要素) + `fold_info.json` + `submission.csv`、5 回反復の中央値。
++条件: このクラウド VM の 1 プロセス。`n_rows = 10,000` の `float64` OOF、2 fold、`test.npy` は 2,000 要素、`fold_info.json` と `submission.csv` を書く。v2 は `version = 2` で `artifact_contract` なし、再検証は既定（sealed identity）。v3 は `version = 3`、`external_evaluation = "kaggle_late"`、`required_invariants = []`、上記 4 ファイルの `ArtifactContract`、再検証は `semantic_reverified`。ウォームアップ 1 回のあと 5 回の中央値。`time.perf_counter`。スクリプトはリポジトリに置いていない。10,000 行の結果を、数百万行や数 GB の資産へ一般化しない。
+ 
+-| 処理 | v2 (中央値) | v3 (中央値) | v3 追加コスト |
++| 処理 | v2 (中央値) | v3 (中央値) | 差 |
+ |---|---:|---:|---:|
+-| `reserve_cv` + `publish_cv_run` | 15.22 ms | 16.08 ms | **+0.86 ms** (+5.6%) |
+-| `verify_cv_run` | 1.00 ms | 1.96 ms | **+0.96 ms** |
++| `reserve_cv` + `publish_cv_run` | 17.73 ms | 19.69 ms | +1.96 ms |
++| `verify_cv_run` | 0.85 ms | 2.23 ms | +1.38 ms |
++
++v3 の再検証は sealed identity より多い作業（スキーマの再検証）を含む。同じ関数名でも同じ保証ではない。
+ 
+ ### 6.3 使いづらかった点・誤拒否・改善点
+ 
+@@ -194,7 +213,7 @@ Phase B から持ち越した `audit_policy_transition` / `assert_no_policy_weak
+ §9「実コンペで必要な検証が合理的な方法で実装できない」「検証失敗・誤拒否の修正」に基づき、以下の最小限 2 件のみを実施した。既存 v1/v2 契約・成果物への破壊的変更はゼロである。
+ 
+ 1. **`src/kumite/contracts.py`**
+-   - 変更内容: `ValidatorContract` / `ReconcilerContract` に `input_paths: Mapping[str, Path]` を追加。内容 SHA-256 によるスナップショット封印と、呼出時の `settings` / `input_paths`（`MappingProxyType`）キーワード自動注入を実装。
++   - 変更内容: `ValidatorContract` / `ReconcilerContract` に `input_paths: Mapping[str, Path]` を追加。内容 SHA-256 は `snapshot()` が採取する。呼出時は `settings` / `input_paths` を `MappingProxyType` で渡す。呼出直前の再ハッシュはしない。Phase C.1 ではこの境界を仕様に書き、公開中と再監査前の入力改変をテストした。新しいハッシュ機構は足していない。
+    - 回帰テスト: `tests/test_contracts.py::test_validator_and_reconciler_contract_settings_and_input_paths` および `tests/test_quality_gates_v3_pilots.py::test_b3_callable_contract_cross_process_determinism`。
+ 2. **`src/kumite/cv_run.py`**
+    - 変更内容: `publish_cv_run` の `valid_masks["oof.npy"]` 自動注入を `getattr(oof_rule, "finite", None) == "masked"` のみに限定。
+@@ -204,16 +223,18 @@ Phase B から持ち越した `audit_policy_transition` / `assert_no_policy_weak
+ 
+ ## 8. 未検証事項・制約の明記
+ 
+-- **実修正前コミットの取得限界**: 5 コンペ中 4 コンペ（`#008`, `#062`, `#057`, `#017`）は履歴上単一コミットで追加されているため、修正前コードそのものは存在せず targeted mutation による再現である（実修正前コミットを直接検証できたのは `#056` のみ）。
+-- **大規模データ・GPU モデルでの実行時間**: パイロットでは計算コスト制約に従い、軽量モデル・小規模データセット（10〜2,000 行）および 10,000 行ベンチマークで検証した。数 GB 級の事前学習重みや数百万行の `.npy` に対する SHA-256 計算時間はファイルサイズに線形比例するため、大容量資産を扱う実コンペでは `PinnedAsset` / `DerivedAssetStore` のキャッシュ再利用によるハッシュ再計算回避が重要になる。
+-- **既存コンペの本番移行**: 禁止事項に従い、既存コンペの `quality-gates.toml`・本番コード・保存済み成果物・`templates/competition/quality-gates.toml` (`version = 2`) は一切変更していない。
++- **実修正前コミットの取得限界**: `#056` だけが `7642f7c~1:features.py` の実修正前コードである。`#008` `dcf79cc`、`#062` `a87eea9`、`#057` `e675359`、`#017` `a07a74a` は単一コミットなので targeted mutation である。この二つは別の結果である。
++- **実施しなかった検証**: C3 と C4 の export、C2〜C5 の分析再生成、代表以外の障害の v2 正式公開、実 GitHub Actions 上のポリシー検査。
++- **大規模データ**: パイロットは軽量モデルと小さい表、および 10,000 行のベンチマークである。この時間とメモリを本番の大容量資産の所要時間としては使わない。
++- **既存コンペ**: 本番コード、`quality-gates.toml`、保存済み成果物、historical verdict、選定、Late スコア、テンプレートの `version = 2` は変更していない。
+ 
+ ---
+ 
+ ## 9. 正式採用の判断提案と次ステップ
+ 
+-Phase C の全完了条件（5 パイロット全 PASS、v3 追加効果の実証、モック禁止遵守、ポリシー弱体化 CI 統合、コスト実測、`dev check` 全通過）を満たしたため、以下を提案する。
++Phase C.1 の 5 指摘は、上の実測とコード確認で対応した。新しい重大な契約違反は見つかっていない。共通基盤の追加開発はここで止める。
+ 
+-1. **本 Phase C レビュー承認後、新規コンペ向けに Quality Gate v3 を正式採用する**。
+-2. 承認後の次ステップとして、`templates/competition/quality-gates.toml` の `version = 3` 切替と新規コンペ雛形テストの更新を最小 PR で実施する。
+-3. 既存 v1/v2 コンペは履歴・成果物の保全を優先してそのまま維持し、再実行・改修を行う場合のみ段階的に v3 へ昇格する。
++1. 新規コンペ向けの Quality Gate v3 を正式採用してよい、という提案は維持する。
++2. 次の作業は `templates/competition/quality-gates.toml` を `version = 3` に切り替えることである。この改訂では切り替えない。
++3. 既存 v1/v2 コンペの履歴と成果物はそのまま残す。
++4. ACK を PR に書いたことは、この採用判断の人間承認ではない。
+diff --git a/docs/quality-gate-v3-pilot-results.json b/docs/quality-gate-v3-pilot-results.json
+index dae3b2f..b65735f 100644
+--- a/docs/quality-gate-v3-pilot-results.json
++++ b/docs/quality-gate-v3-pilot-results.json
+@@ -1,16 +1,16 @@
+ {
+-  "phase": "C",
++  "phase": "C.1",
+   "base_commit": "4f063e9",
+   "branch": "codex/quality-gate-v3",
+   "template_version_preserved": 2,
+-  "recommendation": "ADOPT_V3_FOR_NEW_COMPETITIONS_AFTER_REVIEW",
++  "recommendation": "ADOPT_V3_FOR_NEW_COMPETITIONS_AFTER_TEMPLATE_SWITCH_REVIEW",
+   "summary": {
+     "pilots_total": 5,
+     "pilots_passed": 5,
+     "pilots_failed": 0,
+     "pilots_blocked": 0,
+     "cross_process_determinism": "PASS",
+-    "policy_weakening_ci": "PASS",
++    "policy_weakening_ci": "FAIL_CLOSED_ON_FINDINGS_LOCAL_ONLY",
+     "immediate_common_fixes": [
+       {
+         "file": "src/kumite/contracts.py",
+@@ -22,24 +22,42 @@
+         "reason": "publish_cv_run unconditionally injected valid_masks['oof.npy'] even when ArtifactContract declared finite='all', causing false rejection in verify_cv_run without explicit valid_masks (discovered during Pilot C2).",
+         "regression_test": "tests/test_cv_run.py::test_publish_cv_run_v3_dense_oof_and_masked_oof_valid_masks"
+       }
+-    ]
++    ],
++    "note": "Phase C claims that every pilot ran export and analysis reproduction, and that v2 PASS meant a formal publish, are withdrawn."
+   },
+   "microbenchmark_10k_rows_float64": {
+     "measurement_type": "measured",
++    "measured_on": "2026-12-08",
++    "timezone": "Asia/Tokyo",
++    "machine": "this cloud VM, one process",
+     "n_rows": 10000,
++    "n_test": 2000,
++    "dtype": "float64",
++    "folds": 2,
++    "warmup_runs": 1,
+     "repeats": 5,
+-    "v2_publish_ms_median": 15.22,
+-    "v3_publish_ms_median": 16.08,
+-    "publish_overhead_ms": 0.86,
+-    "v2_verify_ms_median": 1.0,
+-    "v3_verify_ms_median": 1.96,
+-    "verify_overhead_ms": 0.96
++    "statistic": "median",
++    "timer": "time.perf_counter",
++    "v2_verify_level": "sealed_identity_default",
++    "v3_verify_level": "semantic_reverified",
++    "v2_publish_ms_median": 17.73,
++    "v3_publish_ms_median": 19.69,
++    "publish_overhead_ms": 1.96,
++    "v2_verify_ms_median": 0.85,
++    "v3_verify_ms_median": 2.23,
++    "verify_overhead_ms": 1.38,
++    "generalize_to_production": false,
++    "script_committed": false
+   },
+   "pilots": [
+     {
+       "pilot_id": "C1",
+       "competition": "008-microsoft-malware-prediction",
+-      "target_gates": ["G301", "G303", "G308"],
++      "target_gates": [
++        "G301",
++        "G303",
++        "G308"
++      ],
+       "status": "PASS",
+       "pre_fix_source": "targeted_mutation_only (single squashed commit dcf79cc; historical pre-fix commit unavailable)",
+       "real_competition_functions": [
+@@ -56,24 +74,42 @@
+         "export_reverify_level": "semantic_reverified",
+         "analysis_manifest_level": "analysis_reproduced"
+       },
+-      "v3_additional_catches": [
++      "cost_measured": {
++        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
++        "adapter_task_specific_loc": 43,
++        "adapter_contract_wiring_loc": 35,
++        "adapter_total_loc": 78,
++        "pytest_elapsed_sec_setup_through_call": 7.37,
++        "tracemalloc_peak_mib_during_test": 63.9,
++        "runs": 1,
++        "not_a_median": true
++      },
++      "scope": {
++        "cv": "semantic_reverified",
++        "export": "semantic_reverified",
++        "analysis": "analysis_reproduced"
++      },
++      "representative_additional_effect": {
++        "fault": "omitted unknown_mask_integrity",
++        "v2_formal_publish": "published",
++        "v3_formal_publish": "rejected",
++        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
++      },
++      "v3_rejections_without_v2_formal_publish": [
+         "Omitting artifact_contract rejected at CV publish (ValueError)",
+         "Omitting unknown_mask_integrity check rejected at CV publish (ValueError)",
+         "Omitting holdout reconcilers rejected at export publish (ValueError)",
+         "Wrong audit result with matching results_sha256 rejected by verify_analysis_manifest(recompute)"
+-      ],
+-      "cost_measured": {
+-        "adapter_task_specific_loc": 45,
+-        "adapter_contract_wiring_loc": 35,
+-        "existing_validator_loc_reused": 20,
+-        "pytest_wall_sec": 1.56,
+-        "tracemalloc_peak_mib": 66.43
+-      }
++      ]
+     },
+     {
+       "pilot_id": "C2",
+       "competition": "056-llm-detect-ai-generated-text",
+-      "target_gates": ["G307", "G304", "G306"],
++      "target_gates": [
++        "G307",
++        "G304",
++        "G306"
++      ],
+       "status": "PASS",
+       "pre_fix_source": "actual_historical_commit (7642f7c~1:competitions/056-llm-detect-ai-generated-text/src/features.py)",
+       "real_competition_functions": [
+@@ -90,25 +126,44 @@
+         "export_reverify_level": "semantic_reverified",
+         "model_reload_submission_parity": "PASS"
+       },
+-      "v3_additional_catches": [
++      "cost_measured": {
++        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
++        "adapter_task_specific_loc": 51,
++        "adapter_contract_wiring_loc": 26,
++        "adapter_total_loc": 77,
++        "pytest_elapsed_sec_setup_through_call": 3.2,
++        "tracemalloc_peak_mib_during_test": 5.07,
++        "runs": 1,
++        "not_a_median": true
++      },
++      "scope": {
++        "cv": "semantic_reverified",
++        "export": "semantic_reverified",
++        "analysis": "not_run"
++      },
++      "representative_additional_effect": {
++        "fault": "cv fit on an NLL array other than the verified generation",
++        "v2_formal_publish": "published",
++        "v3_formal_publish": "rejected",
++        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
++      },
++      "v3_rejections_without_v2_formal_publish": [
+         "Omitting derived_cache check verdict rejected at CV publish (ValueError)",
+         "Using bare unanchored cache path without DerivedAssetStore evidence rejected at CV publish (ValueError)",
+         "Omitting external_assets check verdict rejected at CV publish (ValueError)",
+         "Mid-compute upstream tamper rejected before derived cache publication (ValueError)",
+         "Undeclared file in model directory isolated by stage_pinned_files"
+-      ],
+-      "cost_measured": {
+-        "adapter_task_specific_loc": 51,
+-        "adapter_contract_wiring_loc": 26,
+-        "existing_validator_loc_reused": 73,
+-        "pytest_wall_sec": 0.74,
+-        "tracemalloc_peak_mib": 5.08
+-      }
++      ]
+     },
+     {
+       "pilot_id": "C3",
+       "competition": "062-rsna-pneumonia-detection-challenge",
+-      "target_gates": ["G302", "G304", "G306", "G307"],
++      "target_gates": [
++        "G302",
++        "G304",
++        "G306",
++        "G307"
++      ],
+       "status": "PASS",
+       "pre_fix_source": "targeted_mutation_only (single squashed commit a87eea9; historical pre-fix commit unavailable)",
+       "real_competition_functions": [
+@@ -122,24 +177,43 @@
+         "cv_reverify_level": "semantic_reverified",
+         "continuous_vs_checkpoint_resume_parity": "PASS"
+       },
+-      "v3_additional_catches": [
++      "cost_measured": {
++        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
++        "adapter_task_specific_loc": 31,
++        "adapter_contract_wiring_loc": 21,
++        "adapter_total_loc": 52,
++        "pytest_elapsed_sec_setup_through_call": 14.72,
++        "tracemalloc_peak_mib_during_test": 140.11,
++        "runs": 1,
++        "not_a_median": true
++      },
++      "scope": {
++        "cv": "semantic_reverified",
++        "export": "not_run",
++        "analysis": "not_run"
++      },
++      "representative_additional_effect": {
++        "fault": "omitted pre_postprocess",
++        "v2_formal_publish": "published",
++        "v3_formal_publish": "rejected",
++        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
++      },
++      "v3_rejections_without_v2_formal_publish": [
+         "Omitting dependency_contracts for parent run rejected at reserve_cv (ValueError)",
+         "Parent run with identical artifact hash but mismatched ExecutionContract rejected at reserve_cv (ValueError)",
+         "Omitting pre_postprocess check verdict rejected at CV publish (ValueError)",
+         "Failed CheckRecorder permanently blocks CV publish even if caller catches error"
+-      ],
+-      "cost_measured": {
+-        "adapter_task_specific_loc": 18,
+-        "adapter_contract_wiring_loc": 21,
+-        "existing_validator_loc_reused": 12,
+-        "pytest_wall_sec": 2.47,
+-        "tracemalloc_peak_mib": 139.55
+-      }
++      ]
+     },
+     {
+       "pilot_id": "C4",
+       "competition": "057-kaggle-llm-science-exam",
+-      "target_gates": ["G304", "G305", "G307", "G302"],
++      "target_gates": [
++        "G304",
++        "G305",
++        "G307",
++        "G302"
++      ],
+       "status": "PASS",
+       "pre_fix_source": "targeted_mutation_only (single squashed commit e675359; historical pre-fix commit unavailable)",
+       "real_competition_functions": [
+@@ -153,24 +227,43 @@
+         "cv_publish": "PASS",
+         "cv_reverify_level": "semantic_reverified"
+       },
+-      "v3_additional_catches": [
++      "cost_measured": {
++        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
++        "adapter_task_specific_loc": 23,
++        "adapter_contract_wiring_loc": 20,
++        "adapter_total_loc": 43,
++        "pytest_elapsed_sec_setup_through_call": 6.34,
++        "tracemalloc_peak_mib_during_test": 30.1,
++        "runs": 1,
++        "not_a_median": true
++      },
++      "scope": {
++        "cv": "semantic_reverified",
++        "export": "not_run",
++        "analysis": "not_run"
++      },
++      "representative_additional_effect": {
++        "fault": "omitted model_load",
++        "v2_formal_publish": "published",
++        "v3_formal_publish": "rejected",
++        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
++      },
++      "v3_rejections_without_v2_formal_publish": [
+         "1-byte tamper in tokenizer.json rejected by PinnedAsset.verify (ValueError)",
+         "Omitting model_load check verdict rejected at CV publish (ValueError)",
+         "Omitting cyclic_inverse_mapping invariant rejected at CV publish (ValueError)",
+         "Baseline run with mismatched ExecutionContract rejected by verify_parent_execution / reserve_cv (ValueError)"
+-      ],
+-      "cost_measured": {
+-        "adapter_task_specific_loc": 0,
+-        "adapter_contract_wiring_loc": 20,
+-        "existing_validator_loc_reused": 31,
+-        "pytest_wall_sec": 1.11,
+-        "tracemalloc_peak_mib": 30.4
+-      }
++      ]
+     },
+     {
+       "pilot_id": "C5",
+       "competition": "017-riiid-test-answer-prediction",
+-      "target_gates": ["G304", "G306", "G301", "external_evaluation=unavailable"],
++      "target_gates": [
++        "G304",
++        "G306",
++        "G301",
++        "external_evaluation=unavailable"
++      ],
+       "status": "PASS",
+       "pre_fix_source": "targeted_mutation_only (single squashed commit a07a74a; historical pre-fix commit unavailable)",
+       "real_competition_functions": [
+@@ -190,20 +283,34 @@
+         "export_reverify_level": "semantic_reverified",
+         "predictor_reload_inference": "PASS"
+       },
+-      "v3_additional_catches": [
++      "cost_measured": {
++        "counting": "AST function span in tests/pilot_adapters_v3.py, excluding blank and comment lines. task=validate_/reconcile_, wiring=*_contract. Shared load_competition_modules (35) excluded.",
++        "adapter_task_specific_loc": 50,
++        "adapter_contract_wiring_loc": 26,
++        "adapter_total_loc": 76,
++        "pytest_elapsed_sec_setup_through_call": 12.05,
++        "tracemalloc_peak_mib_during_test": 42.77,
++        "runs": 1,
++        "not_a_median": true
++      },
++      "scope": {
++        "cv": "semantic_reverified",
++        "export": "semantic_reverified",
++        "analysis": "not_run"
++      },
++      "representative_additional_effect": {
++        "fault": "omitted execution_path_parity",
++        "v2_formal_publish": "published",
++        "v3_formal_publish": "rejected",
++        "evidence": "tests/test_quality_gates_v3_pilots.py::_publish_v2_formal_cv"
++      },
++      "v3_rejections_without_v2_formal_publish": [
+         "external_evaluation='unavailable' with uses_holdout=false rejected by parse_gate_policy_bytes (ValueError)",
+         "Omitting execution_path_parity check verdict rejected at CV publish (ValueError)",
+         "Omitting serving_state_contract invariant rejected at CV publish (ValueError)",
+         "Omitting holdout artifacts or holdout reconciler rejected at export publish (ValueError)",
+         "Omitting serving.py from SourceSpec rejected by static import contradiction check at reserve_cv (ValueError)"
+-      ],
+-      "cost_measured": {
+-        "adapter_task_specific_loc": 50,
+-        "adapter_contract_wiring_loc": 26,
+-        "existing_validator_loc_reused": 17,
+-        "pytest_wall_sec": 3.44,
+-        "tracemalloc_peak_mib": 42.4
+-      }
++      ]
+     }
+   ],
+   "policy_weakening_ci": {
+@@ -219,6 +326,46 @@
+       "external_evaluation_downgraded",
+       "malformed_toml_non_ackable"
+     ],
+-    "human_ack_syntax": "QUALITY_GATE_WEAKENING_ACK: <relative-path> | <reason (>=10 non-whitespace chars)>"
++    "ack_is_human_approval": false,
++    "ack_clears_failure": false,
++    "github_actions_observed": false,
++    "reason_declaration_syntax": "QUALITY_GATE_WEAKENING_ACK: <relative-path> | <reason (>=10 non-whitespace chars)>"
++  },
++  "adapter_loc_summary": {
++    "min": 43,
++    "max": 78,
++    "mean": 65.2,
++    "pilots": 5
++  },
++  "phase_c1": {
++    "common_feature_freeze": true,
++    "template_version": 2,
++    "p1_1_c2_binds_verified_nll": true,
++    "p1_1_cache_hit_compute_calls": 1,
++    "p1_1_other_pilots": {
++      "C1": "not_applicable_mask_is_the_published_artifact",
++      "C3": "pre_postprocess compares post_all output to the array used for CV",
++      "C4": "model_load compares live Reader.infer to the predictions used for CV",
++      "C5": "serving_state_contract compares training features to the online features"
++    },
++    "policy_check": {
++      "detection_reason_approval_are_distinct": true,
++      "ack_makes_ci_pass": false,
++      "malformed_toml_ackable": false,
++      "main_branch_protected": false,
++      "required_status_checks": "off",
++      "protection_observed_on": "2026-12-08",
++      "github_actions_result": "unverified",
++      "local_bash_cat_file_and_env": "exercised_in_tests/test_policy_check.py",
++      "checkout_fetch_depth_on_pull_request": 0,
++      "policy_step_shell": "bash"
++    },
++    "input_paths": {
++      "mapping_proxy_freezes_dict_only": true,
++      "rehash_immediately_before_callable": false,
++      "publish_recompares_snapshot_before_and_after_validation": true,
++      "published_contract_reaudit_compares_fresh_snapshot": true,
++      "regression_test": "tests/test_cv_run.py::test_v3_input_path_drift_rejected_at_publish_and_reaudit"
++    }
+   }
+ }
+diff --git a/src/kumite/contracts.py b/src/kumite/contracts.py
+index c8e2253..f40773b 100644
+--- a/src/kumite/contracts.py
++++ b/src/kumite/contracts.py
+@@ -393,7 +393,12 @@ def _invoke_contract_callable(
+     input_paths: Mapping[str, Path],
+     label: str,
+ ) -> Any:
+-    """封印された settings / input_paths を、明示引数名で宣言したトップレベル関数へ直接渡す。"""
++    """封印された settings / input_paths を、明示引数名で宣言したトップレベル関数へ直接渡す。
++
++    `MappingProxyType` は渡す辞書の変更を防ぐ。参照先ファイルの不変性はここでは検査しない。
++    公開時と `published_contract` 再監査は `snapshot()` が `input_paths` の内容 SHA-256 を
++    取り直した結果を、開始時および検証後の契約指紋と照合する。
++    """
+     sig = inspect.signature(fn)
+     kwargs: dict[str, object] = {}
+     if "settings" in sig.parameters:
+diff --git a/src/kumite/policy_check.py b/src/kumite/policy_check.py
+index 693e281..69c0e60 100644
+--- a/src/kumite/policy_check.py
++++ b/src/kumite/policy_check.py
+@@ -4,8 +4,13 @@ CI の pull_request ワークフローから `python -m kumite.policy_check --ba
+ 実行し、`competitions/*/quality-gates.toml` および `templates/competition/quality-gates.toml` の
+ 降格・必須不変条件の削除・特性フラグの弱体化・適用除外の追加・既存マーカー削除を検出する。
+ 
+-正当な契約変更の場合は、PR 本文または対象コミットメッセージに次の明示承認行を記載する:
+-    QUALITY_GATE_WEAKENING_ACK: <対象ファイル相対パス> | <10文字以上の理由>
++次の 3 つは別物であり、混同しない。
++
++1. 弱体化の検出。findings がある変更は、理由の有無にかかわらず CI を失敗させる。
++2. 理由の申告。`QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` は変更理由の記録にすぎない。
++3. 人間の承認。ACK 文字列の存在は承認ではない。この検査は承認状態を判定しない。
++
++不正な TOML など、理由申告の対象にできない違反も CI を失敗させる。
+ """
+ 
+ from __future__ import annotations
+@@ -35,8 +40,8 @@ class PolicyAuditItem:
+     path: str
+     status: str
+     findings: tuple[str, ...]
+-    acknowledged: bool = False
+-    ack_reason: str = ""
++    reason_declared: bool = False
++    declared_reason: str = ""
+ 
+ 
+ @dataclass(frozen=True)
+@@ -48,12 +53,13 @@ class PolicyAuditReport:
+     items: tuple[PolicyAuditItem, ...]
+ 
+     @property
+-    def unacknowledged_failures(self) -> tuple[PolicyAuditItem, ...]:
+-        return tuple(item for item in self.items if item.findings and not item.acknowledged)
++    def failures(self) -> tuple[PolicyAuditItem, ...]:
++        return tuple(item for item in self.items if item.findings)
+ 
+     @property
+     def ok(self) -> bool:
+-        return len(self.unacknowledged_failures) == 0
++        """弱体化・不正ポリシーが 1 件も無いときだけ真。理由申告では真にならない。"""
++        return not self.failures
+ 
+ 
+ def _run_git(repo_root: Path, args: Sequence[str], *, check: bool = True) -> bytes:
+@@ -70,7 +76,7 @@ def _run_git(repo_root: Path, args: Sequence[str], *, check: bool = True) -> byt
+ 
+ 
+ def parse_weakening_acks(texts: Sequence[str]) -> dict[str, str]:
+-    """PR 本文やコミットメッセージ群からパス単位の明示承認 (`QUALITY_GATE_WEAKENING_ACK`) を抽出する。"""
++    """PR 本文やコミットメッセージからパス単位の理由申告を抽出する。承認ではない。"""
+     acks: dict[str, str] = {}
+     for text in texts:
+         for line in text.splitlines():
+@@ -158,15 +164,14 @@ def audit_git_policy_diff(
+             findings.append(f"未対応の git 変更種別です: {status}")
+             ackable = False
+ 
+-        ack_reason = acks.get(rel_path, "")
+-        acknowledged = bool(findings) and ackable and bool(ack_reason)
++        declared_reason = acks.get(rel_path, "") if ackable else ""
+         items.append(
+             PolicyAuditItem(
+                 path=rel_path,
+                 status=status,
+                 findings=tuple(findings),
+-                acknowledged=acknowledged,
+-                ack_reason=ack_reason,
++                reason_declared=bool(findings) and ackable and bool(declared_reason),
++                declared_reason=declared_reason,
+             )
+         )
+ 
+@@ -202,10 +207,12 @@ def main(argv: Sequence[str] | None = None) -> int:
+     for item in report.items:
+         if not item.findings:
+             print(f"[PASS] {item.path} ({item.status})")
+-        elif item.acknowledged:
++        elif item.reason_declared:
+             print(
+-                f"[ACKNOWLEDGED] {item.path} ({item.status}): "
+-                f"{'; '.join(item.findings)} | ack={item.ack_reason}"
++                f"[REASON_DECLARED] {item.path} ({item.status}): "
++                f"{'; '.join(item.findings)} | declared_reason={item.declared_reason} "
++                "| human_approval=not_inferred",
++                file=sys.stderr,
+             )
+         else:
+             print(
+@@ -215,10 +222,11 @@ def main(argv: Sequence[str] | None = None) -> int:
+ 
+     if not report.ok:
+         print(
+-            "\nQuality Gate ポリシーの弱体化・降格・削除が検出されました。"
+-            "正当な変更である場合は PR 本文またはコミットメッセージに\n"
++            "\nQuality Gate ポリシーの弱体化・降格・削除、または不正なポリシーを検出しました。"
++            "QUALITY_GATE_WEAKENING_ACK は理由の申告であり、この検査を成功させません。\n"
+             "  QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>\n"
+-            "を明記し、人間レビューで承認してください。",
++            "人間の承認はこのコマンドでは判定しません。理由を残したうえで、"
++            "失敗した検査を見た人間がマージするかどうかを別に決めてください。",
+             file=sys.stderr,
+         )
+         return 1
+diff --git a/tests/test_cv_run.py b/tests/test_cv_run.py
+index 31baa15..8bf56cf 100644
+--- a/tests/test_cv_run.py
++++ b/tests/test_cv_run.py
+@@ -1,7 +1,9 @@
+ import json
++from collections.abc import Mapping
+ from pathlib import Path
+ 
+ import numpy as np
++import pytest
+ 
+ from kumite.crossfit import CrossFitResult, Split
+ from kumite.cv_run import Evaluation, Trial, publish_cv_run
+@@ -40,6 +42,14 @@ def _write_submission(out_dir: Path) -> None:
+     (out_dir / "submission.csv").write_text("Id,Sales\n1,12.0\n", encoding="utf-8")
+ 
+ 
++def validate_marker_file(path: Path, *, input_paths: Mapping[str, Path]) -> dict[str, str]:
++    """参照ファイルを読み、成果物ファイルの SHA-256 を返す。内容の一致判定はここではしない。"""
++    from hashlib import sha256
++
++    _ = input_paths["reference"].read_bytes()
++    return {"marker": sha256(path.read_bytes()).hexdigest()}
++
++
+ def test_publish_cv_run_scores_validated_rows_only(tmp_path: Path) -> None:
+     store = RunStore(tmp_path)
+ 
+@@ -202,3 +212,131 @@ def test_publish_cv_run_v3_dense_oof_and_masked_oof_valid_masks(tmp_path: Path)
+         require_level="semantic_reverified",
+     )
+     assert v_masked.run_id == "E02"
++
++
++def test_v3_input_path_drift_rejected_at_publish_and_reaudit(tmp_path: Path) -> None:
++    """参照ファイルの改変は snapshot の再照合で拒否される。validator の内容比較とは別である。"""
++    from kumite.contracts import (
++        ArraySchema,
++        ArtifactContract,
++        JsonSchema,
++        TableSchema,
++        ValidatorContract,
++    )
++    from kumite.crossfit import split_roles
++    from kumite.paths import REPO_ROOT
++    from kumite.provenance import array_sha256
++    from kumite.quality_gates import (
++        ExecutionContract,
++        SelectionPlan,
++        SourceSpec,
++        dense_oof,
++        reserve_cv,
++        verify_cv_run,
++    )
++
++    reference = tmp_path / "reference.bin"
++    reference.write_bytes(b"original-reference")
++    comp = tmp_path / "comp"
++    comp.mkdir()
++    (comp / "quality-gates.toml").write_text(
++        'version = 3\n\n[v3]\nexternal_evaluation = "kaggle_late"\nrequired_invariants = []\n',
++        encoding="utf-8",
++    )
++    (comp / "train.py").write_text("# dummy\n", encoding="utf-8")
++    execution = ExecutionContract("d" * 64, {"seed": 1})
++    source = SourceSpec(
++        comp, ("train.py", "quality-gates.toml"), {"mode": "marker"}, execution=execution
++    )
++    validator_source = SourceSpec(
++        REPO_ROOT, ("tests/test_cv_run.py",), {"mode": "marker"}, import_roots=("tests",)
++    )
++    contract = ArtifactContract(
++        rules={
++            "oof.npy": ArraySchema(dtype="float64", shape=(6,), finite="all"),
++            "test.npy": ArraySchema(dtype="float64", shape=(1,), finite="all"),
++            "fold_info.json": JsonSchema(root_type="array"),
++            "submission.csv": TableSchema(columns=("Id", "Sales"), expected_rows=1),
++            "marker.bin": ValidatorContract(
++                "marker",
++                validator_source,
++                validate_marker_file,
++                input_paths={"reference": reference},
++            ),
++        },
++        allow_extra=False,
++    )
++    splits: list[Split] = [
++        (np.array([0, 1, 2]), np.array([3, 4, 5])),
++        (np.array([3, 4, 5]), np.array([0, 1, 2])),
++    ]
++    result = CrossFitResult(
++        oof=np.array([11.0, 11.0, 11.0, 12.0, 12.0, 12.0]),
++        query=np.array([11.5]),
++        infos=[{"n": 3}, {"n": 3}],
++    )
++    evaluation = Evaluation(
++        competition_id="019",
++        metric="mae",
++        greater_is_better=False,
++        score=_mae,
++        data_hash="d" * 64,
++        split_version="ts2",
++        split_hash=array_sha256(split_roles(len(Y), splits)),
++        seed=42,
++    )
++    plan = SelectionPlan(candidates=("E10", "E11"), tolerance=0.0, configuration={"mode": "marker"})
++    store = RunStore(comp)
++
++    def _write_changed(out: Path) -> None:
++        _write_submission(out)
++        (out / "marker.bin").write_bytes(b"marker")
++        reference.write_bytes(b"changed-during-publish")
++
++    with (
++        pytest.raises(ValueError, match="意味的契約"),
++        reserve_cv(store, "E10", source, {}, plan) as (res, start),
++    ):
++        publish_cv_run(
++            store,
++            res,
++            evaluation,
++            TRIAL,
++            Y,
++            splits,
++            result,
++            0.1,
++            _write_changed,
++            gate=(source, start, (6,)),
++            artifact_contract=contract,
++        )
++    assert store.records() == []
++    reference.write_bytes(b"original-reference")
++
++    def _write_stable(out: Path) -> None:
++        _write_submission(out)
++        (out / "marker.bin").write_bytes(b"marker")
++
++    with reserve_cv(store, "E11", source, {}, plan) as (res, start):
++        publish_cv_run(
++            store,
++            res,
++            evaluation,
++            TRIAL,
++            Y,
++            splits,
++            result,
++            0.1,
++            _write_stable,
++            gate=(source, start, (6,)),
++            artifact_contract=contract,
++        )
++    reference.write_bytes(b"changed-before-reaudit")
++    with pytest.raises(ValueError, match="契約指紋"):
++        verify_cv_run(
++            store,
++            "E11",
++            dense_oof(Y, splits, _mae, expected_shape=(6,), data_hash="d" * 64),
++            artifact_contract=contract,
++            require_level="semantic_reverified",
++        )
+diff --git a/tests/test_policy_check.py b/tests/test_policy_check.py
+index f78f1d7..4d23a57 100644
+--- a/tests/test_policy_check.py
++++ b/tests/test_policy_check.py
+@@ -2,7 +2,9 @@
+ 
+ from __future__ import annotations
+ 
++import os
+ import subprocess
++import sys
+ from pathlib import Path
+ 
+ import pytest
+@@ -127,14 +129,14 @@ def test_normal_new_competition_and_v1_v2_changes_pass(tmp_path: Path) -> None:
+         ),
+     ],
+ )
+-def test_policy_weakening_rejected_and_requires_explicit_ack(
++def test_policy_weakening_fails_ci_even_when_reason_is_declared(
+     tmp_path: Path,
+     case_name: str,
+     new_content: str | None,
+     expected_substr: str,
+     monkeypatch: pytest.MonkeyPatch,
+ ) -> None:
+-    """異常対照: 6 種類のポリシー弱体化がすべて拒否され、対象パス明示の承認行でのみ通過する。"""
++    """異常対照: 弱体化は理由申告の有無にかかわらず CI を失敗させ、不正な申告は理由として採用しない。"""
+     del case_name
+     repo, base_sha = _init_repo(tmp_path)
+     target = repo / "competitions" / "002-v3demo" / "quality-gates.toml"
+@@ -144,31 +146,35 @@ def test_policy_weakening_rejected_and_requires_explicit_ack(
+         target.write_text(new_content, encoding="utf-8")
+     head_sha = _commit(repo, "chore: modify quality gates")
+ 
+-    # 承認なしは拒否 (exit code 1)
++    # 理由申告なしは失敗 (exit code 1)
+     monkeypatch.delenv("PR_BODY", raising=False)
+     report = audit_git_policy_diff(repo, base_sha, head_sha)
+     assert not report.ok
+-    assert len(report.unacknowledged_failures) == 1
+-    assert expected_substr in " ".join(report.unacknowledged_failures[0].findings)
++    assert len(report.failures) == 1
++    assert report.items[0].reason_declared is False
++    assert expected_substr in " ".join(report.failures[0].findings)
+     assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
+ 
+-    # 別パスへの承認や理由不足の承認は効かない
++    # 別パスへの申告や理由不足の申告は、理由申告としても採用しない
+     wrong_ack = (
+         "QUALITY_GATE_WEAKENING_ACK: competitions/001-legacy/quality-gates.toml | 理由を十分に記述する\n"
+         "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | 短い\n"
+     )
+-    assert not audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[wrong_ack]).ok
++    wrong_report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[wrong_ack])
++    assert not wrong_report.ok
++    assert wrong_report.items[0].reason_declared is False
+ 
+-    # 対象パス + 10文字以上の理由を PR_BODY に明記した場合のみ明示承認として通過
++    # 対象パスと十分な理由があっても、申告は記録されるだけで CI は失敗したまま
+     valid_ack = (
+         "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | "
+-        "人間レビュー合意済みのため条件を見直す"
++        "隔離ホールドアウトへ評価を切り替える理由を残す"
+     )
+     monkeypatch.setenv("PR_BODY", valid_ack)
+     ack_report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[valid_ack])
+-    assert ack_report.ok
+-    assert ack_report.items[0].acknowledged is True
+-    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 0
++    assert not ack_report.ok
++    assert ack_report.items[0].reason_declared is True
++    assert "隔離ホールドアウト" in ack_report.items[0].declared_reason
++    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
+ 
+ 
+ def test_malformed_policy_cannot_be_acknowledged(tmp_path: Path) -> None:
+@@ -184,4 +190,50 @@ def test_malformed_policy_cannot_be_acknowledged(tmp_path: Path) -> None:
+     )
+     report = audit_git_policy_diff(repo, base_sha, head_sha, ack_texts=[ack])
+     assert not report.ok
+-    assert report.items[0].acknowledged is False
++    assert report.items[0].reason_declared is False
++    assert main(["--repo", str(repo), "--base", base_sha, "--head", head_sha]) == 1
++
++
++def test_ci_bash_snippet_resolves_commits_and_keeps_weakening_red(tmp_path: Path) -> None:
++    """ローカル bash で CI ステップと同じ展開を確認する。GitHub Actions 上の実行結果ではない。"""
++    repo, base_sha = _init_repo(tmp_path)
++    target = repo / "competitions" / "002-v3demo" / "quality-gates.toml"
++    target.write_text(V2_POLICY, encoding="utf-8")
++    head_sha = _commit(repo, "chore: downgrade v3 policy")
++    script = f"""
++set -euo pipefail
++git cat-file -e "${{BASE_SHA}}^{{commit}}"
++git cat-file -e "${{HEAD_SHA}}^{{commit}}"
++{sys.executable} -m kumite.policy_check --repo "$REPO" --base "$BASE_SHA" --head "$HEAD_SHA"
++"""
++    env = {
++        **os.environ,
++        "BASE_SHA": base_sha,
++        "HEAD_SHA": head_sha,
++        "REPO": str(repo),
++        "PR_BODY": (
++            "QUALITY_GATE_WEAKENING_ACK: competitions/002-v3demo/quality-gates.toml | "
++            "理由を申告しても検査は失敗したままである"
++        ),
++    }
++    proc = subprocess.run(
++        ["bash", "-lc", script],
++        cwd=repo,
++        env=env,
++        capture_output=True,
++        text=True,
++        check=False,
++    )
++    assert proc.returncode == 1
++    assert "REASON_DECLARED" in proc.stderr
++    assert "human_approval=not_inferred" in proc.stderr
++
++    missing = subprocess.run(
++        ["bash", "-lc", 'git cat-file -e "${BASE_SHA}^{commit}"'],
++        cwd=repo,
++        env={**env, "BASE_SHA": "0" * 40},
++        capture_output=True,
++        text=True,
++        check=False,
++    )
++    assert missing.returncode != 0
+diff --git a/tests/test_quality_gates_v3_pilots.py b/tests/test_quality_gates_v3_pilots.py
+index f248b7f..93fda59 100644
+--- a/tests/test_quality_gates_v3_pilots.py
++++ b/tests/test_quality_gates_v3_pilots.py
+@@ -17,6 +17,7 @@ import json
+ import shutil
+ import subprocess
+ import sys
++from collections.abc import Callable
+ from pathlib import Path
+ from typing import Any
+ 
+@@ -102,6 +103,56 @@ def _setup_isolated_v3_comp(
+     return comp, RunStore(comp)
+ 
+ 
++V2_POLICY = "version = 2\n"
++
++
++def _publish_v2_formal_cv(
++    tmp_path: Path,
++    name: str,
++    real_comp_dir: Path,
++    src_files: tuple[str, ...],
++    rel_files: tuple[str, ...],
++    settings: dict[str, object],
++    execution: ExecutionContract,
++    evaluation: Evaluation,
++    y: np.ndarray,
++    splits: list[tuple[np.ndarray, np.ndarray]],
++    result: Any,
++    write: Callable[[Path], object],
++    shape: tuple[int, ...],
++    assess: Any,
++    *,
++    extra_rel_files: tuple[str, ...] = (),
++) -> str:
++    """v2 の正式な reserve_cv / publish_cv_run / verify_cv_run を通し、公開された run_id を返す。"""
++    comp, store = _setup_isolated_v3_comp(
++        tmp_path, name, real_comp_dir, src_files, V2_POLICY, extra_rel_files=extra_rel_files
++    )
++    source = _source_for_isolated_comp(comp, rel_files, settings, execution)
++    plan = SelectionPlan(("V2",), 0.0, {"pilot": "v2-control"})
++
++    def _write(out: Path) -> None:
++        write(out)
++
++    with reserve_cv(store, "V2", source, {}, plan) as (res, start):
++        publish_cv_run(
++            store,
++            res,
++            evaluation,
++            Trial("v2", "同じ障害を v2 正式経路で公開する", "v2", "pilot"),
++            y,
++            splits,
++            result,
++            0.01,
++            _write,
++            save_query=False,
++            gate=(source, start, shape),
++        )
++    verified = verify_cv_run(store, "V2", assess)
++    assert verified.run_id == "V2"
++    return verified.run_id
++
++
+ def _source_for_isolated_comp(
+     comp: Path,
+     rel_files: tuple[str, ...],
+@@ -444,6 +495,23 @@ def test_pilot_c1_malware_prediction(tmp_path: Path) -> None:
+     with pytest.raises(ValueError, match="unknown_mask_integrity"):
+         _run_cv_attempt("E05", saved_mask=unk_bool, record_invariant=False)
+     assert all(r.run_id != "E05" for r in store.records())
++    # 同じ呼び忘れを v2 の正式公開経路で実行すると公開され、verify_cv_run が成功する
++    _publish_v2_formal_cv(
++        tmp_path,
++        "c1_v2",
++        MALWARE_DIR,
++        ("prepare.py", "model.py", "experiment.py"),
++        ("src/prepare.py", "src/model.py", "src/experiment.py"),
++        {"pilot": "C1"},
++        exec_contract,
++        evaluation,
++        y_dev,
++        splits,
++        cf_result,
++        lambda out: np.save(out / "unknown.npy", unk_bool),
++        (len(y_dev),),
++        assess,
++    )
+ 
+     # --- ホールドアウト証跡再構築・改ざん・欠落・余剰キー・再監査時契約不一致 ---
+     selection = select_runs(store, plan, assess)
+@@ -1029,17 +1097,6 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+         split_hash,
+         56,
+     )
+-    cf_result = cross_fit_splits(
+-        len(y),
+-        splits,
+-        lambda tr, va: FoldOutput(
+-            model_mod.fit_probabilities(
+-                nll_values[tr].reshape(-1, 1), y[tr], nll_values[va].reshape(-1, 1)
+-            ),
+-            np.zeros(0, dtype=np.float64),
+-            {"rows": len(va)},
+-        ),
+-    )
+     cv_contract = ArtifactContract(
+         rules={
+             "oof.npy": ArraySchema(dtype="float64", shape=(len(y),), min_value=0.0, max_value=1.0),
+@@ -1057,6 +1114,7 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+         use_derived_store: bool = True,
+         record_derived_check: bool = True,
+         record_external_check: bool = True,
++        nll_override: np.ndarray | None = None,
+     ) -> Path:
+         p = SelectionPlan((run_id,), 0.0005, {"candidates": [run_id]})
+         with reserve_cv(store, run_id, source, {}, p) as (res, start):
+@@ -1090,19 +1148,36 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+                 subject_hashes={"training_table": table_hash},
+             )
+             cache_receipt: dict[str, object]
++            train_nll = nll_values if nll_override is None else nll_override
+             if use_derived_store:
+-                _, cache_receipt = derived_store.verify_cached(
++                files_dir, cache_receipt = derived_store.verify_cached(
+                     cache_root,
+                     derived_contract,
+                     upstream_roots={pinned_asset.name: model_dir},
+                     recorder=rec,
+                 )
++                verified_nll = np.load(files_dir / "nll.npy", allow_pickle=False)
++                train_nll = verified_nll if nll_override is None else nll_override
+                 if record_derived_check:
++                    nll_path = files_dir / "nll.npy"
++
++                    def _bound_nll() -> dict[str, object]:
++                        on_disk = np.load(nll_path, allow_pickle=False)
++                        if train_nll.shape != on_disk.shape or not np.array_equal(
++                            train_nll, on_disk
++                        ):
++                            raise ValueError("学習に使用した NLL が検証済み派生資産と一致しません")
++                        return {
++                            "cache_hit": True,
++                            "used_nll_sha256": array_sha256(np.asarray(train_nll)),
++                        }
++
+                     rec.run(
+                         "derived_cache",
+                         kind="asset",
+                         boundary="feature_build",
+-                        check=lambda: {"cache_hit": True},
++                        check=_bound_nll,
++                        subject_paths={f"{derived_contract.name}/nll.npy": nll_path},
+                         subject_hashes={
+                             f"{derived_contract.name}:manifest": str(
+                                 cache_receipt["manifest_sha256"]
+@@ -1125,6 +1200,19 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+                         check=lambda: {"cache_hit": True},
+                         subject_hashes={"bare_cache": "1" * 64},
+                     )
++            cf_result = cross_fit_splits(
++                len(y),
++                splits,
++                lambda tr, va: FoldOutput(
++                    model_mod.fit_probabilities(
++                        train_nll[tr].reshape(-1, 1),
++                        y[tr],
++                        train_nll[va].reshape(-1, 1),
++                    ),
++                    np.zeros(0, dtype=np.float64),
++                    {"rows": len(va)},
++                ),
++            )
+ 
+             def _write_receipt(out: Path) -> None:
+                 (out / "nll_cache_receipt.json").write_text(
+@@ -1146,8 +1234,10 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+                 artifact_contract=cv_contract,
+             )
+ 
+-    # C2-CV 正常対照 -> 正式公開 + verify_cv_run PASS
++    # C2-CV 正常対照 -> 検証済み世代の NLL で fit し、キャッシュヒットのまま正式公開する
++    calls_before_cv = call_count
+     _run_c2_cv("E00")
++    assert call_count == calls_before_cv == 1
+     assert (
+         verify_cv_run(
+             store, "E00", assess, artifact_contract=cv_contract, require_level="semantic_reverified"
+@@ -1170,6 +1260,40 @@ def test_pilot_c2_detect_ai_text(tmp_path: Path) -> None:
+         _run_c2_cv("E03", record_external_check=False)
+     assert all(r.run_id != "E03" for r in store.records())
+ 
++    # C2-代表追加効果: 正しい派生資産を検証したまま別 NLL で学習する。v3 は拒否し、v2 正式経路は公開する。
++    swapped_nll = nll_values + 0.5
++    with pytest.raises(ValueError, match="検証済み派生資産"):
++        _run_c2_cv("E04", nll_override=swapped_nll)
++    assert all(r.run_id != "E04" for r in store.records())
++    assert call_count == 1
++    swapped_cf = cross_fit_splits(
++        len(y),
++        splits,
++        lambda tr, va: FoldOutput(
++            model_mod.fit_probabilities(
++                swapped_nll[tr].reshape(-1, 1), y[tr], swapped_nll[va].reshape(-1, 1)
++            ),
++            np.zeros(0, dtype=np.float64),
++            {"rows": len(va)},
++        ),
++    )
++    _publish_v2_formal_cv(
++        tmp_path,
++        "c2_v2",
++        DETECT_AI_DIR,
++        ("data.py", "features.py", "model.py"),
++        ("src/data.py", "src/features.py", "src/model.py"),
++        {"block": "nll"},
++        exec_contract,
++        evaluation,
++        y,
++        splits,
++        swapped_cf,
++        lambda out: (out / "nll_cache_receipt.json").write_text("{}", encoding="utf-8"),
++        (len(y),),
++        assess,
++    )
++
+     # 8. Export: 実 SubmissionModel 保存・再ロード・再推論 parity と提出 CSV 改ざん検出
+     selection = select_runs(store, plan, assess)
+     receipt = comp / "selection.json"
+@@ -1549,14 +1673,20 @@ def test_pilot_c3_rsna_pneumonia(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+     with reserve_cv(store, "E00", e00_source, {}, plan) as (res0, start0):
+         rec0 = start0.recorder
+         assert rec0 is not None
++
++        def _check_raw_and_post() -> dict[str, object]:
++            if not all(model_mod.detections(row) is not None for row in raw_continuous):
++                raise ValueError("検査した生予測が不正です")
++            posted = exp_mod.post_all(raw_continuous, e00_recipe)
++            if not np.array_equal(posted, post_e00):
++                raise ValueError("CV に使った後処理結果が検査した生予測と一致しません")
++            return {"checked": n_rows}
++
+         rec0.run(
+             "pre_postprocess",
+             kind="invariant",
+             boundary="pre_postprocess",
+-            check=lambda: {
+-                "checked": n_rows,
+-                "valid_raw": bool(all(model_mod.detections(r) is not None for r in raw_continuous)),
+-            },
++            check=_check_raw_and_post,
+             subject_hashes={"raw.npy": raw_npy_sha},
+         )
+         rec0.verify_parity(
+@@ -1774,6 +1904,71 @@ def test_pilot_c3_rsna_pneumonia(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+             reconcilers={"audit.json": audit_reconciler},
+         )
+     assert all(r.run_id != "E04" for r in store.records())
++    # 同じ pre_postprocess の呼び忘れを v2 正式経路で実行すると公開される
++    _publish_v2_formal_cv(
++        tmp_path,
++        "c3_v2",
++        RSNA_DIR,
++        ("prepare.py", "model.py", "experiment.py"),
++        ("src/prepare.py", "src/model.py", "src/experiment.py"),
++        {"recipe": "E00"},
++        e00_exec,
++        evaluation,
++        rows_idx,
++        splits,
++        cf_e00,
++        lambda out: np.save(out / "raw.npy", raw_continuous),
++        (n_rows, model_mod.MAX_BOXES, 5),
++        assess,
++    )
++
++    # 検査した生予測と異なる後処理結果を CV に使うと、同じ pre_postprocess 検査が拒否する
++    foreign_post = np.array(post_e00, copy=True)
++    foreign_post.flat[0] = float(foreign_post.flat[0]) + 7.0
++    cf_foreign = cross_fit_splits(
++        n_rows,
++        splits,
++        lambda _tr, va: FoldOutput(
++            foreign_post[va], np.zeros(0, dtype=np.float32), {"rows": len(va)}
++        ),
++    )
++    foreign_plan = SelectionPlan(("E05",), 0.002, {"recipes": ["E05"]})
++    with (
++        pytest.raises(ValueError, match="後処理結果"),
++        reserve_cv(store, "E05", e00_source, {}, foreign_plan) as (res5, start5),
++    ):
++        rec5 = start5.recorder
++        assert rec5 is not None
++
++        def _check_foreign() -> dict[str, object]:
++            posted = exp_mod.post_all(raw_continuous, e00_recipe)
++            if not np.array_equal(posted, foreign_post):
++                raise ValueError("CV に使った後処理結果が検査した生予測と一致しません")
++            return {"checked": n_rows}
++
++        rec5.run(
++            "pre_postprocess",
++            kind="invariant",
++            boundary="pre_postprocess",
++            check=_check_foreign,
++            subject_hashes={"raw.npy": raw_npy_sha},
++        )
++        publish_cv_run(
++            store,
++            res5,
++            evaluation,
++            Trial("P4", "foreign post", "mismatch", "rsna-pilot"),
++            rows_idx,
++            splits,
++            cf_foreign,
++            0.01,
++            lambda out: np.save(out / "raw.npy", raw_continuous),
++            save_query=False,
++            gate=(e00_source, start5, (n_rows, model_mod.MAX_BOXES, 5)),
++            artifact_contract=cv_contract,
++            reconcilers={"audit.json": audit_reconciler},
++        )
++    assert all(r.run_id != "E05" for r in store.records())
+ 
+ 
+ # ===========================================================================
+@@ -2192,7 +2387,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+         {"recipe": "E01"},
+         e01_exec,
+     )
+-    plan = SelectionPlan(("E00", "E01", "E02", "E03"), 0.002, {"recipes": ["E00", "E01"]})
++    plan = SelectionPlan(("E00", "E01", "E02", "E03", "E04"), 0.002, {"recipes": ["E00", "E01"]})
+ 
+     e00_preds, _ = reader.infer(
+         questions_list, index, sci_mod.Recipe(hits=0, options=False, cycles=5)
+@@ -2247,6 +2442,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+         dep_contracts: dict[str, ExecutionContract] | None = None,
+         record_model_load: bool = True,
+         record_cyclic: bool = True,
++        preds_override: np.ndarray | None = None,
+     ) -> Path:
+         with reserve_cv(
+             store, run_id, src, inputs or {}, plan, dependency_contracts=dep_contracts
+@@ -2254,6 +2450,10 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+             rec = start.recorder
+             assert rec is not None
+             verified_files = verify_pinned_asset(model_dir, pinned_asset, recorder=rec)
++            live_preds, _retrieved = reader.infer(
++                questions_list, index, sci_mod.Recipe(hits=recipe_hits, options=False, cycles=5)
++            )
++            used_preds = live_preds if preds_override is None else preds_override
+             rec.run(
+                 "external_assets",
+                 kind="asset",
+@@ -2262,14 +2462,20 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+                 subject_hashes={f"{pinned_asset.name}/{k}": v for k, v in verified_files.items()},
+             )
+             if record_model_load:
++
++                def _check_loaded_model() -> dict[str, object]:
++                    sci_mod.verify_frozen_weights(reader.model, model_dir, ok_loading)
++                    if used_preds.shape != live_preds.shape or not np.array_equal(
++                        used_preds, live_preds
++                    ):
++                        raise ValueError("CV 予測が検証済みモデルの推論結果と一致しません")
++                    return {"weights_verified": True}
++
+                 rec.run(
+                     "model_load",
+                     kind="invariant",
+                     boundary="model_load",
+-                    check=lambda: (
+-                        sci_mod.verify_frozen_weights(reader.model, model_dir, ok_loading)
+-                        or {"weights_verified": True}
+-                    ),
++                    check=_check_loaded_model,
+                     subject_hashes={
+                         f"{pinned_asset.name}/model.safetensors": verified_files[
+                             "model.safetensors"
+@@ -2296,6 +2502,11 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+             def _write_ret(out: Path) -> None:
+                 (out / "retrieval.json").write_text(json.dumps(retrieval_doc), encoding="utf-8")
+ 
++            used_cf = cross_fit_splits(
++                len(y),
++                splits,
++                lambda _tr, va: FoldOutput(used_preds[va], np.zeros((0, 5)), {"rows": len(va)}),
++            )
+             return publish_cv_run(
+                 store,
+                 res,
+@@ -2309,7 +2520,7 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+                 ),
+                 y,
+                 splits,
+-                cf,
++                used_cf,
+                 0.02,
+                 _write_ret,
+                 save_query=False,
+@@ -2382,6 +2593,30 @@ def test_pilot_c4_llm_science_exam(tmp_path: Path, monkeypatch: pytest.MonkeyPat
+     with pytest.raises(ValueError, match="cyclic_inverse_mapping"):
+         _run_c4_cv("E03", e00_source, cf_e00, ret_reconciler_0, 0, record_cyclic=False)
+     assert all(r.run_id != "E03" for r in store.records())
++    # model_load を省いた同じ CV は v2 正式経路では公開される
++    _publish_v2_formal_cv(
++        tmp_path,
++        "c4_v2",
++        SCIENCE_DIR,
++        ("prepare.py", "science.py", "experiment.py"),
++        ("src/prepare.py", "src/science.py", "src/experiment.py"),
++        {"recipe": "E00"},
++        e00_exec,
++        evaluation,
++        y,
++        splits,
++        cf_e00,
++        lambda out: (out / "retrieval.json").write_text(
++            json.dumps({"holdout": [], "test": []}), encoding="utf-8"
++        ),
++        (len(y), 5),
++        assess,
++    )
++    swapped_preds = np.array(e00_preds, copy=True)
++    swapped_preds[:, 0] += 1.0
++    with pytest.raises(ValueError, match="推論結果"):
++        _run_c4_cv("E04", e00_source, cf_e00, ret_reconciler_0, 0, preds_override=swapped_preds)
++    assert all(r.run_id != "E04" for r in store.records())
+ 
+ 
+ # ===========================================================================
+@@ -2706,8 +2941,10 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
+         record_parity: bool = True,
+         record_state_inv: bool = True,
+         drop_container_key: bool = False,
++        feature_override: np.ndarray | None = None,
+     ) -> Path:
+         p = SelectionPlan((run_id,), 0.0005, {"candidates": [run_id]})
++        train_feats = online_q if feature_override is None else feature_override
+         with reserve_cv(store, run_id, full_source, {}, p) as (res, start):
+             rec = start.recorder
+             assert rec is not None
+@@ -2723,13 +2960,28 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
+                     equal_nan=True,
+                 )
+             if record_state_inv:
++
++                def _check_state_and_features() -> dict[str, object]:
++                    if not np.array_equal(
++                        np.nan_to_num(train_feats, nan=-9.0),
++                        np.nan_to_num(online_q, nan=-9.0),
++                    ):
++                        raise ValueError("CV に使った特徴が online 経路と一致しません")
++                    return {"users": len(initial_states), "ring_cap": 20}
++
+                 rec.run(
+                     "serving_state_contract",
+                     kind="invariant",
+                     boundary="feature_build",
+-                    check=lambda: {"users": len(initial_states), "ring_cap": 20},
++                    check=_check_state_and_features,
+                     subject_hashes={"data_hash": data_hash},
+                 )
++            scored = np.asarray(booster.predict(train_feats), dtype=np.float64)
++            scored_cf = cross_fit_splits(
++                n_q,
++                splits,
++                lambda _tr, va: FoldOutput(scored[va], np.zeros(0), {"rows": len(va)}),
++            )
+ 
+             def _write_state(out: Path) -> None:
+                 if drop_container_key:
+@@ -2749,7 +3001,7 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
+                 Trial("P4", "offline/online replay parity", "full_replay", "riiid-pilot"),
+                 y_q,
+                 splits,
+-                cf_result,
++                scored_cf,
+                 0.02,
+                 _write_state,
+                 save_query=False,
+@@ -2780,6 +3032,38 @@ def test_pilot_c5_riiid_prediction(tmp_path: Path) -> None:
+     with pytest.raises(ValueError, match="execution_path_parity"):
+         _run_c5_cv("E03", record_parity=False)
+     assert all(r.run_id != "E03" for r in store.records())
++    # 同じパリティ未実行は v2 正式経路では公開される
++    _publish_v2_formal_cv(
++        tmp_path,
++        "c5_v2",
++        RIIID_DIR,
++        ("prepare.py", "replay.py", "serving.py", "experiment.py"),
++        (
++            "src/prepare.py",
++            "src/replay.py",
++            "src/serving.py",
++            "src/experiment.py",
++            "notebooks/predict.py",
++        ),
++        {"pilot": "C5"},
++        exec_contract,
++        evaluation,
++        y_q,
++        splits,
++        cf_result,
++        lambda out: np.savez(
++            out / "initial.npz",
++            state_0=initial_states,
++            rings_0=initial_rings,
++            container_0=np.array([22, 3], dtype=np.uint16),
++        ),
++        (n_q,),
++        assess,
++        extra_rel_files=("notebooks/predict.py",),
++    )
++    with pytest.raises(ValueError, match="online 経路"):
++        _run_c5_cv("E05", feature_override=leaked_offline_q)
++    assert all(r.run_id != "E05" for r in store.records())
+ 
+     # C5-v3追加効果2: 状態契約 (serving_state_contract) 欠落 -> v3 publish_cv_run が拒否
+     with pytest.raises(ValueError, match="serving_state_contract"):

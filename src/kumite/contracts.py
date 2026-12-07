@@ -7,7 +7,9 @@
 
 import csv
 import hashlib
+import inspect
 import json
+import linecache
 import math
 import os
 import re
@@ -265,59 +267,142 @@ def _assert_finite_bound(value: float | None, label: str) -> None:
         raise ValueError(f"{label} には有限値が必要です: {value!r}")
 
 
+def _snapshot_tracked_callable(
+    fn: Callable[..., Any],
+    source: GeneratorSpec,
+    label: str,
+) -> dict[str, object]:
+    """正式契約に使用できるモジュールトップレベル関数を実ソース集合・デフォルト引数と結合して指紋化する。
+
+    対象は `inspect.isfunction` を満たすクロージャなしトップレベル関数に限定し、
+    定義ファイルが `source`（`SourceSpec` 等）のハッシュ対象に含まれていることを検証する。
+    環境変数・外部ファイル・非宣言グローバル状態・外部副作用は自動追跡対象外であり、
+    追跡不能な動的 callable（lambda・ローカル関数・クロージャ・callable instance 等）は
+    正式契約から拒否する（`custom_audit` 等の非正式用途に限定する）。
+    """
+    if not inspect.isfunction(fn):
+        raise ValueError(
+            f"{label}: 正式契約にはモジュールトップレベルの通常関数が必要です"
+            "（callable instance や partial 等は使用できません）"
+        )
+    if fn.__name__ == "<lambda>" or "<locals>" in fn.__qualname__:
+        raise ValueError(
+            f"{label}: lambda やローカル関数は正式契約に使用できません（custom_audit のみ許可）"
+        )
+    if fn.__closure__:
+        raise ValueError(
+            f"{label}: クロージャ変数を持つ関数は正式契約に使用できません（custom_audit のみ許可）"
+        )
+
+    raw_gen = source.snapshot()
+    parsed_gen = _loads_strict_json(raw_gen.encode("utf-8"), f"{label}.source.snapshot()")
+    if not isinstance(parsed_gen, dict):
+        raise ValueError(f"{label}: source.snapshot() の形式が不正です")
+    gen_dict = cast(dict[str, object], parsed_gen)
+    raw_files = gen_dict.get("files")
+    if not isinstance(raw_files, dict) or not raw_files:
+        raise ValueError(f"{label}: source.snapshot() に 1 件以上のファイルハッシュが必要です")
+    gen_files: dict[str, str] = {}
+    for rel_key, digest in cast(dict[object, object], raw_files).items():
+        if not isinstance(rel_key, str) or not rel_key:
+            raise ValueError(f"{label}: source.snapshot().files のキーが不正です")
+        gen_files[rel_key] = validate_sha256(digest, f"{label}.source.files[{rel_key}]")
+
+    source_file_str = inspect.getsourcefile(fn)
+    if not source_file_str:
+        raise ValueError(f"{label}: 実行関数 {fn.__qualname__} のソースファイルを解決できません")
+    resolved_file = Path(source_file_str).resolve()
+    if not resolved_file.is_file():
+        raise ValueError(
+            f"{label}: 実行関数 {fn.__qualname__} のソースファイルが存在しません: {resolved_file}"
+        )
+    actual_file_sha = file_sha256(resolved_file)
+
+    source_root = getattr(source, "root", None)
+    if isinstance(source_root, Path):
+        resolved_root = source_root.resolve()
+        if not resolved_file.is_relative_to(resolved_root):
+            raise ValueError(
+                f"{label}: 実行関数 {fn.__qualname__} の定義ファイル（{resolved_file}）が "
+                f"source.root（{resolved_root}）配下にありません"
+            )
+        source_rel = resolved_file.relative_to(resolved_root).as_posix()
+        if gen_files.get(source_rel) != actual_file_sha:
+            raise ValueError(
+                f"{label}: 実行関数 {fn.__qualname__} の定義ファイル {source_rel!r} が "
+                "source のハッシュ対象に含まれていないか一致しません"
+            )
+    else:
+        matching_keys = [k for k, v in sorted(gen_files.items()) if v == actual_file_sha]
+        if not matching_keys:
+            raise ValueError(
+                f"{label}: 実行関数 {fn.__qualname__} の定義ファイルハッシュが "
+                "source.snapshot().files に含まれていません"
+            )
+        source_rel = matching_keys[0]
+
+    linecache.checkcache(str(resolved_file))
+    try:
+        fn_source = inspect.getsource(fn)
+    except OSError as exc:
+        raise ValueError(
+            f"{label}: 実行関数 {fn.__qualname__} のソース定義を読み取れません: {exc}"
+        ) from exc
+    fn_source_sha = hashlib.sha256(fn_source.encode("utf-8")).hexdigest()
+
+    defaults_raw: list[object] = [] if fn.__defaults__ is None else list(fn.__defaults__)
+    kwdefaults_raw: dict[str, object] = {} if fn.__kwdefaults__ is None else dict(fn.__kwdefaults__)
+    try:
+        defaults_json = canonical_json(defaults_raw)
+        kwdefaults_json = canonical_json(kwdefaults_raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{label}: 実行関数 {fn.__qualname__} のデフォルト引数は正規 JSON 化可能な有限値のみ許可されます: {exc}"
+        ) from exc
+
+    return {
+        "source_file": source_rel,
+        "qualname": fn.__qualname__,
+        "function_source_sha256": fn_source_sha,
+        "defaults": _loads_strict_json(defaults_json.encode("utf-8"), f"{label}.defaults"),
+        "kwdefaults": _loads_strict_json(kwdefaults_json.encode("utf-8"), f"{label}.kwdefaults"),
+        "source_files": dict(sorted(gen_files.items())),
+        "source_settings": gen_dict.get("settings"),
+    }
+
+
 @dataclass(frozen=True)
 class ValidatorContract:
-    """カスタム成果物検証器の契約（安定した識別子・ソース指紋・実効設定を封印する）。"""
+    """カスタム成果物検証器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定を封印する）。"""
 
     validator_id: str
-    source_sha256: str
+    source: GeneratorSpec
     validate: Callable[[Path], Mapping[str, str]] = field(repr=False, compare=False)
     settings: Mapping[str, object] = field(default_factory=dict[str, object])
 
     def __post_init__(self) -> None:
         if _ID_RE.fullmatch(self.validator_id) is None:
             raise ValueError(f"validator_id が不正です: {self.validator_id!r}")
-        validate_sha256(self.source_sha256, "validator.source_sha256")
         canonical_json(dict(self.settings))
+        _snapshot_tracked_callable(
+            self.validate, self.source, f"ValidatorContract({self.validator_id})"
+        )
 
     def __call__(self, path: Path) -> Mapping[str, str]:
         return self.validate(path)
 
     def snapshot(self) -> dict[str, object]:
+        settings_json = canonical_json(dict(self.settings))
         return {
             "kind": "validator_contract",
             "validator_id": self.validator_id,
-            "source_sha256": self.source_sha256,
-            "settings": dict(self.settings),
+            "callable": _snapshot_tracked_callable(
+                self.validate, self.source, f"ValidatorContract({self.validator_id})"
+            ),
+            "settings": _loads_strict_json(
+                settings_json.encode("utf-8"), f"ValidatorContract({self.validator_id}).settings"
+            ),
         }
-
-
-def _describe_callable_contract(fn: Callable[..., Any]) -> dict[str, object]:
-    """カスタム検証器・再構築器の決定的な契約スナップショットを返す。"""
-    if isinstance(fn, (ValidatorContract, ReconcilerContract)):
-        return fn.snapshot()
-    module = getattr(fn, "__module__", "")
-    qualname = getattr(fn, "__qualname__", type(fn).__qualname__)
-    code_obj = getattr(fn, "__code__", None)
-    if code_obj is not None:
-        code_fingerprint = hashlib.sha256(
-            bytes(code_obj.co_code)
-            + repr(code_obj.co_consts).encode("utf-8")
-            + repr(code_obj.co_names).encode("utf-8")
-        ).hexdigest()
-        closure = getattr(fn, "__closure__", None)
-        closure_repr = [repr(cell.cell_contents) for cell in closure] if closure is not None else []
-        closure_sha = hashlib.sha256(repr(closure_repr).encode("utf-8")).hexdigest()
-    else:
-        code_fingerprint = hashlib.sha256(f"{module}.{qualname}".encode()).hexdigest()
-        closure_sha = hashlib.sha256(b"").hexdigest()
-    return {
-        "kind": "callable",
-        "module": str(module),
-        "qualname": str(qualname),
-        "code_sha256": code_fingerprint,
-        "closure_sha256": closure_sha,
-    }
 
 
 def valid_masks_snapshot(
@@ -494,6 +579,14 @@ class TableSchema:
                 raise ValueError(f"numeric_bounds[{col}] の下限が上限を上回っています")
 
     def snapshot(self) -> dict[str, object]:
+        custom_snap: dict[str, object] | None = None
+        if self.custom_validator is not None:
+            if not isinstance(self.custom_validator, ValidatorContract):
+                raise ValueError(
+                    "正式契約の TableSchema.custom_validator には ValidatorContract の指定が必要です"
+                    "（追跡不能な動的 callable は custom_audit のみ許可）"
+                )
+            custom_snap = self.custom_validator.snapshot()
         return {
             "kind": "table",
             "columns": list(self.columns),
@@ -509,11 +602,7 @@ class TableSchema:
             "numeric_bounds": {
                 col: [lo, hi] for col, (lo, hi) in sorted(self.numeric_bounds.items())
             },
-            "custom_validator": (
-                None
-                if self.custom_validator is None
-                else _describe_callable_contract(self.custom_validator)
-            ),
+            "custom_validator": custom_snap,
         }
 
 
@@ -552,10 +641,19 @@ ArtifactRule = (
 
 
 def describe_artifact_rule(rule: ArtifactRule) -> dict[str, object]:
-    """単一成果物ルールの決定的な正規表現を返す。"""
+    """単一成果物ルールの決定的な正規表現を返す。
+
+    正式契約に含まれるカスタム検証器は `ValidatorContract` のみ許可し、
+    追跡不能な動的 callable は拒否する。
+    """
     if isinstance(rule, (ArraySchema, NpzSchema, TableSchema, JsonSchema)):
         return rule.snapshot()
-    return _describe_callable_contract(rule)
+    if isinstance(rule, ValidatorContract):
+        return rule.snapshot()
+    raise ValueError(
+        "正式契約のカスタム成果物検証器には ValidatorContract の指定が必要です"
+        "（追跡不能な動的 callable は custom_audit のみ許可）"
+    )
 
 
 @dataclass(frozen=True)
@@ -570,7 +668,7 @@ class ArtifactContract:
     allow_extra: bool = False
     roles: Mapping[str, ArtifactRole] = field(default_factory=dict[str, ArtifactRole])
 
-    def __post_init__(self) -> None:
+    def _validate_structure(self) -> None:
         if not self.rules:
             raise ValueError("ArtifactContract.rules は 1 件以上必要です")
         normalized_rule_keys = {validate_relative_posix_path(key).as_posix() for key in self.rules}
@@ -583,6 +681,9 @@ class ArtifactContract:
             if role not in _VALID_ARTIFACT_ROLES:
                 raise ValueError(f"未対応の ArtifactRole です: {role!r}")
 
+    def __post_init__(self) -> None:
+        self._validate_structure()
+
     def normalized_roles(self) -> dict[str, ArtifactRole]:
         return {
             validate_relative_posix_path(key).as_posix(): role
@@ -590,6 +691,7 @@ class ArtifactContract:
         }
 
     def snapshot(self) -> tuple[dict[str, object], str]:
+        self._validate_structure()
         normalized_rules: dict[str, dict[str, object]] = {}
         for raw_key, rule in self.rules.items():
             norm_key = validate_relative_posix_path(raw_key).as_posix()
@@ -899,7 +1001,7 @@ class ReconciliationPolicy:
     unrecomputable: frozenset[str] = frozenset()
     allow_int_float: bool = False
 
-    def __post_init__(self) -> None:
+    def _validate(self) -> None:
         for path_key, tol in self.tolerances.items():
             if not path_key or not math.isfinite(tol) or tol < 0:
                 raise ValueError(f"許容差の指定が不正です: {path_key!r}={tol!r}")
@@ -909,7 +1011,11 @@ class ReconciliationPolicy:
         if type(self.allow_int_float) is not bool:
             raise ValueError("allow_int_float は真偽値が必要です")
 
+    def __post_init__(self) -> None:
+        self._validate()
+
     def snapshot(self) -> dict[str, object]:
+        self._validate()
         return {
             "tolerances": {
                 _normalize_pointer(k): float(v) for k, v in sorted(self.tolerances.items())
@@ -921,10 +1027,10 @@ class ReconciliationPolicy:
 
 @dataclass(frozen=True)
 class ReconcilerContract:
-    """JSON 証跡再構築器の契約（識別子・ソース指紋・実効設定・照合ポリシーを封印する）。"""
+    """JSON 証跡再構築器の正式契約（識別子・実ソース集合・実行関数・デフォルト引数・実効設定・照合ポリシーを封印する）。"""
 
     reconciler_id: str
-    source_sha256: str
+    source: GeneratorSpec
     build_expected: Callable[[Path], Mapping[str, object]] = field(repr=False, compare=False)
     settings: Mapping[str, object] = field(default_factory=dict[str, object])
     policy: ReconciliationPolicy = ReconciliationPolicy()
@@ -932,18 +1038,25 @@ class ReconcilerContract:
     def __post_init__(self) -> None:
         if _ID_RE.fullmatch(self.reconciler_id) is None:
             raise ValueError(f"reconciler_id が不正です: {self.reconciler_id!r}")
-        validate_sha256(self.source_sha256, "reconciler.source_sha256")
         canonical_json(dict(self.settings))
+        _snapshot_tracked_callable(
+            self.build_expected, self.source, f"ReconcilerContract({self.reconciler_id})"
+        )
 
     def __call__(self, directory: Path) -> Mapping[str, object]:
         return self.build_expected(directory)
 
     def snapshot(self) -> dict[str, object]:
+        settings_json = canonical_json(dict(self.settings))
         return {
             "kind": "reconciler_contract",
             "reconciler_id": self.reconciler_id,
-            "source_sha256": self.source_sha256,
-            "settings": dict(self.settings),
+            "callable": _snapshot_tracked_callable(
+                self.build_expected, self.source, f"ReconcilerContract({self.reconciler_id})"
+            ),
+            "settings": _loads_strict_json(
+                settings_json.encode("utf-8"), f"ReconcilerContract({self.reconciler_id}).settings"
+            ),
             "policy": self.policy.snapshot(),
         }
 
@@ -971,14 +1084,22 @@ def reconciler_contracts_snapshot(
     reconcilers: Mapping[str, ReconcilerCallable] | None,
     policies: Mapping[str, ReconciliationPolicy] | None = None,
 ) -> dict[str, str]:
-    """各対象ファイルごとの reconciler 契約 + ReconciliationPolicy 指紋を返す。"""
+    """各対象ファイルごとの reconciler 契約 + ReconciliationPolicy 指紋を返す。
+
+    正式契約では `ReconcilerContract` のみ許可し、追跡不能な動的 callable は拒否する。
+    """
     if not reconcilers:
         return {}
     result: dict[str, str] = {}
     for rel_name, reconciler in sorted(reconcilers.items()):
+        if not isinstance(reconciler, ReconcilerContract):
+            raise ValueError(
+                f"{rel_name}: 正式契約の reconciler には ReconcilerContract の指定が必要です"
+                "（追跡不能な動的 callable は custom_audit のみ許可）"
+            )
         eff_policy = resolve_reconciliation_policy(rel_name, reconciler, policies)
         doc: dict[str, object] = {
-            "reconciler": _describe_callable_contract(reconciler),
+            "reconciler": reconciler.snapshot(),
             "policy": eff_policy.snapshot(),
         }
         result[rel_name] = canonical_sha256(doc)
@@ -2550,7 +2671,7 @@ def audit_analysis_bundle(
 
     verified_checks: list[str] = ["manifest_schema", "results_sha256", "input_runs", "code_files"]
     if manifest.external_outputs:
-        verified_checks.append("external_outputs")
+        verified_checks.append("external_outputs_hash")
 
     if recompute is not None:
         recomputed = dict(recompute(manifest))
@@ -2571,23 +2692,48 @@ def audit_analysis_bundle(
             raise ValueError(
                 f"unrecomputable に指定されたキーが分析結果に存在しません: {missing_unrecomputable}"
             )
+        if norm_unrecomputable:
+            verified_checks.append("results_recomputation_partial")
+            unverified_partial = [
+                *(f"unrecomputable_results:{k}" for k in sorted(norm_unrecomputable)),
+                *(("external_outputs_recomputation",) if manifest.external_outputs else ()),
+            ]
+            if require_level == "analysis_reproduced":
+                raise ValueError(
+                    f"{path}: unrecomputable 項目（{sorted(norm_unrecomputable)}）が存在するため "
+                    "analysis_reproduced 水準を満たしません"
+                )
+            return AnalysisVerificationReport(
+                manifest=manifest,
+                level="analysis_identity",
+                verified_checks=tuple(verified_checks),
+                unverified_aspects=tuple(unverified_partial),
+            )
         verified_checks.append("results_recomputation")
+        unverified_repro: tuple[str, ...] = (
+            ("external_outputs_recomputation",) if manifest.external_outputs else ()
+        )
         return AnalysisVerificationReport(
             manifest=manifest,
             level="analysis_reproduced",
             verified_checks=tuple(verified_checks),
-            unverified_aspects=(),
+            unverified_aspects=unverified_repro,
         )
 
     if require_level == "analysis_reproduced":
         raise ValueError(
             f"{path}: analysis_reproduced 水準の検証には recompute による集計再構築が必要です"
         )
+    unverified_identity: tuple[str, ...] = (
+        ("results_recomputation", "external_outputs_recomputation")
+        if manifest.external_outputs
+        else ("results_recomputation",)
+    )
     return AnalysisVerificationReport(
         manifest=manifest,
         level="analysis_identity",
         verified_checks=tuple(verified_checks),
-        unverified_aspects=("results_recomputation",),
+        unverified_aspects=unverified_identity,
     )
 
 

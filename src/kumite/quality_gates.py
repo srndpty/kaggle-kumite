@@ -354,6 +354,41 @@ def _non_reexecuted_aspects(assurance: Mapping[str, object] | None) -> list[str]
     return aspects
 
 
+def _capture_v3_semantic_contracts(
+    artifact_contract: ArtifactContract,
+    valid_masks: Mapping[str, np.ndarray[Any, Any]] | None,
+    reconcilers: Mapping[str, ReconcilerCallable] | None,
+    reconciliation_policies: Mapping[str, ReconciliationPolicy] | None,
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    """v3 の意味的契約（ArtifactContract・valid_masks・reconcilers・ポリシー）の指紋一式を採取する。"""
+    contracts = _contracts()
+    _, artifact_contract_sha256 = artifact_contract.snapshot()
+    valid_masks_sha256 = contracts.valid_masks_snapshot(valid_masks)
+    reconciliation_contracts = contracts.reconciler_contracts_snapshot(
+        reconcilers, reconciliation_policies
+    )
+    return artifact_contract_sha256, valid_masks_sha256, reconciliation_contracts
+
+
+def _assert_v3_semantic_contracts_unchanged(
+    expected: tuple[str, dict[str, str], dict[str, str]],
+    *,
+    artifact_contract: ArtifactContract,
+    valid_masks: Mapping[str, np.ndarray[Any, Any]] | None,
+    reconcilers: Mapping[str, ReconcilerCallable] | None,
+    reconciliation_policies: Mapping[str, ReconciliationPolicy] | None,
+    stage: str,
+) -> None:
+    """公開処理・検証処理の途中で意味的契約が変更されていないことを再照合する。"""
+    current = _capture_v3_semantic_contracts(
+        artifact_contract, valid_masks, reconcilers, reconciliation_policies
+    )
+    if current != expected:
+        raise ValueError(
+            f"{stage} 中に意味的契約（ArtifactContract / valid_masks / reconcilers / ポリシー / 設定）が変更されました"
+        )
+
+
 def _verify_v3_contract_match(
     run_id: str,
     assurance: Mapping[str, object],
@@ -777,13 +812,20 @@ def publish_gated_cv(
             raise ValueError("Quality Gate v3 では artifact_contract の指定が必須です")
         if artifact_contract.allow_extra:
             raise ValueError("Quality Gate v3 では ArtifactContract(allow_extra=False) が必須です")
-        _, artifact_contract_sha256 = artifact_contract.snapshot()
-        valid_masks_sha256 = contracts.valid_masks_snapshot(valid_masks)
-        reconciliation_contracts = contracts.reconciler_contracts_snapshot(
-            reconcilers, reconciliation_policies
+        (
+            artifact_contract_sha256,
+            valid_masks_sha256,
+            reconciliation_contracts,
+        ) = _capture_v3_semantic_contracts(
+            artifact_contract, valid_masks, reconcilers, reconciliation_policies
         )
         _verify_sealed_dependency_contracts(store, dict(before_training.dependency_contracts))
 
+    expected_semantic = (
+        artifact_contract_sha256,
+        valid_masks_sha256,
+        reconciliation_contracts,
+    )
     checked_artifacts: dict[str, str] = {}
     reconciled_artifacts: dict[str, str] = {}
     structural_entries: list[dict[str, object]] = []
@@ -801,6 +843,14 @@ def publish_gated_cv(
             assert source.execution is not None
             assert before_training.policy_hash is not None
 
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="CV 成果物生成",
+            )
             contracts = _contracts()
             validated = contracts.validate_artifact_dir(
                 path,
@@ -834,6 +884,15 @@ def publish_gated_cv(
                         policy=eff_policy,
                     )
                     reconciled_artifacts[rel_name] = reconciled_digest
+
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="CV 検証・証跡照合",
+            )
 
             required_specs = contracts.required_cv_check_specs(policy)
             passed_names = {
@@ -936,10 +995,19 @@ def publish_gated_cv(
             document["plan_hash"] = before_training.plan_hash
         if is_v3:
             assert policy is not None
+            assert artifact_contract is not None
             assert before_training.recorder is not None
             assert before_training.policy_hash is not None
             if dict(artifacts) != checked_artifacts:
                 raise ValueError("検証後に成果物一覧またはハッシュが変化しました")
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="CV 封印直前",
+            )
             _require_marker_in_source(store, source)
             before_training.recorder.reverify_watched_paths()
             checks = [
@@ -1088,6 +1156,8 @@ def _verify_cv_run(
     else:
         sealed_reconciled = set[str]()
 
+    reconciler_keys_before = tuple(sorted(reconcilers)) if reconcilers else ()
+
     schema_checked = False
     if artifact_contract is not None:
         validated = _contracts().validate_artifact_dir(
@@ -1125,6 +1195,19 @@ def _verify_cv_run(
         reconciled_checked = sealed_reconciled <= set(reconcilers)
     if not reconciled_checked:
         unverified.append("evidence_reconciliation_recheck")
+
+    if ev_version == 3 and assurance is not None and audit_mode == "published_contract":
+        reconciler_keys_after = tuple(sorted(reconcilers)) if reconcilers else ()
+        if reconciler_keys_after != reconciler_keys_before:
+            raise ValueError(f"{run_id}: 再監査の実行中に reconcilers の構成が変更されました")
+        _verify_v3_contract_match(
+            run_id,
+            assurance,
+            artifact_contract=artifact_contract,
+            valid_masks=valid_masks,
+            reconcilers=reconcilers,
+            reconciliation_policies=reconciliation_policies,
+        )
 
     unverified.extend(_non_reexecuted_aspects(assurance))
     unverified.append("reproduced_from_inputs")
@@ -1367,6 +1450,8 @@ def audit_export(
     else:
         sealed_reconciled = set[str]()
 
+    reconciler_keys_before = tuple(sorted(reconcilers)) if reconcilers else ()
+
     schema_checked = False
     if artifact_contract is not None:
         validated = _contracts().validate_artifact_dir(
@@ -1408,6 +1493,21 @@ def audit_export(
         reconciled_checked = sealed_reconciled <= set(reconcilers)
     if not reconciled_checked:
         unverified.append("evidence_reconciliation_recheck")
+
+    if ev_version == 3 and assurance is not None and audit_mode == "published_contract":
+        reconciler_keys_after = tuple(sorted(reconcilers)) if reconcilers else ()
+        if reconciler_keys_after != reconciler_keys_before:
+            raise ValueError(
+                f"{run_id}: export 再監査の実行中に reconcilers の構成が変更されました"
+            )
+        _verify_v3_contract_match(
+            run_id,
+            assurance,
+            artifact_contract=artifact_contract,
+            valid_masks=valid_masks,
+            reconcilers=reconcilers,
+            reconciliation_policies=reconciliation_policies,
+        )
 
     unverified.extend(_non_reexecuted_aspects(assurance))
     unverified.append("reproduced_from_inputs")
@@ -1515,14 +1615,21 @@ def publish_export(
             raise ValueError("Quality Gate v3 の export では artifact_contract の指定が必須です")
         if artifact_contract.allow_extra:
             raise ValueError("Quality Gate v3 では ArtifactContract(allow_extra=False) が必須です")
-        contracts = _contracts()
-        _, artifact_contract_sha256 = artifact_contract.snapshot()
-        valid_masks_sha256 = contracts.valid_masks_snapshot(valid_masks)
-        reconciliation_contracts = contracts.reconciler_contracts_snapshot(
-            reconcilers, reconciliation_policies
+        (
+            artifact_contract_sha256,
+            valid_masks_sha256,
+            reconciliation_contracts,
+        ) = _capture_v3_semantic_contracts(
+            artifact_contract, valid_masks, reconcilers, reconciliation_policies
         )
     else:
         policy_hash = ""
+
+    expected_semantic = (
+        artifact_contract_sha256,
+        valid_masks_sha256,
+        reconciliation_contracts,
+    )
 
     winner = candidates[selected.winner]
     _, expected, _ = _read_evidence(store, winner)
@@ -1600,6 +1707,14 @@ def publish_export(
             assert active_recorder is not None
             assert source.execution is not None
 
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="export 成果物生成",
+            )
             contracts = _contracts()
             validated = contracts.validate_artifact_dir(
                 path,
@@ -1669,6 +1784,15 @@ def publish_export(
                         policy=eff_policy,
                     )
                     reconciled_artifacts[rel_name] = reconciled_digest
+
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="export 検証・証跡照合",
+            )
 
             # validate_outputs / check_outputs 後に成果物ハッシュが変わっていないことを再確認
             post_check_hashes = {
@@ -1750,10 +1874,19 @@ def publish_export(
         }
         if is_v3:
             assert policy is not None
+            assert artifact_contract is not None
             assert active_recorder is not None
             non_selection = {k: v for k, v in artifacts.items() if k != SELECTION}
             if non_selection != checked_artifacts:
                 raise ValueError("検証後に export 成果物一覧またはハッシュが変化しました")
+            _assert_v3_semantic_contracts_unchanged(
+                expected_semantic,
+                artifact_contract=artifact_contract,
+                valid_masks=valid_masks,
+                reconcilers=reconcilers,
+                reconciliation_policies=reconciliation_policies,
+                stage="export 封印直前",
+            )
             active_recorder.reverify_watched_paths()
             checks = [
                 *structural_entries,

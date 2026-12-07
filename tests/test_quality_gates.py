@@ -1,12 +1,15 @@
 import csv
 import hashlib
+import importlib.util
 import json
 import math
-from collections.abc import Mapping
+import sys
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from types import ModuleType
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -637,6 +640,42 @@ def _v3_record(
     return replace(_record(run_id, error=error, inputs=inputs), data_hash=V3_DATA_HASH)
 
 
+def _validate_named_artifact(path: Path) -> dict[str, str]:
+    return {path.name: file_sha256(path)}
+
+
+def _reconcile_holdout_zero(_directory: Path) -> dict[str, object]:
+    return {"rows": 2, "score": 0.0}
+
+
+def _reconcile_holdout_mismatch(_directory: Path) -> dict[str, object]:
+    return {"rows": 2, "score": 0.5}
+
+
+def _reconcile_metrics_zero(_directory: Path) -> dict[str, object]:
+    return {"score": 0.0}
+
+
+def _reconcile_metrics_empty(_directory: Path) -> dict[str, object]:
+    return {}
+
+
+def _reconcile_meta_ok(_directory: Path) -> dict[str, object]:
+    return {"ok": True}
+
+
+def _reconcile_holdout_score_only(_directory: Path) -> dict[str, object]:
+    return {"score": 0.0}
+
+
+def _reconcile_alt_eval(_directory: Path) -> dict[str, object]:
+    return {"score": 0.0, "n": 1}
+
+
+def _qg_contract_source() -> SourceSpec:
+    return SourceSpec(Path(__file__).parent, (Path(__file__).name,), {})
+
+
 def _cv_contract(*, include_unknown: bool = False) -> ArtifactContract:
     rules: dict[str, ArraySchema | JsonSchema] = {
         "oof.npy": ArraySchema(
@@ -780,8 +819,8 @@ def test_v3_end_to_end_cv_dependency_export_and_reverification_levels(tmp_path: 
 
     model_validator = ValidatorContract(
         validator_id="joblib_v1",
-        source_sha256="a" * 64,
-        validate=lambda p: {"model.joblib": file_sha256(p)},
+        source=_qg_contract_source(),
+        validate=_validate_named_artifact,
     )
     export_contract = ArtifactContract(
         rules={
@@ -806,8 +845,8 @@ def test_v3_end_to_end_cv_dependency_export_and_reverification_levels(tmp_path: 
     expected_holdout: dict[str, object] = {"rows": 2, "score": 0.0}
     holdout_reconciler = ReconcilerContract(
         reconciler_id="holdout_v1",
-        source_sha256="b" * 64,
-        build_expected=lambda _: expected_holdout,
+        source=_qg_contract_source(),
+        build_expected=_reconcile_holdout_zero,
     )
 
     def write_export(out_dir: Path, _winner: ExperimentRecord) -> None:
@@ -1172,7 +1211,11 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
 
     export_contract = ArtifactContract(
         rules={
-            "model.joblib": lambda p: {"model.joblib": file_sha256(p)},
+            "model.joblib": ValidatorContract(
+                validator_id="joblib_v1",
+                source=_qg_contract_source(),
+                validate=_validate_named_artifact,
+            ),
             "submission.csv": TableSchema(
                 columns=("id", "target"),
                 id_column="id",
@@ -1212,6 +1255,17 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
         )
 
     # 1. holdout.json の 1 キー不一致を拒否
+    holdout_mismatch_rec = ReconcilerContract(
+        reconciler_id="holdout_mismatch",
+        source=_qg_contract_source(),
+        build_expected=_reconcile_holdout_mismatch,
+    )
+    holdout_ok_rec = ReconcilerContract(
+        reconciler_id="holdout_ok",
+        source=_qg_contract_source(),
+        build_expected=_reconcile_holdout_zero,
+    )
+
     with pytest.raises(ValueError, match=r"不一致|許容差"):
         publish_export(
             store,
@@ -1225,7 +1279,7 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
             validate_outputs=lambda _: None,
             check_outputs=valid_reload,
             artifact_contract=export_contract,
-            reconcilers={"holdout.json": lambda _: {"rows": 2, "score": 0.5}},
+            reconcilers={"holdout.json": holdout_mismatch_rec},
         )
 
     # 2. export_reload 未実行を拒否
@@ -1241,7 +1295,7 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
             required_outputs=("model.joblib", "submission.csv", "holdout.json"),
             validate_outputs=lambda _: None,
             artifact_contract=export_contract,
-            reconcilers={"holdout.json": lambda _: expected_holdout},
+            reconcilers={"holdout.json": holdout_ok_rec},
         )
 
     # 3. export_reload を data_hash のみ（公開成果物に紐付けず）で形式充足しようとすると拒否
@@ -1269,7 +1323,7 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
             validate_outputs=lambda _: None,
             check_outputs=fake_reload,
             artifact_contract=export_contract,
-            reconcilers={"holdout.json": lambda _: expected_holdout},
+            reconcilers={"holdout.json": holdout_ok_rec},
         )
 
     # 4. export_reload パリティ違反（1 行改変）を拒否
@@ -1300,7 +1354,7 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
             validate_outputs=lambda _: None,
             check_outputs=failing_reload,
             artifact_contract=export_contract,
-            reconcilers={"holdout.json": lambda _: expected_holdout},
+            reconcilers={"holdout.json": holdout_ok_rec},
         )
 
     # 5. 別 export run_id 用の recorder 流用を拒否
@@ -1319,7 +1373,7 @@ def test_v3_export_rejects_holdout_mismatch_missing_reload_and_wrong_recorder(
             recorder=wrong_rec,
             check_outputs=valid_reload,
             artifact_contract=export_contract,
-            reconcilers={"holdout.json": lambda _: expected_holdout},
+            reconcilers={"holdout.json": holdout_ok_rec},
         )
 
     export_store = RunStore(tmp_path / "outputs" / "exports")
@@ -1732,8 +1786,8 @@ def test_p1_1_publish_paths_reject_wrong_kind_boundary_and_non_parity_checks(
         rules={
             "model.joblib": ValidatorContract(
                 validator_id="joblib_v1",
-                source_sha256="1" * 64,
-                validate=lambda p: {"model.joblib": file_sha256(p)},
+                source=_qg_contract_source(),
+                validate=_validate_named_artifact,
             ),
             "submission.csv": TableSchema(columns=("id", "target"), id_column="id"),
         },
@@ -1814,9 +1868,9 @@ def test_p1_2_reaudit_binds_published_contracts_and_separates_custom_audit(
 
     custom_validator = ValidatorContract(
         validator_id="extra_v1",
-        source_sha256="c" * 64,
+        source=_qg_contract_source(),
         settings={"mode": "strict"},
-        validate=lambda p: {"extra.bin": file_sha256(p)},
+        validate=_validate_named_artifact,
     )
     published_contract = ArtifactContract(
         rules={
@@ -1831,8 +1885,8 @@ def test_p1_2_reaudit_binds_published_contracts_and_separates_custom_audit(
     )
     published_reconciler = ReconcilerContract(
         reconciler_id="metrics_v1",
-        source_sha256="d" * 64,
-        build_expected=lambda _: {"score": 0.0},
+        source=_qg_contract_source(),
+        build_expected=_reconcile_metrics_zero,
         policy=published_policy,
     )
 
@@ -1962,8 +2016,8 @@ def test_p1_2_reaudit_binds_published_contracts_and_separates_custom_audit(
             reconcilers={
                 "metrics.json": ReconcilerContract(
                     reconciler_id="metrics_v1",
-                    source_sha256="d" * 64,
-                    build_expected=lambda _: {"score": 0.0},
+                    source=_qg_contract_source(),
+                    build_expected=_reconcile_metrics_zero,
                     policy=ReconciliationPolicy(
                         tolerances={"score": 1e-2},
                         unrecomputable=frozenset({"elapsed_sec"}),
@@ -1984,8 +2038,8 @@ def test_p1_2_reaudit_binds_published_contracts_and_separates_custom_audit(
             reconcilers={
                 "metrics.json": ReconcilerContract(
                     reconciler_id="metrics_v1",
-                    source_sha256="d" * 64,
-                    build_expected=lambda _: {},
+                    source=_qg_contract_source(),
+                    build_expected=_reconcile_metrics_empty,
                     policy=ReconciliationPolicy(
                         tolerances={"score": 1e-9},
                         unrecomputable=frozenset({"elapsed_sec", "score"}),
@@ -2007,9 +2061,9 @@ def test_p1_2_reaudit_binds_published_contracts_and_separates_custom_audit(
                     **published_contract.rules,
                     "extra.bin": ValidatorContract(
                         validator_id="extra_v1",
-                        source_sha256="c" * 64,
+                        source=_qg_contract_source(),
                         settings={"mode": "relaxed"},
-                        validate=lambda p: {"extra.bin": file_sha256(p)},
+                        validate=_validate_named_artifact,
                     ),
                 }
             ),
@@ -2267,7 +2321,13 @@ def test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation(
                 },
                 roles={"submission.csv": "submission"},
             ),
-            reconcilers={"meta.json": lambda _: {"ok": True}},
+            reconcilers={
+                "meta.json": ReconcilerContract(
+                    reconciler_id="meta_v1",
+                    source=_qg_contract_source(),
+                    build_expected=_reconcile_meta_ok,
+                )
+            },
         )
 
     # 2. holdout_evidence だけで holdout_prediction が存在しない -> 拒否
@@ -2289,7 +2349,13 @@ def test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation(
                 },
                 roles={"submission.csv": "submission", "holdout.json": "holdout_evidence"},
             ),
-            reconcilers={"holdout.json": lambda _: {"score": 0.0}},
+            reconcilers={
+                "holdout.json": ReconcilerContract(
+                    reconciler_id="holdout_score_v1",
+                    source=_qg_contract_source(),
+                    build_expected=_reconcile_holdout_score_only,
+                )
+            },
         )
 
     # 3. holdout_prediction だけで holdout_evidence が存在しない -> 拒否
@@ -2340,7 +2406,13 @@ def test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation(
                 "alt_eval.json": "holdout_evidence",
             },
         ),
-        reconcilers={"alt_eval.json": lambda _: {"score": 0.0, "n": 1}},
+        reconcilers={
+            "alt_eval.json": ReconcilerContract(
+                reconciler_id="alt_eval_v1",
+                source=_qg_contract_source(),
+                build_expected=_reconcile_alt_eval,
+            )
+        },
     )
     assert (final / "export_evidence.json").is_file()
 
@@ -2375,8 +2447,8 @@ def test_p2_4_explicit_model_role_forces_export_reload_for_any_format(
     else:
         model_rule = ValidatorContract(
             validator_id="custom_fmt",
-            source_sha256="e" * 64,
-            validate=lambda p: {model_file: file_sha256(p)},
+            source=_qg_contract_source(),
+            validate=_validate_named_artifact,
         )
 
     contract = ArtifactContract(
@@ -2491,3 +2563,582 @@ def test_p2_6_not_applicable_rejects_contradiction_with_true_flags_and_unknown_i
     )
     loaded = load_gate_policy(store)
     assert loaded is not None and loaded.not_applicable == {"model_load": "tokenizer utility only"}
+
+
+# --- Phase B.3: 実公開経路・再監査・RunStore 低レベル防御テスト ---
+
+
+_b3_mutator_hook: Callable[[], None] | None = None
+
+
+def _b3_mutating_validator(path: Path) -> dict[str, str]:
+    if _b3_mutator_hook is not None:
+        _b3_mutator_hook()
+    return {path.name: file_sha256(path)}
+
+
+def _b3_mutating_reconciler(_directory: Path) -> dict[str, object]:
+    if _b3_mutator_hook is not None:
+        _b3_mutator_hook()
+    return {"score": 0.0}
+
+
+def _load_temp_qg_module(module_name: str, file_path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(module_name, None)
+    return mod
+
+
+def test_b3_p1_1_formal_publish_and_reaudit_bind_effective_validator_and_reconciler_contracts(
+    tmp_path: Path,
+) -> None:
+    _write_v3_marker(tmp_path)
+    store = RunStore(tmp_path)
+    source = _v3_source(tmp_path)
+    plan = SelectionPlan(("E00",), configuration={"variants": {"E00": "base"}})
+
+    (tmp_path / "val_helper.py").write_text("MULTIPLIER = 1\n", encoding="utf-8")
+    val_mod_path = tmp_path / "custom_checks.py"
+    val_mod_path.write_text(
+        "from pathlib import Path\n"
+        "import val_helper\n"
+        "from kumite.provenance import file_sha256\n\n"
+        "def check_extra_a(path: Path, min_bytes: int = 1) -> dict[str, str]:\n"
+        "    assert path.stat().st_size >= min_bytes * val_helper.MULTIPLIER\n"
+        "    return {path.name: file_sha256(path)}\n\n"
+        "def check_extra_b(path: Path, min_bytes: int = 1) -> dict[str, str]:\n"
+        "    assert path.stat().st_size >= min_bytes * val_helper.MULTIPLIER\n"
+        "    return {path.name: file_sha256(path)}\n\n"
+        "def build_metrics_a(_dir: Path, offset: float = 0.0) -> dict[str, object]:\n"
+        "    return {'score': offset * val_helper.MULTIPLIER}\n\n"
+        "def build_metrics_b(_dir: Path, offset: float = 0.0) -> dict[str, object]:\n"
+        "    return {'score': offset * val_helper.MULTIPLIER}\n",
+        encoding="utf-8",
+    )
+
+    sys.path.insert(0, str(tmp_path))
+    try:
+        mod = _load_temp_qg_module("b3_qg_custom_checks", val_mod_path)
+        check_src = SourceSpec(tmp_path, ("custom_checks.py", "val_helper.py"), {"v": 1})
+
+        # 異常対照: 未ラップの動的 lambda は v3 正式公開で拒否
+        with (
+            reserve_cv(store, "E00", source, {}, plan) as (res, start),
+            pytest.raises(ValueError, match="ValidatorContract"),
+        ):
+            publish_gated_cv(
+                store,
+                res,
+                _v3_record("E00"),
+                lambda p: (
+                    np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64)),
+                    (p / "extra.bin").write_bytes(b"ok"),
+                )[0],
+                source=source,
+                before_training=start,
+                assess=V3_ASSESS,
+                artifact_contract=ArtifactContract(
+                    rules={
+                        "oof.npy": ArraySchema((3,), "float64", finite="masked"),
+                        "extra.bin": lambda p: {"extra.bin": file_sha256(p)},
+                    }
+                ),
+                valid_masks={"oof.npy": V3_VALID_MASK},
+            )
+        assert store.records() == []
+
+        # 正常対照: ValidatorContract / ReconcilerContract による正式公開と published_contract 再監査
+        vc_a = ValidatorContract(
+            validator_id="extra_check",
+            source=check_src,
+            validate=mod.check_extra_a,
+            settings={"strict": True},
+        )
+        rc_a = ReconcilerContract(
+            reconciler_id="metrics_check",
+            source=check_src,
+            build_expected=mod.build_metrics_a,
+            settings={"scale": 1},
+        )
+        contract_a = ArtifactContract(
+            rules={
+                "oof.npy": ArraySchema(
+                    (3,), "float64", finite="masked", min_value=0.0, max_value=10.0
+                ),
+                "extra.bin": vc_a,
+                "metrics.json": JsonSchema(required_keys=("score",)),
+            }
+        )
+
+        def _write_cv(p: Path) -> None:
+            np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64))
+            (p / "extra.bin").write_bytes(b"payload")
+            (p / "metrics.json").write_text('{"score": 0.0}', encoding="utf-8")
+
+        with reserve_cv(store, "E00", source, {}, plan) as (res, start):
+            publish_gated_cv(
+                store,
+                res,
+                _v3_record("E00"),
+                _write_cv,
+                source=source,
+                before_training=start,
+                assess=V3_ASSESS,
+                artifact_contract=contract_a,
+                reconcilers={"metrics.json": rc_a},
+                valid_masks={"oof.npy": V3_VALID_MASK},
+            )
+
+        ok_rep = audit_cv_run(
+            store,
+            "E00",
+            V3_ASSESS,
+            artifact_contract=contract_a,
+            reconcilers={"metrics.json": rc_a},
+            valid_masks={"oof.npy": V3_VALID_MASK},
+            require_level="semantic_reverified",
+        )
+        assert ok_rep.level == "semantic_reverified"
+
+        # 異常対照 1: 同じ識別子・同じ SourceSpec で実際の検証器・再構築器だけ差し替えると published_contract 再監査で拒否
+        vc_b = ValidatorContract(
+            validator_id="extra_check",
+            source=check_src,
+            validate=mod.check_extra_b,
+            settings={"strict": True},
+        )
+        with pytest.raises(ValueError, match="ArtifactContract"):
+            audit_cv_run(
+                store,
+                "E00",
+                V3_ASSESS,
+                artifact_contract=ArtifactContract(rules={**contract_a.rules, "extra.bin": vc_b}),
+                reconcilers={"metrics.json": rc_a},
+                valid_masks={"oof.npy": V3_VALID_MASK},
+                require_level="semantic_reverified",
+            )
+        rc_b = ReconcilerContract(
+            reconciler_id="metrics_check",
+            source=check_src,
+            build_expected=mod.build_metrics_b,
+            settings={"scale": 1},
+        )
+        with pytest.raises(ValueError, match=r"ReconciliationPolicy|reconciler"):
+            audit_cv_run(
+                store,
+                "E00",
+                V3_ASSESS,
+                artifact_contract=contract_a,
+                reconcilers={"metrics.json": rc_b},
+                valid_masks={"oof.npy": V3_VALID_MASK},
+                require_level="semantic_reverified",
+            )
+
+        # 異常対照 2: 依存ソース変更後の published_contract 再監査は拒否
+        (tmp_path / "val_helper.py").write_text("MULTIPLIER = 2\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="ArtifactContract"):
+            audit_cv_run(
+                store,
+                "E00",
+                V3_ASSESS,
+                artifact_contract=contract_a,
+                reconcilers={"metrics.json": rc_a},
+                valid_masks={"oof.npy": V3_VALID_MASK},
+                require_level="semantic_reverified",
+            )
+        (tmp_path / "val_helper.py").write_text("MULTIPLIER = 1\n", encoding="utf-8")
+
+        # 動的 lambda は custom_audit でのみ使用でき、水準は custom_audited（semantic_reverified 不可）
+        custom_rep = audit_cv_run(
+            store,
+            "E00",
+            V3_ASSESS,
+            artifact_contract=ArtifactContract(
+                rules={
+                    "oof.npy": ArraySchema((3,), "float64", finite="masked"),
+                    "extra.bin": lambda p: {"extra.bin": file_sha256(p)},
+                    "metrics.json": JsonSchema(required_keys=("score",)),
+                }
+            ),
+            reconcilers={"metrics.json": lambda _: {"score": 0.0}},
+            valid_masks={"oof.npy": V3_VALID_MASK},
+            audit_mode="custom_audit",
+        )
+        assert custom_rep.level == "custom_audited"
+        assert "published_contract_reverification" in custom_rep.unverified_aspects
+    finally:
+        sys.path.remove(str(tmp_path))
+
+
+def test_b3_p1_2_cv_and_export_and_reaudit_reject_mid_execution_contract_mutations(
+    tmp_path: Path,
+) -> None:
+    global _b3_mutator_hook
+    _write_v3_marker(tmp_path)
+    store = RunStore(tmp_path)
+    source = _v3_source(tmp_path)
+    plan = SelectionPlan(("E00",), configuration={"variants": {"E00": "base"}})
+
+    def _run_cv_mutation(case_name: str) -> None:
+        global _b3_mutator_hook
+        v_settings: dict[str, object] = {"strict": True}
+        r_settings: dict[str, object] = {"mode": "exact"}
+        tolerances: dict[str, float] = {"score": 1e-9}
+        policy = ReconciliationPolicy(tolerances=tolerances)
+        vc = ValidatorContract(
+            validator_id="mut_val",
+            source=_qg_contract_source(),
+            validate=_b3_mutating_validator,
+            settings=v_settings,
+        )
+        rc = ReconcilerContract(
+            reconciler_id="mut_rec",
+            source=_qg_contract_source(),
+            build_expected=_b3_mutating_reconciler,
+            settings=r_settings,
+            policy=policy,
+        )
+        rules: dict[str, ArtifactRule] = {
+            "oof.npy": ArraySchema((3,), "float64", finite="masked", min_value=0.0, max_value=10.0),
+            "extra.bin": vc,
+            "metrics.json": JsonSchema(required_keys=("score",)),
+        }
+        roles: dict[
+            str, Literal["model", "submission", "holdout_prediction", "holdout_evidence", "other"]
+        ] = {
+            "extra.bin": "other",
+        }
+        contract = ArtifactContract(rules=rules, roles=roles)
+        mask = np.array([False, True, True], dtype=bool)
+        masks: dict[str, np.ndarray[Any, Any]] = {"oof.npy": mask}
+        reconcilers: dict[str, ReconcilerContract] = {"metrics.json": rc}
+
+        def _mutate() -> None:
+            if case_name == "rules_in_write":
+                rules["oof.npy"] = ArraySchema((3,), "float64", finite="allow_nan")
+            elif case_name == "roles_in_write":
+                roles["extra.bin"] = "submission"
+            elif case_name == "valid_mask_array_in_write":
+                mask[0] = True
+            elif case_name == "valid_masks_dict_in_write":
+                masks["oof.npy"] = np.array([True, True, True], dtype=bool)
+            elif case_name == "tolerances_in_validator":
+                tolerances["score"] = 1.0
+            elif case_name == "validator_settings_in_validator":
+                v_settings["strict"] = False
+            elif case_name == "reconciler_settings_in_reconciler":
+                r_settings["mode"] = "relaxed"
+            elif case_name == "reconcilers_dict_in_reconciler":
+                reconcilers.pop("metrics.json", None)
+
+        in_write = case_name.endswith("_in_write")
+        _b3_mutator_hook = None if in_write else _mutate
+
+        def _write(p: Path) -> None:
+            if in_write:
+                _mutate()
+            np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64))
+            (p / "extra.bin").write_bytes(b"payload")
+            (p / "metrics.json").write_text('{"score": 0.0}', encoding="utf-8")
+
+        try:
+            with (
+                reserve_cv(store, "E00", source, {}, plan) as (res, start),
+                pytest.raises(ValueError, match="意味的契約"),
+            ):
+                publish_gated_cv(
+                    store,
+                    res,
+                    _v3_record("E00"),
+                    _write,
+                    source=source,
+                    before_training=start,
+                    assess=V3_ASSESS,
+                    artifact_contract=contract,
+                    reconcilers=reconcilers,
+                    valid_masks=masks,
+                )
+        finally:
+            _b3_mutator_hook = None
+
+    for case in (
+        "rules_in_write",
+        "roles_in_write",
+        "valid_mask_array_in_write",
+        "valid_masks_dict_in_write",
+        "tolerances_in_validator",
+        "validator_settings_in_validator",
+        "reconciler_settings_in_reconciler",
+        "reconcilers_dict_in_reconciler",
+    ):
+        _run_cv_mutation(case)
+
+    assert store.records() == []
+    assert store.orphans() == []
+
+    # 正常対照: 変更なしなら CV 公開成功
+    v_ok_settings: dict[str, object] = {"strict": True}
+    r_ok_settings: dict[str, object] = {"mode": "exact"}
+    ok_tolerances: dict[str, float] = {"score": 1e-9}
+    ok_vc = ValidatorContract(
+        validator_id="mut_val",
+        source=_qg_contract_source(),
+        validate=_b3_mutating_validator,
+        settings=v_ok_settings,
+    )
+    ok_rc = ReconcilerContract(
+        reconciler_id="mut_rec",
+        source=_qg_contract_source(),
+        build_expected=_b3_mutating_reconciler,
+        settings=r_ok_settings,
+        policy=ReconciliationPolicy(tolerances=ok_tolerances),
+    )
+    ok_contract = ArtifactContract(
+        rules={
+            "oof.npy": ArraySchema((3,), "float64", finite="masked", min_value=0.0, max_value=10.0),
+            "extra.bin": ok_vc,
+            "metrics.json": JsonSchema(required_keys=("score",)),
+        }
+    )
+    ok_mask = np.array([False, True, True], dtype=bool)
+    ok_reconcilers: dict[str, ReconcilerContract] = {"metrics.json": ok_rc}
+
+    def _write_clean_cv(p: Path) -> None:
+        np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64))
+        (p / "extra.bin").write_bytes(b"payload")
+        (p / "metrics.json").write_text('{"score": 0.0}', encoding="utf-8")
+
+    with reserve_cv(store, "E00", source, {}, plan) as (res, start):
+        publish_gated_cv(
+            store,
+            res,
+            _v3_record("E00"),
+            _write_clean_cv,
+            source=source,
+            before_training=start,
+            assess=V3_ASSESS,
+            artifact_contract=ok_contract,
+            reconcilers=ok_reconcilers,
+            valid_masks={"oof.npy": ok_mask},
+        )
+
+    # published_contract 再監査の途中で契約が改変される異常対照（CV）
+    def _mutate_cv_val_settings() -> None:
+        v_ok_settings["strict"] = False
+
+    def _clear_cv_reconcilers() -> None:
+        ok_reconcilers.clear()
+
+    try:
+        _b3_mutator_hook = _mutate_cv_val_settings
+        with pytest.raises(ValueError, match="ArtifactContract"):
+            audit_cv_run(
+                store,
+                "E00",
+                V3_ASSESS,
+                artifact_contract=ok_contract,
+                reconcilers=ok_reconcilers,
+                valid_masks={"oof.npy": ok_mask},
+                require_level="semantic_reverified",
+            )
+        v_ok_settings["strict"] = True
+
+        _b3_mutator_hook = _clear_cv_reconcilers
+        with pytest.raises(ValueError, match="reconcilers"):
+            audit_cv_run(
+                store,
+                "E00",
+                V3_ASSESS,
+                artifact_contract=ok_contract,
+                reconcilers=ok_reconcilers,
+                valid_masks={"oof.npy": ok_mask},
+                require_level="semantic_reverified",
+            )
+        ok_reconcilers["metrics.json"] = ok_rc
+    finally:
+        _b3_mutator_hook = None
+
+    # export 公開経路での write 中 / validator 中の契約改変も拒否され未公開となること
+    receipt = tmp_path / "selection.json"
+    write_selection(receipt, select_runs(store, plan, V3_ASSESS))
+
+    exp_v_settings: dict[str, object] = {"strict": True}
+    exp_rules: dict[str, ArtifactRule] = {
+        "submission.csv": TableSchema(columns=("id", "target"), id_column="id"),
+        "extra.dat": ValidatorContract(
+            validator_id="exp_val",
+            source=_qg_contract_source(),
+            validate=_b3_mutating_validator,
+            settings=exp_v_settings,
+        ),
+        "metrics.json": JsonSchema(required_keys=("score",)),
+    }
+    exp_contract = ArtifactContract(rules=exp_rules, roles={"submission.csv": "submission"})
+    exp_rc = ReconcilerContract(
+        reconciler_id="exp_rec",
+        source=_qg_contract_source(),
+        build_expected=_b3_mutating_reconciler,
+    )
+
+    def _write_mutating_export(out_dir: Path, _winner: ExperimentRecord) -> None:
+        exp_v_settings["strict"] = False
+        (out_dir / "submission.csv").write_text("id,target\n1,5.0\n", encoding="utf-8")
+        (out_dir / "extra.dat").write_bytes(b"ok")
+        (out_dir / "metrics.json").write_text('{"score": 0.0}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="意味的契約"):
+        publish_export(
+            store,
+            "final",
+            plan=plan,
+            receipt=receipt,
+            assess=V3_ASSESS,
+            source=source,
+            write=_write_mutating_export,
+            required_outputs=("submission.csv", "extra.dat", "metrics.json"),
+            validate_outputs=lambda _: None,
+            artifact_contract=exp_contract,
+            reconcilers={"metrics.json": exp_rc},
+        )
+    exp_v_settings["strict"] = True
+
+    def _write_clean_export(out_dir: Path, _winner: ExperimentRecord) -> None:
+        (out_dir / "submission.csv").write_text("id,target\n1,5.0\n", encoding="utf-8")
+        (out_dir / "extra.dat").write_bytes(b"ok")
+        (out_dir / "metrics.json").write_text('{"score": 0.0}', encoding="utf-8")
+
+    def _mutate_exp_val_settings() -> None:
+        exp_v_settings["strict"] = False
+
+    try:
+        _b3_mutator_hook = _mutate_exp_val_settings
+        with pytest.raises(ValueError, match="意味的契約"):
+            publish_export(
+                store,
+                "final",
+                plan=plan,
+                receipt=receipt,
+                assess=V3_ASSESS,
+                source=source,
+                write=_write_clean_export,
+                required_outputs=("submission.csv", "extra.dat", "metrics.json"),
+                validate_outputs=lambda _: None,
+                artifact_contract=exp_contract,
+                reconcilers={"metrics.json": exp_rc},
+            )
+    finally:
+        _b3_mutator_hook = None
+        exp_v_settings["strict"] = True
+
+    export_store = RunStore(tmp_path / "outputs" / "exports")
+    assert export_store.records() == []
+    assert export_store.orphans() == []
+
+    # 正常対照: 変更なしなら export 公開成功 + published_contract 再監査での途中改変を拒否
+    publish_export(
+        store,
+        "final",
+        plan=plan,
+        receipt=receipt,
+        assess=V3_ASSESS,
+        source=source,
+        write=_write_clean_export,
+        required_outputs=("submission.csv", "extra.dat", "metrics.json"),
+        validate_outputs=lambda _: None,
+        artifact_contract=exp_contract,
+        reconcilers={"metrics.json": exp_rc},
+    )
+    try:
+        _b3_mutator_hook = _mutate_exp_val_settings
+        with pytest.raises(ValueError, match="ArtifactContract"):
+            audit_export(
+                export_store,
+                "final",
+                artifact_contract=exp_contract,
+                reconcilers={"metrics.json": exp_rc},
+                require_level="semantic_reverified",
+            )
+    finally:
+        _b3_mutator_hook = None
+        exp_v_settings["strict"] = True
+
+
+def test_b3_p2_2_v3_published_competition_blocks_low_level_after_marker_delete_and_preserves_v1_v2_v3(
+    tmp_path: Path,
+) -> None:
+    # ケース 1 & 2: v3 コンペ
+    v3_dir = tmp_path / "v3_comp"
+    v3_dir.mkdir()
+    marker = _write_v3_marker(v3_dir)
+    store = RunStore(v3_dir)
+    source = _v3_source(v3_dir)
+    plan = SelectionPlan(("E00",), configuration={"variants": {"E00": "base"}})
+
+    # ケース 1: マーカー存在時に低レベル reserve -> マーカー削除 -> 低レベル publish -> 拒否
+    with store.reserve("E00") as res:
+        marker.unlink()
+        with pytest.raises(ValueError, match="publish_gated_cv"):
+            store.publish(
+                res,
+                _v3_record("E00"),
+                lambda p: np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64)),
+            )
+    assert store.records() == []
+
+    # 正常な v3 公開
+    _write_v3_marker(v3_dir)
+    with reserve_cv(store, "E00", source, {}, plan) as (res, start):
+        publish_gated_cv(
+            store,
+            res,
+            _v3_record("E00"),
+            lambda p: np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0], dtype=np.float64)),
+            source=source,
+            before_training=start,
+            assess=V3_ASSESS,
+            artifact_contract=_cv_contract(),
+            valid_masks={"oof.npy": V3_VALID_MASK},
+        )
+
+    # ケース 2: v3 run 公開済みコンペでマーカーを削除し、低レベル reserve / publish -> 拒否
+    marker.unlink()
+    with pytest.raises(ValueError, match=r"quality-gates\.toml"), store.reserve("E01"):
+        pass
+    export_store = RunStore(v3_dir / "outputs" / "exports")
+    with pytest.raises(ValueError, match=r"quality-gates\.toml"), export_store.reserve("final"):
+        pass
+    assert [r.run_id for r in store.records()] == ["E00"]
+
+    # ケース 3: 正常な v1 / v2 公開経路が引き続き動作すること
+    for ver in (1, 2):
+        comp = tmp_path / f"v{ver}_comp"
+        comp.mkdir()
+        (comp / QUALITY_GATE_MARKER).write_text(f"version = {ver}\n", encoding="utf-8")
+        (comp / "model.py").write_text("M = 1\n", encoding="utf-8")
+        s = RunStore(comp)
+        src = SourceSpec(
+            comp,
+            ("model.py",),
+            {"ver": ver},
+            execution=ExecutionContract(V3_DATA_HASH, {"recipe": "v2"}) if ver == 2 else None,
+        )
+        p = SelectionPlan(("E00",), configuration={"variants": {"E00": "a"}}) if ver == 2 else None
+        rec = _v3_record("E00") if ver == 2 else _record("E00")
+        assess_fn = V3_ASSESS if ver == 2 else ASSESS
+        with reserve_cv(s, "E00", src, {}, p) as (r, st):
+            publish_gated_cv(
+                s,
+                r,
+                rec,
+                lambda out: np.save(out / "oof.npy", np.array([np.nan, 5.0, 5.0])),
+                source=src,
+                before_training=st,
+                assess=assess_fn,
+            )
+        assert [row.run_id for row in s.records()] == ["E00"]

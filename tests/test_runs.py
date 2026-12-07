@@ -273,3 +273,44 @@ def test_input_hashes_name_the_source_run(tmp_path: Path) -> None:
     hashes = store.input_hashes("E00", "oof.npy")
 
     assert hashes == {"E00/oof.npy": store.record("E00").artifacts["oof.npy"]}
+
+
+def test_b3_p2_2_reserve_while_gated_rejects_low_level_publish_after_marker_removed(
+    tmp_path: Path,
+) -> None:
+    marker = tmp_path / "quality-gates.toml"
+    marker.write_text("version = 3\n", encoding="utf-8")
+    store = RunStore(tmp_path)
+
+    # ケース 1: v3 マーカー存在時に予約し、その後マーカーを削除して低レベル publish -> 拒否
+    with store.reserve("E00") as res:
+        assert res.gate_mode == "cv"
+        marker.unlink()
+        with pytest.raises(ValueError, match="publish_gated_cv"):
+            store.publish(
+                res,
+                BASELINE,
+                lambda out: np.save(out / "oof.npy", np.zeros((3, 2))),
+            )
+
+    assert store.records() == []
+    assert store.orphans() == []
+
+    # export store でも同様に、予約後にマーカー削除して低レベル publish -> 拒否
+    def _write_sub(out: Path) -> None:
+        (out / "sub.csv").write_text("id,y\n1,0\n", encoding="utf-8")
+
+    marker.write_text("version = 3\n", encoding="utf-8")
+    export_store = RunStore(tmp_path / "outputs" / "exports")
+    with export_store.reserve("final") as exp_res:
+        assert exp_res.gate_mode == "export"
+        marker.unlink()
+        with pytest.raises(ValueError, match="publish_export"):
+            export_store.publish(
+                exp_res,
+                replace(BASELINE, run_id="final"),
+                _write_sub,
+            )
+
+    assert export_store.records() == []
+    assert export_store.orphans() == []

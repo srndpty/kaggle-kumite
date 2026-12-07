@@ -1,7 +1,13 @@
+import functools
+import importlib.util
 import json
+import subprocess
+import sys
 import threading
 import time
+from collections.abc import Mapping
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -22,7 +28,9 @@ from kumite.contracts import (
     TableSchema,
     ValidatorContract,
     audit_analysis_bundle,
+    canonical_sha256,
     reconcile_json_evidence,
+    reconciler_contracts_snapshot,
     stage_pinned_files,
     validate_artifact_dir,
     validate_artifact_file,
@@ -39,6 +47,18 @@ from kumite.source_audit import imported_top_level_modules
 
 def _sha_dummy(ch: str = "a") -> str:
     return ch * 64
+
+
+def _validate_named_file(path: Path) -> dict[str, str]:
+    return {path.name: file_sha256(path)}
+
+
+def _reconcile_empty(_directory: Path) -> dict[str, object]:
+    return {}
+
+
+def _test_contract_source() -> SourceSpec:
+    return SourceSpec(Path(__file__).parent, (Path(__file__).name,), {})
 
 
 # --- G301: Artifact Schema Contract ---
@@ -874,9 +894,9 @@ def test_p2_1_derived_asset_contract_snapshot_includes_full_output_schema_and_va
             rules={
                 "feat.npy": ValidatorContract(
                     validator_id="custom_v1",
-                    source_sha256=_sha_dummy("1"),
+                    source=_test_contract_source(),
                     settings={"strict": True},
-                    validate=lambda p: {"feat.npy": file_sha256(p)},
+                    validate=_validate_named_file,
                 )
             }
         ),
@@ -884,9 +904,9 @@ def test_p2_1_derived_asset_contract_snapshot_includes_full_output_schema_and_va
             rules={
                 "feat.npy": ValidatorContract(
                     validator_id="custom_v1",
-                    source_sha256=_sha_dummy("1"),
+                    source=_test_contract_source(),
                     settings={"strict": False},
-                    validate=lambda p: {"feat.npy": file_sha256(p)},
+                    validate=_validate_named_file,
                 )
             }
         ),
@@ -1016,9 +1036,9 @@ def test_p2_2_derived_asset_store_rejects_mid_compute_mutations_and_preserves_pr
             rules={
                 "scores.npy": ValidatorContract(
                     validator_id="scores_v1",
-                    source_sha256=_sha_dummy("2"),
+                    source=_test_contract_source(),
                     settings=mutable_validator_cfg,
-                    validate=lambda p: {"scores.npy": file_sha256(p)},
+                    validate=_validate_named_file,
                 )
             }
         ),
@@ -1300,14 +1320,337 @@ def test_p2_7_reconcile_json_evidence_exact_large_integers_and_int_float_rules(
     # ReconcilerContract の指紋が settings や policy の変更を識別すること
     r1 = ReconcilerContract(
         reconciler_id="rec_a",
-        source_sha256=_sha_dummy("1"),
-        build_expected=lambda _p: {},
+        source=_test_contract_source(),
+        build_expected=_reconcile_empty,
         settings={"k": 1},
     )
     r2 = ReconcilerContract(
         reconciler_id="rec_a",
-        source_sha256=_sha_dummy("1"),
-        build_expected=lambda _p: {},
+        source=_test_contract_source(),
+        build_expected=_reconcile_empty,
         settings={"k": 2},
     )
     assert r1.snapshot() != r2.snapshot()
+
+
+# --- Phase B.3: P1-1 / P2-1 契約検証テスト ---
+
+
+def _load_temp_module(module_name: str, file_path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(module_name, None)
+    return mod
+
+
+def test_b3_p1_1_validator_and_reconciler_effective_contract_and_cross_process(
+    tmp_path: Path,
+) -> None:
+    helper_py = tmp_path / "helper_dep.py"
+    helper_py.write_text("FACTOR = 1\n", encoding="utf-8")
+    validators_py = tmp_path / "my_validators.py"
+    validators_py.write_text(
+        "from pathlib import Path\n"
+        "import helper_dep\n"
+        "from kumite.provenance import file_sha256\n\n"
+        "def val_a(path: Path, thresh: float = 1.0, *, mode: str = 'strict') -> dict[str, str]:\n"
+        "    _ = (thresh, mode, helper_dep.FACTOR)\n"
+        "    return {path.name: file_sha256(path)}\n\n"
+        "def val_b(path: Path, thresh: float = 1.0, *, mode: str = 'strict') -> dict[str, str]:\n"
+        "    _ = (thresh, mode, helper_dep.FACTOR)\n"
+        "    return {path.name: file_sha256(path)}\n\n"
+        "def rec_a(directory: Path, scale: int = 1) -> dict[str, object]:\n"
+        "    return {'scale': scale * helper_dep.FACTOR, 'dir': directory.name}\n\n"
+        "def rec_b(directory: Path, scale: int = 1) -> dict[str, object]:\n"
+        "    return {'scale': scale * helper_dep.FACTOR, 'dir': directory.name}\n",
+        encoding="utf-8",
+    )
+
+    sys.path.insert(0, str(tmp_path))
+    try:
+        mod = _load_temp_module("b3_val_mod_1", validators_py)
+        val_a = mod.val_a
+        val_b = mod.val_b
+        rec_a = mod.rec_a
+        rec_b = mod.rec_b
+
+        # 依存ソース helper_dep.py を SourceSpec から漏らすと静的 import 監査で拒否
+        incomplete_source = SourceSpec(tmp_path, ("my_validators.py",), {})
+        with pytest.raises(ValueError, match="import"):
+            ValidatorContract(validator_id="v1", source=incomplete_source, validate=val_a)
+
+        # 正常対照: 定義ファイル + 依存モジュールを含めた SourceSpec で決定的指紋を構築
+        source = SourceSpec(tmp_path, ("my_validators.py", "helper_dep.py"), {"env": "test"})
+        vc_a = ValidatorContract(
+            validator_id="v1", source=source, validate=val_a, settings={"limit": 10}
+        )
+        rc_a = ReconcilerContract(
+            reconciler_id="r1", source=source, build_expected=rec_a, settings={"ver": 1}
+        )
+        sha_vc_a = canonical_sha256(vc_a.snapshot())
+        sha_rc_a = canonical_sha256(rc_a.snapshot())
+
+        # 異常対照 1: 同じ validator_id / reconciler_id・同じ SourceSpec で実際の検証器だけ差し替え -> 指紋変化
+        vc_b = ValidatorContract(
+            validator_id="v1", source=source, validate=val_b, settings={"limit": 10}
+        )
+        rc_b = ReconcilerContract(
+            reconciler_id="r1", source=source, build_expected=rec_b, settings={"ver": 1}
+        )
+        assert canonical_sha256(vc_b.snapshot()) != sha_vc_a
+        assert canonical_sha256(rc_b.snapshot()) != sha_rc_a
+
+        # 異常対照 2a: 実効設定（settings）を変更 -> 指紋変化
+        vc_cfg = ValidatorContract(
+            validator_id="v1", source=source, validate=val_a, settings={"limit": 20}
+        )
+        rc_cfg = ReconcilerContract(
+            reconciler_id="r1", source=source, build_expected=rec_a, settings={"ver": 2}
+        )
+        assert canonical_sha256(vc_cfg.snapshot()) != sha_vc_a
+        assert canonical_sha256(rc_cfg.snapshot()) != sha_rc_a
+
+        # 異常対照 2b: デフォルト引数（位置・キーワード）を変更 -> 指紋変化
+        validators_py.write_text(
+            validators_py.read_text(encoding="utf-8").replace(
+                "thresh: float = 1.0", "thresh: float = 9.0"
+            ),
+            encoding="utf-8",
+        )
+        mod_def = _load_temp_module("b3_val_mod_def", validators_py)
+        vc_def = ValidatorContract(
+            validator_id="v1", source=source, validate=mod_def.val_a, settings={"limit": 10}
+        )
+        assert canonical_sha256(vc_def.snapshot()) != sha_vc_a
+        # 元に戻して kwdefault 変更も確認
+        validators_py.write_text(
+            validators_py.read_text(encoding="utf-8").replace(
+                "thresh: float = 9.0", "thresh: float = 1.0"
+            ),
+            encoding="utf-8",
+        )
+        validators_py.write_text(
+            validators_py.read_text(encoding="utf-8").replace(
+                "mode: str = 'strict'", "mode: str = 'loose'"
+            ),
+            encoding="utf-8",
+        )
+        mod_kw = _load_temp_module("b3_val_mod_kw", validators_py)
+        vc_kw = ValidatorContract(
+            validator_id="v1", source=source, validate=mod_kw.val_a, settings={"limit": 10}
+        )
+        assert canonical_sha256(vc_kw.snapshot()) != sha_vc_a
+        # 元に戻す
+        validators_py.write_text(
+            validators_py.read_text(encoding="utf-8").replace(
+                "mode: str = 'loose'", "mode: str = 'strict'"
+            ),
+            encoding="utf-8",
+        )
+        mod_restored = _load_temp_module("b3_val_mod_restored", validators_py)
+        assert (
+            canonical_sha256(
+                ValidatorContract(
+                    validator_id="v1",
+                    source=source,
+                    validate=mod_restored.val_a,
+                    settings={"limit": 10},
+                ).snapshot()
+            )
+            == sha_vc_a
+        )
+
+        # 異常対照 3: 依存ソース（helper_dep.py）を変更 -> 検証器本体を変えなくても指紋変化
+        helper_py.write_text("FACTOR = 2\n", encoding="utf-8")
+        assert canonical_sha256(vc_a.snapshot()) != sha_vc_a
+        assert canonical_sha256(rc_a.snapshot()) != sha_rc_a
+        helper_py.write_text("FACTOR = 1\n", encoding="utf-8")
+        assert canonical_sha256(vc_a.snapshot()) == sha_vc_a
+        assert canonical_sha256(rc_a.snapshot()) == sha_rc_a
+
+        # 異常対照 4: 別プロセスで同一の固定契約を構築 -> 決定的に同一指紋
+        child_script = (
+            "import importlib.util, json, sys\n"
+            "from pathlib import Path\n"
+            "from kumite.contracts import ReconcilerContract, ValidatorContract, canonical_sha256\n"
+            "from kumite.quality_gates import SourceSpec\n"
+            f"root = Path({str(tmp_path)!r})\n"
+            "sys.path.insert(0, str(root))\n"
+            "spec = importlib.util.spec_from_file_location('proc_mod', root / 'my_validators.py')\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(mod)\n"
+            "source = SourceSpec(root, ('my_validators.py', 'helper_dep.py'), {'env': 'test'})\n"
+            "vc = ValidatorContract(validator_id='v1', source=source, validate=mod.val_a, settings={'limit': 10})\n"
+            "rc = ReconcilerContract(reconciler_id='r1', source=source, build_expected=mod.rec_a, settings={'ver': 1})\n"
+            "print(json.dumps({'vc': canonical_sha256(vc.snapshot()), 'rc': canonical_sha256(rc.snapshot())}))\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", child_script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        child_out = json.loads(proc.stdout.strip())
+        assert child_out["vc"] == sha_vc_a
+        assert child_out["rc"] == sha_rc_a
+
+        # 異常対照 5: 追跡不能な動的 callable（lambda・ローカル関数・クロージャ・callable instance・partial・未ラップ関数）を拒否
+        captured = 42
+
+        def _local_closure(path: Path) -> dict[str, str]:
+            return {f"{path.name}_{captured}": file_sha256(path)}
+
+        class _StatefulCallable:
+            def __init__(self, flag: bool) -> None:
+                self.flag = flag
+
+            def __call__(self, path: Path) -> Mapping[str, str]:
+                return {path.name: file_sha256(path)}
+
+        with pytest.raises(ValueError, match="lambda"):
+            ValidatorContract(
+                validator_id="bad_lam",
+                source=source,
+                validate=lambda p: {p.name: file_sha256(p)},
+            )
+        with pytest.raises(ValueError, match="ローカル関数"):
+            ValidatorContract(validator_id="bad_local", source=source, validate=_local_closure)
+        with pytest.raises(ValueError, match="モジュールトップレベル"):
+            ValidatorContract(
+                validator_id="bad_inst", source=source, validate=_StatefulCallable(True)
+            )
+        with pytest.raises(ValueError, match="モジュールトップレベル"):
+            ValidatorContract(
+                validator_id="bad_partial",
+                source=source,
+                validate=functools.partial(val_a, thresh=2.0),
+            )
+        # 定義ファイルが SourceSpec に含まれていない関数を拒否
+        other_source = SourceSpec(tmp_path, ("helper_dep.py",), {})
+        with pytest.raises(ValueError, match="定義ファイル"):
+            ValidatorContract(validator_id="wrong_src", source=other_source, validate=val_a)
+        # ArtifactContract.snapshot / TableSchema.snapshot / reconciler_contracts_snapshot は未ラップ関数を拒否
+        with pytest.raises(ValueError, match="ValidatorContract"):
+            ArtifactContract(rules={"a.bin": val_a}).snapshot()
+        with pytest.raises(ValueError, match="ValidatorContract"):
+            TableSchema(columns=("id",), custom_validator=val_a).snapshot()
+        with pytest.raises(ValueError, match="ReconcilerContract"):
+            reconciler_contracts_snapshot({"m.json": rec_a})
+    finally:
+        sys.path.remove(str(tmp_path))
+
+
+def test_b3_p2_1_analysis_manifest_forbids_unrecomputable_and_distinguishes_external_outputs(
+    tmp_path: Path,
+) -> None:
+    comp = tmp_path / "comp"
+    comp.mkdir()
+    cv_store = RunStore(comp)
+    with cv_store.reserve("E00") as res:
+        cv_store.publish(
+            res,
+            ExperimentRecord(
+                competition_id="comp",
+                run_id="E00",
+                metric="rmse",
+                greater_is_better=False,
+                data_version="v1",
+                data_hash=_sha_dummy("a"),
+                split_version="v1",
+                split_hash=_sha_dummy("b"),
+                seed=42,
+                hypothesis="h",
+                changed_one_thing="c",
+                model="m",
+                code_version="abc",
+                fold_scores=[0.5],
+                oof_score=0.5,
+            ),
+            lambda out: np.save(out / "oof.npy", np.array([1.0, 2.0], dtype=np.float64)),
+        )
+    oof_sha = cv_store.record("E00").artifacts["oof.npy"]
+    code = comp / "analyze.py"
+    code.write_text("VALUE = 1\n", encoding="utf-8")
+    ext_file = comp / "outputs" / "summary.npy"
+    ext_file.parent.mkdir(parents=True, exist_ok=True)
+    np.save(ext_file, np.array([3.0], dtype=np.float64))
+
+    # 1. external_outputs あり・unrecomputable あり -> analysis_reproduced を拒否し、未検証項目を明記
+    manifest_with_ext = AnalysisManifest(
+        analysis_id="a1",
+        competition_id="comp",
+        input_runs={"E00": {"oof.npy": oof_sha}},
+        code_files={"analyze.py": file_sha256(code)},
+        parameters={"k": 1},
+        results={"mean": 1.5, "skipped_metric": 99.0},
+        external_outputs={"outputs/summary.npy": file_sha256(ext_file)},
+    )
+    bundle_ext = comp / "analysis_ext.json"
+    write_analysis_bundle(bundle_ext, manifest_with_ext)
+
+    partial_policy = ReconciliationPolicy(unrecomputable=frozenset({"skipped_metric"}))
+    with pytest.raises(ValueError, match="unrecomputable"):
+        audit_analysis_bundle(
+            bundle_ext,
+            cv_store=cv_store,
+            repo_root=comp,
+            external_root=comp,
+            recompute=lambda _m: {"mean": 1.5},
+            policy=partial_policy,
+            require_level="analysis_reproduced",
+        )
+
+    partial_rep = audit_analysis_bundle(
+        bundle_ext,
+        cv_store=cv_store,
+        repo_root=comp,
+        external_root=comp,
+        recompute=lambda _m: {"mean": 1.5},
+        policy=partial_policy,
+        require_level="analysis_identity",
+    )
+    assert partial_rep.level == "analysis_identity"
+    assert "results_recomputation_partial" in partial_rep.verified_checks
+    assert "external_outputs_hash" in partial_rep.verified_checks
+    assert "unrecomputable_results:skipped_metric" in partial_rep.unverified_aspects
+    assert "external_outputs_recomputation" in partial_rep.unverified_aspects
+
+    # 2. 全 results を再生成・external_outputs はハッシュ照合のみ -> 外部出力の未再生成を明記して区別
+    repro_with_ext = audit_analysis_bundle(
+        bundle_ext,
+        cv_store=cv_store,
+        repo_root=comp,
+        external_root=comp,
+        recompute=lambda _m: {"mean": 1.5, "skipped_metric": 99.0},
+        require_level="analysis_reproduced",
+    )
+    assert repro_with_ext.level == "analysis_reproduced"
+    assert "results_recomputation" in repro_with_ext.verified_checks
+    assert "external_outputs_hash" in repro_with_ext.verified_checks
+    assert repro_with_ext.unverified_aspects == ("external_outputs_recomputation",)
+
+    # 3. 正常対照: external_outputs なし・unrecomputable なしで全 results 再生成 -> unverified_aspects == ()
+    manifest_pure = AnalysisManifest(
+        analysis_id="a2",
+        competition_id="comp",
+        input_runs={"E00": {"oof.npy": oof_sha}},
+        code_files={"analyze.py": file_sha256(code)},
+        parameters={"k": 1},
+        results={"mean": 1.5},
+    )
+    bundle_pure = comp / "analysis_pure.json"
+    write_analysis_bundle(bundle_pure, manifest_pure)
+    pure_rep = audit_analysis_bundle(
+        bundle_pure,
+        cv_store=cv_store,
+        repo_root=comp,
+        recompute=lambda _m: {"mean": 1.5},
+        require_level="analysis_reproduced",
+    )
+    assert pure_rep.level == "analysis_reproduced"
+    assert pure_rep.unverified_aspects == ()

@@ -87,9 +87,14 @@ def validate_kernel(output: Path, code: str, kernel: str, dataset: str) -> None:
         raise ValueError("重みとコーパスの Dataset が設定されていません")
 
 
+def read_submission(path: Path) -> pd.DataFrame:
+    """提出 CSV を読む。float64 の往復が厳密なことは test_submission_csv_round_trips_exactly で確かめる。"""
+    return pd.read_csv(path)
+
+
 def validate_submission(output: Path, test_path: Path, cache: Path, model_dir: Path) -> None:
     """提出 CSV の id と順序をテストと照合し、保存した学習済み状態から予測し直して一致を見る。"""
-    frame = pd.read_csv(output / "submission.csv")
+    frame = read_submission(output / "submission.csv")
     test = pd.read_csv(test_path)
     if list(frame.columns) != ["id", "generated"]:
         raise ValueError("提出列は id, generated です")

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from data import load_training_table, table_sha256, verify_training_files
-from export import notebook_code, validate_submission
+from export import notebook_code, read_submission, validate_submission
 from features import (
     NLL_FILES,
     cached_nll,
@@ -365,6 +365,16 @@ def test_submission_matches_test_ids(tmp_path) -> None:
             tmp_path / "unused-model",
             "0" * 64,
         )
+
+
+def test_submission_csv_round_trips_exactly(tmp_path) -> None:
+    # validate_submission は保存した CSV と再予測を完全一致で比べるので、書いて読み戻しても値が変わらないこと。
+    rng = np.random.default_rng(56)
+    values = np.concatenate([rng.random(100_000), 10.0 ** rng.uniform(-12, 0, 100_000)])
+    frame = pd.DataFrame({"id": np.arange(len(values)).astype(str), "generated": values})
+    frame.to_csv(tmp_path / "submission.csv", index=False)
+    restored = read_submission(tmp_path / "submission.csv")["generated"].to_numpy(dtype=np.float64)
+    assert np.array_equal(restored, values)
 
 
 def test_model_dir_must_match_pinned_files(tmp_path) -> None:

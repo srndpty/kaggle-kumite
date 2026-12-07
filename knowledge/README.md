@@ -108,3 +108,5 @@
 | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
 | [K072](K072-retrieved-evidence-and-answer-ranking.md) | 仮説 | #057 では BM25 の教科書本文1件で OOF MAP@3 が0.56667から0.49792に低下。正答固有語の一致だけでは改善を判断できなかった |
 | [K073](K073-frozen-nll-across-prompts.md) | 仮説 | #056 の課題分割では、凍結 distilgpt2 の平均 NLL が文字 3–5 gram より OOF AUC +0.05058。ただし Late Private は NLL 0.49414、文字 n-gram 0.63741 で順位が逆転した |
+| [K074](K074-open-set-query-mix.md) | 仮説 | #081 の個体分割はクエリの未知が 0.905、テストは約 0.11〜0.14。内側分割の閾値は格子の上限に張り付き、1 位の割合規則は結合 CV 17.7 倍・Late Private +0.0160 |
+| [K075](K075-crop-before-frozen-embedding.md) | 仮説 | #081 で全身 bbox で切り出してから凍結 ResNet-18 で埋め込むと、既知 MAP 0.1189 → 0.1265、Late Private 0.04969 → 0.06201 |

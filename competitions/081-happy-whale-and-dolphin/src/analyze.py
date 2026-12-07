@@ -17,7 +17,16 @@ from kumite.provenance import file_sha256
 from kumite.runs import RunStore
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNS = ("E00", "E01", "E02", "E03", "E00R")
+RUNS = ("E00", "E01", "E02", "E03", "E00R", "P6A", "P6B", "P6AB")
+PAIRS = (
+    ("E01", "E00"),
+    ("E02", "E00"),
+    ("E03", "E00"),
+    ("P6A", "E00"),
+    ("P6B", "E00"),
+    ("P6AB", "P6A"),
+    ("P6AB", "P6B"),
+)
 ARTIFACTS = ("rankings.npy", "truth.npy", "vocab.json", "names.json")
 BOOTSTRAP = 2000
 SEED = 42
@@ -46,9 +55,11 @@ def compute(_manifest: AnalysisManifest | None = None) -> Mapping[str, object]:
     }
     results: dict[str, object] = {}
     per_query: dict[str, np.ndarray] = {}
+    query_names: dict[str, list[str]] = {}
     for run in RUNS:
         ap, is_new, names = _per_query_ap(ROOT / "outputs" / "runs" / run)
         per_query[run] = ap
+        query_names[run] = names
         known = float(ap[~is_new].mean())
         new = float(ap[is_new].mean())
         entry: dict[str, object] = {
@@ -77,20 +88,40 @@ def compute(_manifest: AnalysisManifest | None = None) -> Mapping[str, object]:
                     }
             entry["known_map_by_species_n50"] = by_species
         results[run] = entry
-    # E01 - E00 などのペア差。クエリ行を復元抽出する（fold は学習データが重なるので独立ではない）。
+    # ペア差。クエリ行を復元抽出する（fold は学習データが重なるので独立ではない）。
     rng = np.random.Generator(np.random.PCG64(SEED))
     n = len(per_query["E00"])
     draws = rng.integers(0, n, size=(BOOTSTRAP, n))
     paired: dict[str, object] = {}
-    for run in ("E01", "E02", "E03"):
-        diff = per_query[run] - per_query["E00"]
+    for run, base in PAIRS:
+        if query_names[run] != query_names[base]:
+            raise ValueError(f"{run} と {base} のクエリの並びが違います")
+        diff = per_query[run] - per_query[base]
         sample = diff[draws].mean(axis=1)
-        paired[f"{run}-E00"] = {
+        paired[f"{run}-{base}"] = {
             "mean": float(diff.mean()),
             "ci95": [float(np.quantile(sample, 0.025)), float(np.quantile(sample, 0.975))],
         }
     results["paired_bootstrap"] = paired
+    results["full_embedding_regeneration"] = _regeneration()
     return results
+
+
+def _generations() -> list[Path]:
+    return sorted(
+        (ROOT / "outputs" / "cache" / "embeddings" / "generations").glob("*/files/embeddings.npy")
+    )
+
+
+def _regeneration() -> dict[str, object]:
+    """E00 と P6 で別々に作った画像全体の埋め込みが一致するか。"""
+    matrices = [np.load(path) for path in _generations()]
+    if len(matrices) != 2:
+        raise ValueError(f"画像全体の埋め込みの世代が 2 つではありません: {len(matrices)}")
+    return {
+        "generations": len(matrices),
+        "max_abs_diff": float(np.max(np.abs(matrices[0] - matrices[1]))),
+    }
 
 
 def _manifest(results: Mapping[str, object]) -> AnalysisManifest:
@@ -108,7 +139,10 @@ def _manifest(results: Mapping[str, object]) -> AnalysisManifest:
         },
         parameters={"bootstrap": BOOTSTRAP, "seed": SEED, "dummy_new_share": DUMMY_NEW_SHARE},
         results=results,
-        external_outputs={"data/train.csv": file_sha256(ROOT / "data" / "train.csv")},
+        external_outputs={
+            "data/train.csv": file_sha256(ROOT / "data" / "train.csv"),
+            **{path.relative_to(ROOT).as_posix(): file_sha256(path) for path in _generations()},
+        },
     )
 
 

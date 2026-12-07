@@ -50,6 +50,11 @@
   - 同じ文字 n-gram の全量学習（E00-d1、E03 と共通）の Late Private は 0.63741。CV との差は課題分割 0.280、ランダム分割 0.362。課題分割で差は縮むが、大半は残る
   - 課題分割で選んだ凍結 NLL（OOF 0.96844）は Late Private 0.49414 で、CV の順位（NLL > 文字 n-gram）は外部評価で逆転した
 
+- #081 Happywhale（個体識別の検索、MAP@5。凍結 ResNet-18 の最大コサイン類似度）
+  - 同じ E00 を、個体を単位にした 3 fold と、画像単位の種で層化した 3 fold で採点した。既知クエリの MAP は個体分割 0.1189（3,158 件）、画像分割 0.1529（39,247 件）。結合 MAP は 0.01131 と 0.11759
+  - 2 つの分割はクエリの構成が違う（未知の割合 0.905 と 0.231、個体分割の既知クエリは個体の最後の 1 枚だけ）。結合 MAP の 10 倍の差の大半はこの構成の違いで、既知 MAP の差 0.034 もギャラリーの枚数の違いを含む。同じ個体の別画像の記憶だけに帰属しない
+  - 選定した E00 の Late は Public 0.09117 / Private 0.04969。既知 MAP をテストの未知割合で重み付けした値は、個体分割 0.1054 / 0.1026、画像分割 0.1357 / 0.1320 で、個体分割の方が Late に近い（K074）
+
 ## 適用条件
 
 - グループの中の行がほぼ重複していて（動画のコマ、同じ患者の複数枚など）、test のグループが学習と重ならない場合
@@ -81,3 +86,4 @@
 | [#050 CommonLit](../competitions/050-commonlit-evaluate-student-summaries/experiments.jsonl) | E00・E04 | 行単位ランダム分割の OOF MCRMSE は課題分割より 0.12768 低い |
 | [#094 OpenVaccine](../competitions/094-stanford-covid-vaccine/experiments.jsonl) | E00・E00R | ランダム分割の OOF MCRMSE は類似配列クラスタ分割より 0.02053 低い。外部評価はほぼ同じ |
 | [#056 生成文検出](../competitions/056-llm-detect-ai-generated-text/experiments.jsonl) | E00・E03・E00-d1・E02-r3 | 同じ文字 n-gram で、ランダム分割の OOF AUC は課題分割より 0.08202 高い。Late Private 0.63741 との差は課題分割でも 0.280 残り、課題分割で選んだ NLL は Private 0.49414 で順位が逆転した |
+| [#081 Happywhale](../competitions/081-happy-whale-and-dolphin/experiments.jsonl) | E00・E00R、`analysis/p7.json` | 既知 MAP は画像分割 0.1529、個体分割 0.1189。テストの未知割合で重み付けすると個体分割の方が Late に近い |

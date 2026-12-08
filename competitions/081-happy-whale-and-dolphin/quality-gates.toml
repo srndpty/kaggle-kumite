@@ -1,0 +1,22 @@
+# 学習前に確定した Quality Gate 契約。未確認の初期値から、このコンペの実験設計へ変えてある。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# 背びれなどの写真を凍結した画像埋め込みにする。
+task_family = "vision"
+# ImageNet の ResNet-18 重みをローカルに固定して照合する。
+uses_external_assets = true
+uses_pretrained_model = true
+# 同じ埋め込みを全実験で使う。生成契約つきのキャッシュに置く。
+uses_derived_cache = true
+# 上位5件・未知個体の閾値・種による候補制限は、類似度の後段である。
+has_postprocessing = true
+# ローカルと Kaggle で別の推論経路は持たない。
+has_dual_execution_path = false
+# 公式の Late Submission が開いている。ホールドアウト代替は使わない。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = []

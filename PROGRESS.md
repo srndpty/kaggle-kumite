@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-07
+更新日 2026-12-08
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -9,11 +9,11 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 51 |
+| 完了 | 52 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 45 |
+| 未着手 | 44 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -122,7 +122,7 @@
 | 078 | HuBMAP + HPA - Hacking the Human Body | 未着手 | — |
 | 079 | HuBMAP - Hacking the Human Vasculature | 未着手 | — |
 | 080 | UW-Madison GI Tract Image Segmentation | 未着手 | — |
-| 081 | Happywhale - Whale and Dolphin Identification | 未着手 | — |
+| 081 | [Happywhale - Whale and Dolphin Identification](competitions/081-happy-whale-and-dolphin/README.md) | 完了 | E00 の OOF MAP@5 0.01131、F00 の Late Private 0.04969。P6 診断の P6AB は Private 0.07625。 |
 | 082 | Google Research - Identify Contrails to Reduce Global Warming | 未着手 | — |
 
 ## F. 音声・波形・センサ（10）

@@ -94,6 +94,83 @@ def test_gate_selects_the_threshold_rule(tmp_path: Path) -> None:
     assert "test_0.jpg" in submission
 
 
+def test_attempt_appends_a_new_run_id(tmp_path: Path) -> None:
+    """レシピ名は規則のまま、run_id と export だけを試行名付きで追記する。"""
+    root = _stage(tmp_path)
+    frame, embeddings = _orthogonal_frame()
+    inputs = _inputs(root, frame, _weights(tmp_path), "orthogonal-fixture")
+    assert publish_suite(inputs, embeddings) == "E01"
+    log = (root / "experiments.jsonl").read_bytes()
+    receipt = (root / "outputs" / "selection.json").read_bytes()
+    assert publish_suite(inputs, embeddings, attempt="r2") == "E01-r2"
+    assert (root / "experiments.jsonl").read_bytes().startswith(log)
+    assert (root / "outputs" / "selection.json").read_bytes() == receipt
+    store = RunStore(root)
+    rerun = store.record("E01-r2")
+    assert rerun.params["variant"] == "E01"
+    assert rerun.hypothesis == store.record("E01").hypothesis
+    diagnostic = store.record("E00R-r2")
+    assert diagnostic.params["variant"] == "E00"
+    assert diagnostic.hypothesis == store.record("E00R").hypothesis
+    assert diagnostic.hypothesis != store.record("E00").hypothesis
+    exports = RunStore(root / "outputs" / "exports").runs_dir
+    assert (exports / "F00" / "submission.csv").is_file()
+    assert (exports / "F00-r2" / "submission.csv").is_file()
+    with pytest.raises(SystemExit, match="E00-r2"):
+        experiment.refuse_if_recorded(root, p6=False, attempt="r2")
+    experiment.refuse_if_recorded(root, p6=False, attempt="r3")
+
+
+def test_recorded_run_stops_before_embedding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _stage(tmp_path)
+    data = root / "data"
+    (data / "train_images").mkdir(parents=True)
+    (data / "train.csv").write_text("image,species,individual_id\n", encoding="utf-8")
+    (root / "outputs" / "runs" / "E00").mkdir(parents=True)
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("埋め込みを始めています")
+
+    monkeypatch.setattr(experiment, "encode_paths", boom)
+    monkeypatch.setattr(experiment.embed, "download_imagenet_weights", boom)
+    with pytest.raises(SystemExit, match="E00"):
+        experiment.main(root)
+
+
+def test_attempt_token_and_p6_ids(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="attempt"):
+        experiment.run_id_for("E00", "r2!")
+    with pytest.raises(SystemExit, match="attempt"):
+        experiment.parse_cli(["experiment.py", "--attempt", "r2!"])
+    assert experiment.parse_cli(["experiment.py", "--p6", "--attempt", "r2"]) == (True, "r2")
+    root = _stage(tmp_path)
+    cv_ids, export_ids, _receipts = experiment.planned_ids(root, p6=True, attempt="r2")
+    assert cv_ids == ("P6A-r2", "P6B-r2", "P6AB-r2")
+    assert export_ids == ("F-P6A-r2", "F-P6B-r2", "F-P6AB-r2")
+
+
+def test_p6_attempt_keeps_the_ranking_rule(tmp_path: Path) -> None:
+    root = _stage(tmp_path)
+    frame, embeddings = _orthogonal_frame()
+    rng = np.random.default_rng(0)
+    cropped = embeddings + 0.05 * rng.random(embeddings.shape)
+    fullbody = View("fullbody", (("fullbody_train", "0" * 64), ("fullbody_test", "1" * 64)))
+    publish_p6(
+        _inputs(root, frame, _weights(tmp_path), "orthogonal-fixture"),
+        {"full": (FULL, embeddings), "fullbody": (fullbody, cropped)},
+        attempt="r2",
+    )
+    store = RunStore(root)
+    cropped_run = store.record("P6B-r2")
+    assert cropped_run.params["variant"] == "E00"
+    assert "全身 bbox" in str(cropped_run.hypothesis)
+    assert (root / "outputs" / "selection-P6A-r2.json").is_file()
+    exports = RunStore(root / "outputs" / "exports").runs_dir
+    assert (exports / "F-P6B-r2" / "submission.csv").is_file()
+
+
 def test_gate_runs_frozen_resnet18(tmp_path: Path) -> None:
     root = _stage(tmp_path)
     weights = _weights(tmp_path)

@@ -33,7 +33,7 @@ from kumite.contracts import (
     verify_pinned_asset,
 )
 from kumite.crossfit import split_roles
-from kumite.experiments import ExperimentRecord
+from kumite.experiments import ExperimentRecord, read_records
 from kumite.paths import REPO_ROOT
 from kumite.provenance import array_sha256, code_version, file_sha256
 from kumite.quality_gates import (
@@ -55,6 +55,7 @@ SEED = 42
 MAIN_SPLIT = "individual-open-v1"
 DIAGNOSTIC_SPLIT = "image-random-v1"
 DIAGNOSTIC_RUN = "E00R"
+_ATTEMPT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]*")
 SOURCE_FILES = (
     "quality-gates.toml",
     "selection.toml",
@@ -503,7 +504,51 @@ def _assess(artifact: Artifact, _record: ExperimentRecord) -> Scores:
     )
 
 
-def _changed(variant: str) -> str:
+def validate_attempt(attempt: str) -> None:
+    """試行名は run_id の接尾辞にする。空文字はレシピ名をそのまま run_id にする。"""
+    if attempt != "" and _ATTEMPT.fullmatch(attempt) is None:
+        raise ValueError(
+            f"attempt {attempt!r} は英数字で始まり、英数字と _ だけからなる必要があります"
+        )
+
+
+def run_id_for(recipe: str, attempt: str) -> str:
+    """レシピ名と、記録する run_id を分ける。空の試行ではレシピ名が run_id になる。"""
+    validate_attempt(attempt)
+    if attempt == "":
+        return recipe
+    return f"{recipe}-{attempt}"
+
+
+def _configuration(plan: SelectionPlan, attempt: str, **extra: object) -> dict[str, object]:
+    if plan.configuration is None:
+        raise ValueError("選定計画に実効設定がありません")
+    configuration = dict(plan.configuration)
+    if attempt:
+        configuration["attempt"] = attempt
+    configuration.update(extra)
+    return configuration
+
+
+def _attempted(plan: SelectionPlan, attempt: str) -> SelectionPlan:
+    """候補の run_id だけを試行名付きにし、空の試行では計画そのものを返す。"""
+    validate_attempt(attempt)
+    if attempt == "":
+        return plan
+    return SelectionPlan(
+        candidates=tuple(run_id_for(recipe, attempt) for recipe in plan.candidates),
+        tolerance=plan.tolerance,
+        configuration=_configuration(plan, attempt),
+        score_basis=plan.score_basis,
+    )
+
+
+def _selection_receipt(root: Path, attempt: str) -> Path:
+    name = "selection.json" if attempt == "" else f"selection-{attempt}.json"
+    return root / "outputs" / name
+
+
+def _changed(story: str) -> str:
     return {
         "E00": "個体ごとの最大コサイン類似度で上位5個体。new_individual は出さない",
         "E01": "最良類似度が外側学習個体の内側分割で決めた閾値未満なら、1位を new_individual にする",
@@ -513,7 +558,7 @@ def _changed(variant: str) -> str:
         "P6A": "E00 に、クエリの最良類似度の 16.5% 分位で決めた new_individual をスコア順に差し込む（1 位）",
         "P6B": "全身 bbox で切り出してから埋め込む（上位解法に共通）。順位は E00",
         "P6AB": "P6B の埋め込みに P6A の規則",
-    }[variant]
+    }[story]
 
 
 def _record(
@@ -527,6 +572,7 @@ def _record(
     overall: float,
     variant: str,
     view: View,
+    story: str,
 ) -> ExperimentRecord:
     return ExperimentRecord(
         competition_id=COMPETITION_ID,
@@ -538,8 +584,8 @@ def _record(
         split_version=split_version,
         split_hash=split_hash,
         seed=SEED,
-        hypothesis=_changed(run_id),
-        changed_one_thing=_changed(run_id),
+        hypothesis=_changed(story),
+        changed_one_thing=_changed(story),
         model="frozen-resnet18",
         params={
             "known_map": scored.known_map,
@@ -564,6 +610,7 @@ def _publish_one(
     *,
     run_id: str,
     variant: str,
+    story: str,
     split_version: str,
     folds: tuple[split.Fold, ...],
     view: View = FULL,
@@ -592,6 +639,7 @@ def _publish_one(
                 overall=overall,
                 variant=variant,
                 view=view,
+                story=story,
             ),
             lambda path: _write_scored(path, scored),
             source=source,
@@ -706,10 +754,15 @@ def open_folds(frame: Frame) -> tuple[split.Fold, ...]:
     )
 
 
-def publish_suite(inputs: Inputs, embeddings: np.ndarray) -> str:
-    """E00–E03 を選定し、E00R は別計画の診断として公開する。勝者の run_id を返す。"""
+def publish_suite(inputs: Inputs, embeddings: np.ndarray, *, attempt: str = "") -> str:
+    """E00–E03 を選定し、E00R は別計画の診断として公開する。勝者の run_id を返す。
+
+    attempt はレシピ名の後ろに付ける試行名。空なら run_id はレシピ名のまま。
+    順位の規則（variant）と仮説の文はレシピに固定し、run_id では引かない。
+    """
     root, frame = inputs.root, inputs.frame
-    plan = load_plan(root)
+    base = load_plan(root)
+    plan = _attempted(base, attempt)
     train_index, train_ids, train_species = _train_view(frame)
     main_folds = open_folds(frame)
     random_folds = _global_folds(
@@ -717,23 +770,23 @@ def publish_suite(inputs: Inputs, embeddings: np.ndarray) -> str:
         train_index,
     )
     store = RunStore(root)
-    for run_id in plan.candidates:
+    for recipe, run_id in zip(base.candidates, plan.candidates, strict=True):
         _publish_one(
             store,
             inputs,
             plan,
             embeddings,
             run_id=run_id,
-            variant=run_id,
+            variant=recipe,
+            story=recipe,
             split_version=MAIN_SPLIT,
             folds=main_folds,
         )
-    if plan.configuration is None:
-        raise ValueError("選定計画に実効設定がありません")
+    diagnostic_id = run_id_for(DIAGNOSTIC_RUN, attempt)
     diagnostic = SelectionPlan(
-        candidates=(DIAGNOSTIC_RUN,),
+        candidates=(diagnostic_id,),
         tolerance=0.005,
-        configuration={**dict(plan.configuration), "split_version": DIAGNOSTIC_SPLIT},
+        configuration=_configuration(plan, attempt, split_version=DIAGNOSTIC_SPLIT),
         score_basis="pooled",
     )
     _publish_one(
@@ -741,22 +794,24 @@ def publish_suite(inputs: Inputs, embeddings: np.ndarray) -> str:
         inputs,
         diagnostic,
         embeddings,
-        run_id=DIAGNOSTIC_RUN,
+        run_id=diagnostic_id,
         variant="E00",
+        story=DIAGNOSTIC_RUN,
         split_version=DIAGNOSTIC_SPLIT,
         folds=random_folds,
     )
     selection = select_runs(store, plan, _assess)
-    receipt = root / "outputs" / "selection.json"
+    receipt = _selection_receipt(root, attempt)
     receipt.parent.mkdir(parents=True, exist_ok=True)
     write_selection(receipt, selection)
+    variant_of = dict(zip(plan.candidates, base.candidates, strict=True))
     export(
         store,
         inputs,
         plan,
         receipt,
-        export_id="F00",
-        variant=selection.winner,
+        export_id=run_id_for("F00", attempt),
+        variant=variant_of[selection.winner],
         view=FULL,
     )
     return selection.winner
@@ -770,19 +825,22 @@ P6_RUNS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def publish_p6(inputs: Inputs, views: dict[str, tuple[View, np.ndarray]]) -> None:
+def publish_p6(
+    inputs: Inputs, views: dict[str, tuple[View, np.ndarray]], *, attempt: str = ""
+) -> None:
     """P6 の run を、1 件ずつの計画で公開して export する。選定はやり直さない（診断）。"""
     plan = load_plan(inputs.root)
     if plan.configuration is None:
         raise ValueError("選定計画に実効設定がありません")
     main_folds = open_folds(inputs.frame)
     store = RunStore(inputs.root)
-    for run_id, variant, view_name in P6_RUNS:
+    for recipe, variant, view_name in P6_RUNS:
         view, embeddings = views[view_name]
+        run_id = run_id_for(recipe, attempt)
         single = SelectionPlan(
             candidates=(run_id,),
             tolerance=plan.tolerance,
-            configuration=dict(plan.configuration),
+            configuration=_configuration(plan, attempt),
             score_basis="pooled",
         )
         _publish_one(
@@ -792,6 +850,7 @@ def publish_p6(inputs: Inputs, views: dict[str, tuple[View, np.ndarray]]) -> Non
             embeddings,
             run_id=run_id,
             variant=variant,
+            story=recipe,
             split_version=MAIN_SPLIT,
             folds=main_folds,
             view=view,
@@ -1002,7 +1061,74 @@ def encode_paths(
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main(root: Path = ROOT, *, p6: bool = False) -> None:
+def _taken(store: RunStore) -> set[str]:
+    found: set[str] = set()
+    if store.log_path.is_file():
+        found.update(record.run_id for record in read_records(store.log_path))
+    if store.runs_dir.is_dir():
+        found.update(
+            path.name
+            for path in store.runs_dir.iterdir()
+            if path.is_dir() and not path.name.startswith(".")
+        )
+    return found
+
+
+def planned_ids(
+    root: Path, *, p6: bool, attempt: str
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[Path, ...]]:
+    """この実行が予約する CV の run_id、export の run_id、選定レシート。"""
+    validate_attempt(attempt)
+    if p6:
+        cv_ids = tuple(run_id_for(recipe, attempt) for recipe, _variant, _view in P6_RUNS)
+        export_ids = tuple(f"F-{run_id}" for run_id in cv_ids)
+        receipts = tuple(root / "outputs" / f"selection-{run_id}.json" for run_id in cv_ids)
+        return cv_ids, export_ids, receipts
+    recipes = tuple(load_plan(root).candidates)
+    cv_ids = tuple(run_id_for(recipe, attempt) for recipe in (*recipes, DIAGNOSTIC_RUN))
+    export_ids = (run_id_for("F00", attempt),)
+    return cv_ids, export_ids, (_selection_receipt(root, attempt),)
+
+
+def refuse_if_recorded(root: Path, *, p6: bool, attempt: str) -> None:
+    """同じ run_id が残っているときは、埋め込みを始める前に止める。"""
+    cv_ids, export_ids, receipts = planned_ids(root, p6=p6, attempt=attempt)
+    busy = [run_id for run_id in cv_ids if run_id in _taken(RunStore(root))]
+    busy.extend(
+        run_id for run_id in export_ids if run_id in _taken(RunStore(root / "outputs" / "exports"))
+    )
+    busy.extend(str(path.relative_to(root)) for path in receipts if path.exists())
+    if busy:
+        shown = ", ".join(busy)
+        raise SystemExit(
+            f"記録済みです: {shown}。別の --attempt（例: r2）を指定してください。既存のログは残します。"
+        )
+
+
+def parse_cli(argv: list[str]) -> tuple[bool, str]:
+    p6 = False
+    attempt = ""
+    pending = argv[1:]
+    while pending:
+        item = pending.pop(0)
+        if item == "--p6":
+            p6 = True
+        elif item == "--attempt":
+            if not pending:
+                raise SystemExit("--attempt には試行名が必要です（例: r2）")
+            attempt = pending.pop(0)
+        elif item.startswith("--attempt="):
+            attempt = item.split("=", 1)[1]
+        else:
+            raise SystemExit(f"未知の引数です: {item}")
+    try:
+        validate_attempt(attempt)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    return p6, attempt
+
+
+def main(root: Path = ROOT, *, p6: bool = False, attempt: str = "") -> None:
     train_csv, _sample, train_dir, _test_dir = prepare.official_paths(root)
     if not train_csv.is_file() or not train_dir.is_dir():
         raise SystemExit(
@@ -1010,6 +1136,7 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
             "画像と Kaggle 認証が揃ってから実行します。"
             "合成データでの経路はテストが確認しています。"
         )
+    refuse_if_recorded(root, p6=p6, attempt=attempt)
     weight_path = root / "data" / "weights" / "resnet18.pth"
     embed.download_imagenet_weights(weight_path)
     frame, paths = official_frame(root)
@@ -1022,7 +1149,7 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
             embed.IMAGENET_REVISION,
             image_manifest_sha(frame.image, encoded.contents),
         )
-        print(f"選定: {publish_suite(inputs, encoded.views[0])}")
+        print(f"選定: {publish_suite(inputs, encoded.views[0], attempt=attempt)}")
         return
     train_boxes_csv, test_boxes_csv = prepare.fullbody_paths(root)
     boxes = prepare.load_fullbody_boxes(train_boxes_csv) | prepare.load_fullbody_boxes(
@@ -1047,8 +1174,9 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
         embed.IMAGENET_REVISION,
         image_manifest_sha(frame.image, encoded.contents),
     )
-    publish_p6(inputs, {"full": (FULL, full), "fullbody": (fullbody, cropped)})
+    publish_p6(inputs, {"full": (FULL, full), "fullbody": (fullbody, cropped)}, attempt=attempt)
 
 
 if __name__ == "__main__":
-    main(p6="--p6" in sys.argv[1:])
+    _p6, _attempt = parse_cli(sys.argv)
+    main(p6=_p6, attempt=_attempt)

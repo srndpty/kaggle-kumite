@@ -27,7 +27,7 @@
 - ダミー提出: 全行 `new_individual` は Public 0.11280 / Private 0.13692。1 画像 1 正解なので、テストの未知個体の割合に等しい
 - 取得の注意: kaggle CLI（Python クライアント）は一括 zip をメモリに溜める（6.8 GB を超えたので止めた）。`curl -L -C -` で再開可能に取得した
 
-実行は `data/train.csv`、`data/sample_submission.csv`、`data/train_images/`、`data/test_images/` を揃えて `uv run python competitions/081-happy-whale-and-dolphin/src/experiment.py`（E00〜E03・E00R・F00）。P6 は `data/external/fullbody/fullbody_{train,test}.csv` を置いて `--p6`。集計は `src/analyze.py`（`analysis/p7.json` を書いて再計算で照合する）。埋め込みは CPU で、読み込みを 16 スレッドにして 1 回約 40 分。重み `data/weights/resnet18.pth` が無ければ ImageNet の ResNet-18 を取得する。データと埋め込みキャッシュは git に入れない。
+実行は `data/train.csv`、`data/sample_submission.csv`、`data/train_images/`、`data/test_images/` を揃えて `uv run python competitions/081-happy-whale-and-dolphin/src/experiment.py`（E00〜E03・E00R・F00）。P6 は `data/external/fullbody/fullbody_{train,test}.csv` を置いて `--p6`。同じレシピをやり直すときは `--attempt r2` を付ける（記録は `E00-r2`・`E00R-r2`・`F00-r2`、P6 は `P6A-r2` と `F-P6A-r2`）。既存の `experiments.jsonl` は消さず、同じ ID が残っているときは埋め込みの前に止まる。集計は `src/analyze.py`（`analysis/p7.json` を書いて再計算で照合する）。埋め込みは CPU で、読み込みを 16 スレッドにして 1 回約 40 分。重み `data/weights/resnet18.pth` が無ければ ImageNet の ResNet-18 を取得する。データと埋め込みキャッシュは git に入れない。
 
 ## 進捗
 

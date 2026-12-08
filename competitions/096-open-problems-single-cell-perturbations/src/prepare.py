@@ -216,7 +216,14 @@ def read_submission_matrix(
         raise ValueError("提出 CSV の列名または列順が公式仕様と一致しません")
     if df.height != len(expected_ids):
         raise ValueError(f"提出 CSV の行数が一致しません: {df.height} != {len(expected_ids)}")
-    actual_ids = df["id"].to_numpy().astype(np.int64, copy=False)
+    id_series = df["id"]
+    if id_series.null_count() > 0:
+        raise ValueError("提出 CSV の id 列に欠損があります")
+    if not id_series.dtype.is_integer():
+        raise ValueError(
+            f"提出 CSV の id 列は整数型が必要です（非整数または小数・文字列を検出: {id_series.dtype}）"
+        )
+    actual_ids = id_series.to_numpy().astype(np.int64, copy=False)
     if not np.array_equal(actual_ids, expected_ids):
         raise ValueError("提出 CSV の id 列が公式順序と一致しません")
     matrix = df.select(list(expected_genes)).to_numpy().astype(np.float64, copy=True)

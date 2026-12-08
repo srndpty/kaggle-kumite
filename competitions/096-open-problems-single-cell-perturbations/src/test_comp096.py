@@ -406,3 +406,43 @@ def test_targeted_mutation_rejects_submission_column_swap_and_model_tamper(tmp_p
                 "submission.csv": good_sub,
             },
         )
+
+
+def test_targeted_mutation_rejects_non_integer_submission_ids(tmp_path: Path) -> None:
+    """異常対照 (P3-1): 提出 CSV の id 列に小数が混入した場合、切り捨てず確実に拒否する。"""
+    comp_dir = make_synthetic_comp(tmp_path)
+    ds = load_dataset(comp_dir / "data")
+    bad_sub = tmp_path / "float_id_sub.csv"
+    data: dict[str, object] = {"id": [float(v) + 0.5 for v in ds.test_id.tolist()]}
+    for gene in ds.gene_names:
+        data[gene] = [0.0] * ds.n_test
+    pl.DataFrame(data).write_csv(bad_sub)
+    with pytest.raises(ValueError, match="整数型"):
+        read_submission_matrix(bad_sub, ds.test_id, ds.gene_names)
+
+
+def test_analyze_binds_data_hash_and_verify_does_not_overwrite(tmp_path: Path) -> None:
+    """P2-2/P2-3: analyze.py が正本データハッシュを固定し、verify が上書きせず改ざんを拒否する。"""
+    import analyze
+
+    comp_dir = make_synthetic_comp(tmp_path)
+    shutil.copy2(REAL_COMP_DIR / "src" / "analyze.py", comp_dir / "src" / "analyze.py")
+    experiment.run_cv_recipe("E00", comp_dir=comp_dir)
+
+    out_path = analyze.write_p7(comp_dir, repo_root=tmp_path, run_ids=("E00",))
+    before_bytes = out_path.read_bytes()
+
+    # verify_p7 は既存ファイルを書き換えずに成功する
+    manifest = analyze.verify_p7(comp_dir, repo_root=tmp_path, out_path=out_path)
+    assert out_path.read_bytes() == before_bytes
+    assert "data_hash" in manifest.parameters
+    assert "data_file_hashes" in manifest.parameters
+
+    # 異常対照: 正本データ de_train.parquet を改ざんすると data_hash 不一致で確実に失敗
+    de_path = comp_dir / "data" / "de_train.parquet"
+    de_df = pl.read_parquet(de_path)
+    first_gene = de_df.columns[5]
+    tampered = de_df.with_columns((pl.col(first_gene) + 1.0).alias(first_gene))
+    tampered.write_parquet(de_path)
+    with pytest.raises(ValueError, match="data_hash"):
+        analyze.verify_p7(comp_dir, repo_root=tmp_path, out_path=out_path)

@@ -104,3 +104,35 @@ def test_p6_targeted_mutation_detects_full_row_target_stats_leak(tmp_path: Path)
 
     with pytest.raises(AssertionError, match="依存"):
         check_label_independence(leaky_full_fit, y_base, y_perturbed, atol=0.0)
+
+
+def test_p6_documents_in_fold_self_label_indirect_dependency(tmp_path: Path) -> None:
+    """P1-1 保証範囲の明示: 外側検証ラベルからは独立だが、学習行自身のラベルは SVD/標準化経由で間接影響する。"""
+    comp_dir = _make_p6_synthetic_comp(tmp_path)
+    ds = load_dataset(comp_dir / "data")
+    splits, _ = build_celltype_anchor_splits(ds)
+    tr_idx, _ = splits[0]
+    tr_ct = [ds.cell_type[int(i)] for i in tr_idx]
+    tr_sm = [ds.sm_name[int(i)] for i in tr_idx]
+
+    y_tr_a = ds.y[tr_idx].copy()
+    y_tr_b = y_tr_a.copy()
+    y_tr_b[0] += 50.0  # 学習行 0 自身のターゲットだけを変更
+
+    _, feat_a = p6_experiment.fit_target_stats_loo(tr_ct, tr_sm, y_tr_a, n_components=4)
+    _, feat_b = p6_experiment.fit_target_stats_loo(tr_ct, tr_sm, y_tr_b, n_components=4)
+    # 学習 fold 全体の中心化・SVD・標準化を通じた間接依存が存在することを明示確認する
+    assert not np.allclose(feat_a[0], feat_b[0], atol=1e-6)
+
+
+def test_e04d_diagnostic_runs_and_records_runtime_env(tmp_path: Path) -> None:
+    """P2-1/P3-2: E04D 診断対照（MLP+MSE）が Quality Gate v3 と実行環境証跡込みで完走する。"""
+    import diag_e04d
+
+    comp_dir = _make_p6_synthetic_comp(tmp_path)
+    shutil.copy2(REAL_COMP_DIR / "src" / "diag_e04d.py", comp_dir / "src" / "diag_e04d.py")
+    rec = diag_e04d.run_e04d_diagnostic(comp_dir=comp_dir)
+    assert rec.run_id == "E04D"
+    assert np.isfinite(rec.oof_score)
+    assert "runtime_env" in rec.params
+    assert "device" in rec.params["runtime_env"]

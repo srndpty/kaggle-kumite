@@ -28,6 +28,7 @@ from models import (
     RecipeConfig,
     expected_model_array_shapes,
     fit_model,
+    runtime_environment_info,
 )
 from prepare import Dataset, load_dataset, read_submission_matrix, write_submission
 from split import (
@@ -299,7 +300,7 @@ def check_finite_before_postprocess(
     }
 
 
-def _check_features_label_independent(
+def check_features_label_independent(
     dataset: Dataset,
     splits: Sequence[Split],
     spec: FeatureSpec,
@@ -428,7 +429,7 @@ def run_cv_recipe(
             kind="invariant",
             boundary="feature_build",
             subject_hashes={"data_hash": dataset.data_hash, "split_hash": split_hash},
-            check=lambda: _check_features_label_independent(dataset, splits, feature_spec),
+            check=lambda: check_features_label_independent(dataset, splits, feature_spec),
         )
 
         oof = np.full((dataset.n_train, dataset.n_genes), np.nan, dtype=np.float64)
@@ -506,6 +507,7 @@ def run_cv_recipe(
             params={
                 "recipe": recipe.to_dict(),
                 "common": bundle.common.to_dict(),
+                "runtime_env": runtime_environment_info(),
             },
             runtime_sec=elapsed,
         )

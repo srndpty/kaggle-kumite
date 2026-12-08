@@ -17,6 +17,25 @@ from torch import nn
 ModelFamily = Literal["ridge", "mlp_mrrmse"]
 
 
+def runtime_environment_info(device: torch.device | str | None = None) -> dict[str, object]:
+    """学習デバイス・主要ライブラリ版・決定性設定を実行証跡用に返す。"""
+    resolved = (
+        torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if device is None
+        else torch.device(device)
+    )
+    cuda_ver = getattr(torch.version, "cuda", None)
+    return {
+        "device": str(resolved),
+        "cuda_available": bool(torch.cuda.is_available()),
+        "torch_version": str(torch.__version__),
+        "cuda_version": None if cuda_ver is None else str(cuda_ver),
+        "numpy_version": str(np.__version__),
+        "cudnn_deterministic": bool(torch.backends.cudnn.deterministic),
+        "deterministic_algorithms": bool(torch.are_deterministic_algorithms_enabled()),
+    }
+
+
 @dataclass(frozen=True)
 class CommonConfig:
     seed: int
@@ -143,6 +162,14 @@ def _numpy_layernorm(
     mean = np.mean(x, axis=-1, keepdims=True)
     var = np.mean((x - mean) ** 2, axis=-1, keepdims=True)
     return ((x - mean) / np.sqrt(var + eps)) * weight + bias
+
+
+def numpy_forward_mlp(x: np.ndarray, arrays: dict[str, np.ndarray]) -> np.ndarray:
+    """学習済み MLP 重み辞書による決定的な float64 NumPy 順伝播。"""
+    h = np.asarray(x, dtype=np.float64) @ arrays["fc1_w"].T + arrays["fc1_b"]
+    h = _numpy_layernorm(h, arrays["ln_w"], arrays["ln_b"], eps=1e-5)
+    h = _numpy_gelu(h)
+    return np.asarray(h @ arrays["fc2_w"].T + arrays["fc2_b"], dtype=np.float64)
 
 
 def _train_mlp_mrrmse(

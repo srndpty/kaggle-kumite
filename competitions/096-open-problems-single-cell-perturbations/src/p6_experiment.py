@@ -1,7 +1,13 @@
-"""#096 P6 上位解法着眼点アブレーション（fold-local LOO ターゲット統計量 + MRRMSE/LogCosh 複合損失）。
+"""#096 P6 上位解法着眼点アブレーション（fold-local SVD＋グループ集計時 LOO ターゲット統計量 + MRRMSE/LogCosh 複合損失）。
 
 既存の P0〜P4 モジュール（prepare, metric, split, features, models, experiment）を改変せずに再利用し、
 Quality Gate v3（semantic_reverified + export_reload パリティ + label_independence）で公開・選定・export する。
+
+注意（P1-1 保証範囲の明記）:
+- 外側検証行のラベルは特徴量生成へ一切入らない（`check_label_independence` で `atol=0.0` を検証）。
+- 一方、`fit_target_stats_loo()` は学習 fold 全体の中心化・SVD 基底・singleton 用 `global_stats`・
+  特徴量標準化（`scaler_mean`/`scaler_std`）を算出したうえでグループ集計時のみ自身を除外しているため、
+  学習行自身のターゲットから厳密に独立な LOO ではない（3 経路で間接依存が残る）。
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ import numpy as np
 import torch
 from features import FeatureSpec, FittedFeatureTransform, fit_feature_transform
 from metric import mrrmse
-from models import MrrmseMlp, expected_model_array_shapes
+from models import MrrmseMlp, expected_model_array_shapes, runtime_environment_info
 from prepare import Dataset, load_dataset, read_submission_matrix, write_submission
 from scipy.special import erf
 from split import build_splits, verify_no_target_pair_overlap
@@ -198,7 +204,9 @@ def _group_stats(z: np.ndarray) -> np.ndarray:
 class TargetStatsEncoder:
     """外側学習 fold のみから構築する cell_type / sm_name ターゲット統計量エンコーダ。
 
-    学習行自身には Leave-One-Out で統計量を付与し、評価・テスト行には外側学習全体の統計量を付与する。
+    学習 fold 全体で中心化・SVD 射影・標準化を行ったうえで、グループ集計時のみ学習行自身を除外する
+    （外側検証ラベルからは独立だが、学習行自身のターゲットは SVD 基底・中心化・singleton 既定値・
+    標準化を介して間接的に影響する）。評価・テスト行には外側学習全体の統計量を付与する。
     """
 
     k: int
@@ -253,7 +261,11 @@ def fit_target_stats_loo(
     *,
     n_components: int,
 ) -> tuple[TargetStatsEncoder, np.ndarray]:
-    """外側学習 fold のみから SVD ターゲット統計量を fit し、(encoder, train_loo_features) を返す。"""
+    """外側学習 fold のみから SVD ターゲット統計量を fit し、(encoder, train_group_loo_features) を返す。
+
+    注: 学習行自身のターゲットは、全体中心化・SVD 基底・singleton 用 `global_stats`・特徴標準化を
+    通じて間接的に影響するため、厳密な学習行独立 LOO ではなく「fold-local SVD＋グループ集計時 LOO」である。
+    """
     n = len(train_cell_types)
     mean_y = np.mean(y_train, axis=0)
     yc = y_train - mean_y
@@ -707,7 +719,11 @@ def run_p6_cv_recipe(
             code_version=code_version(REPO_ROOT),
             hypothesis=recipe.description,
             changed_one_thing=recipe.description,
-            params={"recipe": recipe.to_dict(), "common": bundle.common.to_dict()},
+            params={
+                "recipe": recipe.to_dict(),
+                "common": bundle.common.to_dict(),
+                "runtime_env": runtime_environment_info(),
+            },
             runtime_sec=elapsed,
         )
 

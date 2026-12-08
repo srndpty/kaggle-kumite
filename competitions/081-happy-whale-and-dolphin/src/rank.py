@@ -83,6 +83,22 @@ def predict_species(query: np.ndarray, centroids: dict[str, np.ndarray]) -> str:
     return best_name
 
 
+def predict_species_batch(
+    queries: np.ndarray, gallery: np.ndarray, gallery_species: np.ndarray
+) -> np.ndarray:
+    """クエリごとに、ギャラリーの種の重心とのコサイン類似度が最大の種。同点は種名の昇順で先。"""
+    centroids = _centroids(gallery, np.asarray(gallery_species, dtype=str))
+    names = sorted(centroids)
+    matrix = np.stack([centroids[name] for name in names])
+    # argmax は最初の最大を返すので、同点は種名の昇順で先にある方（predict_species と同じ）。
+    # 行列積は E02 の記録時と同じ QUERY_BATCH 件ずつ（浮動小数の丸めまで揃える）。
+    chosen = [
+        np.argmax(queries[start : start + QUERY_BATCH] @ matrix.T, axis=1)
+        for start in range(0, len(queries), QUERY_BATCH)
+    ]
+    return np.asarray(names)[np.concatenate([np.empty(0, np.int64), *chosen])]
+
+
 def fit_open_set_threshold(
     embeddings: np.ndarray, individual_ids: np.ndarray, species: np.ndarray, *, seed: int
 ) -> float:
@@ -137,20 +153,16 @@ def _rank_individuals(
     ids = np.asarray(gallery_ids, dtype=str)
     species = np.asarray(gallery_species, dtype=str)
     grouped = _Gallery.build(ids, species)
-    names: list[str] = []
-    centroid_matrix = np.empty((0, gallery.shape[1]))
-    if use_species:
-        centroids = _centroids(gallery, species)
-        names = sorted(centroids)
-        centroid_matrix = np.stack([centroids[name] for name in names])
+    predicted_species = (
+        predict_species_batch(queries, gallery, species) if use_species else np.empty(0, str)
+    )
     labels: list[list[str]] = []
     scores: list[list[float]] = []
     for start in range(0, len(queries), QUERY_BATCH):
         batch = queries[start : start + QUERY_BATCH]
         values = _scores_by_individual(batch @ gallery.T, grouped, mode)
         if use_species:
-            # argmax は最初の最大を返すので、同点は種名の昇順で先にある方（predict_species と同じ）。
-            predicted = np.asarray(names)[np.argmax(batch @ centroid_matrix.T, axis=1)]
+            predicted = predicted_species[start : start + QUERY_BATCH]
             allowed = grouped.species[None, :] == predicted[:, None]
             keep = allowed | ~allowed.any(axis=1, keepdims=True)
             values = np.where(keep, values, -np.inf)

@@ -2,11 +2,14 @@
 
 import csv
 import hashlib
+import io
 import json
+import re
 import sys
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import embed
@@ -165,10 +168,24 @@ def load_plan(root: Path) -> SelectionPlan:
     )
 
 
-def fingerprint(frame: Frame, weight_path: Path) -> str:
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def image_manifest_sha(images: tuple[str, ...], contents: tuple[str, ...]) -> str:
+    """画像名と画像ファイルの SHA-256 の対応表のハッシュ。埋め込みに使った実体を契約に結び付ける。"""
+    if len(images) != len(contents) or not images:
+        raise ValueError("画像名と画像ハッシュの件数が一致しません")
+    if any(_SHA256.fullmatch(item) is None for item in contents):
+        raise ValueError("画像ハッシュが SHA-256 の 16 進表記ではありません")
+    payload = json.dumps(list(zip(images, contents, strict=True)), ensure_ascii=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def fingerprint(frame: Frame, weight_path: Path, images_sha: str) -> str:
     payload = json.dumps(frame.rows(), ensure_ascii=False, sort_keys=True)
     digest = hashlib.sha256(payload.encode())
     digest.update(file_sha256(weight_path).encode())
+    digest.update(images_sha.encode())
     return digest.hexdigest()
 
 
@@ -210,18 +227,119 @@ class View:
 FULL = View("full")
 
 
-def _cache_contract(
-    root: Path, data_hash: str, weight_sha: str, asset: PinnedAsset, revision: str, view: View
-) -> DerivedAssetContract:
+def view_hash(data_hash: str, view: View) -> str:
+    """切り方の外部入力（bbox CSV）を、実行契約のデータハッシュに含める。"""
+    if not view.extra_inputs:
+        return data_hash
+    digest = hashlib.sha256(data_hash.encode())
+    for name, value in view.extra_inputs:
+        digest.update(f"{name}={value}".encode())
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """1 回の実行の入力。images_sha は埋め込み時に読んだ画像ファイルの内容から作る。"""
+
+    root: Path
+    frame: Frame
+    weight_path: Path
+    revision: str
+    images_sha: str
+
+    def __post_init__(self) -> None:
+        if _SHA256.fullmatch(self.images_sha) is None:
+            raise ValueError("images_sha が SHA-256 の 16 進表記ではありません")
+        if self.weight_path.name != "resnet18.pth":
+            raise ValueError("重みファイル名は resnet18.pth です")
+
+    @cached_property
+    def asset(self) -> PinnedAsset:
+        return _pinned(self.weight_path, self.revision)
+
+    @cached_property
+    def base_hash(self) -> str:
+        return fingerprint(self.frame, self.weight_path, self.images_sha)
+
+    def data_hash(self, view: View) -> str:
+        return view_hash(self.base_hash, view)
+
+    def cache_dir(self, view: View) -> Path:
+        return self.root / "outputs" / "cache" / view.cache
+
+
+def _cache_contract(inputs: Inputs, view: View) -> DerivedAssetContract:
     return DerivedAssetContract(
         name=view.cache,
         schema_version=1,
-        input_hashes={"table": data_hash, "weights": weight_sha, **dict(view.extra_inputs)},
-        upstream_assets=(asset,),
-        generator=SourceSpec(root, SOURCE_FILES, SETTINGS, import_roots=("src",)),
-        runtime={"backbone": "resnet18", "image_size": str(embed.IMAGE_SIZE), "revision": revision},
+        input_hashes={
+            "table": inputs.data_hash(view),
+            "images": inputs.images_sha,
+            "weights": inputs.asset.files[inputs.weight_path.name],
+            **dict(view.extra_inputs),
+        },
+        upstream_assets=(inputs.asset,),
+        generator=SourceSpec(inputs.root, SOURCE_FILES, SETTINGS, import_roots=("src",)),
+        runtime={
+            "backbone": "resnet18",
+            "image_size": str(embed.IMAGE_SIZE),
+            "revision": inputs.revision,
+        },
         output_contract=CACHE_CONTRACT,
     )
+
+
+@dataclass(frozen=True)
+class CacheUse:
+    """検証済みのキャッシュ世代と、そこから読んだ行列。"""
+
+    generation: str
+    manifest_sha256: str
+    files: Path
+    matrix: np.ndarray
+
+
+def _fetch_cache(
+    inputs: Inputs,
+    view: View,
+    *,
+    embeddings: np.ndarray | None,
+    recorder: CheckRecorder | None,
+) -> CacheUse:
+    """embeddings があれば取得または生成、無ければ既存の公開世代を読み取り専用で照合する。
+
+    行列は照合済みハッシュと一致したバイト列からだけ読む（照合後の差し替えを拒否する）。
+    """
+    store = DerivedAssetStore()
+    contract = _cache_contract(inputs, view)
+    roots = {"resnet18": inputs.weight_path.parent}
+    cache_dir = inputs.cache_dir(view)
+    if embeddings is None:
+        files, receipt = store.verify_cached(
+            cache_dir, contract, upstream_roots=roots, recorder=recorder
+        )
+    else:
+        matrix = embeddings
+        files, receipt = store.get_or_compute(
+            cache_dir,
+            contract,
+            upstream_roots=roots,
+            compute=lambda directory: embed.write_cache(
+                directory, matrix, list(inputs.frame.image), revision=inputs.revision
+            ),
+            recorder=recorder,
+        )
+    generation = receipt["generation"]
+    manifest_sha = receipt["manifest_sha256"]
+    hashes = receipt["files"]
+    if not isinstance(generation, str) or not isinstance(manifest_sha, str):
+        raise ValueError("キャッシュの世代かマニフェストハッシュがありません")
+    if not isinstance(hashes, dict):
+        raise ValueError("キャッシュのファイルハッシュがありません")
+    payload = (files / "embeddings.npy").read_bytes()
+    if hashlib.sha256(payload).hexdigest() != hashes.get("embeddings.npy"):
+        raise ValueError("照合後に埋め込みキャッシュが変わりました")
+    return CacheUse(generation, manifest_sha, files, np.load(io.BytesIO(payload)))
 
 
 def _split_hash(n_rows: int, folds: tuple[split.Fold, ...]) -> str:
@@ -440,38 +558,24 @@ def _record(
 
 def _publish_one(
     store: RunStore,
-    root: Path,
+    inputs: Inputs,
     plan: SelectionPlan,
-    frame: Frame,
     embeddings: np.ndarray,
-    weight_path: Path,
-    asset: PinnedAsset,
     *,
     run_id: str,
     variant: str,
     split_version: str,
     folds: tuple[split.Fold, ...],
-    data_hash: str,
-    revision: str,
     view: View = FULL,
 ) -> None:
-    source = _source(root, data_hash, variant, split_version)
-    cache_dir = root / "outputs" / "cache" / view.cache
+    if embeddings.shape[0] != len(inputs.frame.image):
+        raise ValueError("埋め込みの行数が画像数と一致しません")
+    data_hash = inputs.data_hash(view)
+    source = _source(inputs.root, data_hash, variant, split_version)
     with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
         assert start.recorder is not None
-        cached = _materialize(
-            start.recorder,
-            root=root,
-            weight_path=weight_path,
-            asset=asset,
-            cache_dir=cache_dir,
-            embeddings=embeddings,
-            frame=frame,
-            data_hash=data_hash,
-            revision=revision,
-            view=view,
-        )
-        scored = evaluate(frame, cached, folds, variant, SEED)
+        cached = _checked_cache(start.recorder, inputs, view, embeddings=embeddings)
+        scored = evaluate(inputs.frame, cached.matrix, folds, variant, SEED)
         fold_scores, overall = score_arrays(
             scored.rankings, scored.truth, scored.fold_id, scored.vocab
         )
@@ -482,7 +586,7 @@ def _publish_one(
                 run_id,
                 data_hash=data_hash,
                 split_version=split_version,
-                split_hash=_split_hash(len(frame.image), folds),
+                split_hash=_split_hash(len(inputs.frame.image), folds),
                 scored=scored,
                 folds=fold_scores,
                 overall=overall,
@@ -497,32 +601,14 @@ def _publish_one(
         )
 
 
-def _materialize(
-    recorder: CheckRecorder,
-    *,
-    root: Path,
-    weight_path: Path,
-    asset: PinnedAsset,
-    cache_dir: Path,
-    embeddings: np.ndarray,
-    frame: Frame,
-    data_hash: str,
-    revision: str,
-    view: View,
-) -> np.ndarray:
-    verify_pinned_asset(weight_path.parent, asset, recorder=recorder)
-    files, receipt = DerivedAssetStore().get_or_compute(
-        cache_dir,
-        _cache_contract(root, data_hash, asset.files[weight_path.name], asset, revision, view),
-        upstream_roots={"resnet18": weight_path.parent},
-        compute=lambda directory: embed.write_cache(
-            directory, embeddings, list(frame.image), revision=revision
-        ),
-        recorder=recorder,
-    )
-    manifest_sha = receipt["manifest_sha256"]
-    if not isinstance(manifest_sha, str):
-        raise ValueError("キャッシュのマニフェストハッシュがありません")
+def _checked_cache(
+    recorder: CheckRecorder, inputs: Inputs, view: View, *, embeddings: np.ndarray | None
+) -> CacheUse:
+    """重み・キャッシュ・順位付けの境界検査を記録し、照合済みの世代を返す。"""
+    weight_path = inputs.weight_path
+    verify_pinned_asset(weight_path.parent, inputs.asset, recorder=recorder)
+    cached = _fetch_cache(inputs, view, embeddings=embeddings, recorder=recorder)
+    frame = inputs.frame
 
     def check_weights() -> dict[str, object]:
         state = torch.load(weight_path, weights_only=True)
@@ -537,17 +623,22 @@ def _materialize(
         return {"dim": embed.EMBEDDING_DIM}
 
     def check_cache() -> dict[str, object]:
-        cached = np.load(files / "embeddings.npy")
-        norms = np.linalg.norm(cached, axis=1)
+        matrix = cached.matrix
+        if matrix.shape[0] != len(frame.image):
+            raise ValueError("キャッシュの行数が画像数と一致しません")
+        norms = np.linalg.norm(matrix, axis=1)
         if not np.allclose(norms, 1.0, atol=1e-5):
             raise ValueError("キャッシュした埋め込みが L2 正規化されていません")
-        return {"rows": int(cached.shape[0]), "dim": int(cached.shape[1])}
+        return {
+            "rows": int(matrix.shape[0]),
+            "dim": int(matrix.shape[1]),
+            "generation": cached.generation,
+        }
 
     def check_rank() -> dict[str, object]:
-        cached = np.load(files / "embeddings.npy")
         labels, _scores = rank.rank_queries(
-            cached[:1],
-            cached[:1],
+            cached.matrix[:1],
+            cached.matrix[:1],
             np.asarray(frame.individual_id[:1], dtype=str),
             np.asarray(frame.species[:1], dtype=str),
             variant="E00",
@@ -562,7 +653,7 @@ def _materialize(
         kind="asset",
         boundary="model_load",
         subject_paths={"weights": weight_path},
-        check=lambda: {"revision": revision},
+        check=lambda: {"revision": inputs.revision},
     )
     recorder.run(
         "model_load",
@@ -575,17 +666,17 @@ def _materialize(
         "derived_cache",
         kind="asset",
         boundary="feature_build",
-        subject_hashes={"manifest": manifest_sha},
+        subject_hashes={"manifest": cached.manifest_sha256, "images": inputs.images_sha},
         check=check_cache,
     )
     recorder.run(
         "pre_postprocess",
         kind="invariant",
         boundary="pre_postprocess",
-        subject_hashes={"data_hash": data_hash},
+        subject_hashes={"data_hash": inputs.data_hash(view)},
         check=check_rank,
     )
-    return np.load(files / "embeddings.npy")
+    return cached
 
 
 def _train_view(frame: Frame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -607,27 +698,20 @@ def _global_folds(local: tuple[split.Fold, ...], train_index: np.ndarray) -> tup
     return tuple(folds)
 
 
-def publish_suite(
-    root: Path,
-    frame: Frame,
-    embeddings: np.ndarray,
-    weight_path: Path,
-    *,
-    revision: str,
-) -> str:
-    """E00–E03 を選定し、E00R は別計画の診断として公開する。勝者の run_id を返す。"""
-    if embeddings.shape[0] != len(frame.image):
-        raise ValueError("埋め込みの行数が画像数と一致しません")
-    if weight_path.name != "resnet18.pth":
-        raise ValueError("重みファイル名は resnet18.pth です")
-    plan = load_plan(root)
-    data_hash = fingerprint(frame, weight_path)
-    asset = _pinned(weight_path, revision)
+def open_folds(frame: Frame) -> tuple[split.Fold, ...]:
     train_index, train_ids, train_species = _train_view(frame)
-    open_folds = _global_folds(
+    return _global_folds(
         split.individual_open_split(train_ids, train_species, n_folds=3, seed=SEED),
         train_index,
     )
+
+
+def publish_suite(inputs: Inputs, embeddings: np.ndarray) -> str:
+    """E00–E03 を選定し、E00R は別計画の診断として公開する。勝者の run_id を返す。"""
+    root, frame = inputs.root, inputs.frame
+    plan = load_plan(root)
+    train_index, train_ids, train_species = _train_view(frame)
+    main_folds = open_folds(frame)
     random_folds = _global_folds(
         split.image_random_split(train_ids, train_species, n_folds=3, seed=SEED),
         train_index,
@@ -636,18 +720,13 @@ def publish_suite(
     for run_id in plan.candidates:
         _publish_one(
             store,
-            root,
+            inputs,
             plan,
-            frame,
             embeddings,
-            weight_path,
-            asset,
             run_id=run_id,
             variant=run_id,
             split_version=MAIN_SPLIT,
-            folds=open_folds,
-            data_hash=data_hash,
-            revision=revision,
+            folds=main_folds,
         )
     if plan.configuration is None:
         raise ValueError("選定計画に実効設定がありません")
@@ -659,35 +738,23 @@ def publish_suite(
     )
     _publish_one(
         store,
-        root,
+        inputs,
         diagnostic,
-        frame,
         embeddings,
-        weight_path,
-        asset,
         run_id=DIAGNOSTIC_RUN,
         variant="E00",
         split_version=DIAGNOSTIC_SPLIT,
         folds=random_folds,
-        data_hash=data_hash,
-        revision=revision,
     )
     selection = select_runs(store, plan, _assess)
     receipt = root / "outputs" / "selection.json"
     receipt.parent.mkdir(parents=True, exist_ok=True)
     write_selection(receipt, selection)
-    _export(
+    export(
         store,
-        root,
+        inputs,
         plan,
         receipt,
-        frame,
-        embeddings,
-        weight_path,
-        asset,
-        data_hash,
-        revision,
-        selection.winner,
         export_id="F00",
         variant=selection.winner,
         view=FULL,
@@ -703,41 +770,15 @@ P6_RUNS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def view_hash(data_hash: str, view: View) -> str:
-    """切り方の外部入力（bbox CSV）を、実行契約のデータハッシュに含める。"""
-    if not view.extra_inputs:
-        return data_hash
-    digest = hashlib.sha256(data_hash.encode())
-    for name, value in view.extra_inputs:
-        digest.update(f"{name}={value}".encode())
-    return digest.hexdigest()
-
-
-def publish_p6(
-    root: Path,
-    frame: Frame,
-    views: dict[str, tuple[View, np.ndarray]],
-    weight_path: Path,
-    *,
-    revision: str,
-) -> None:
+def publish_p6(inputs: Inputs, views: dict[str, tuple[View, np.ndarray]]) -> None:
     """P6 の run を、1 件ずつの計画で公開して export する。選定はやり直さない（診断）。"""
-    plan = load_plan(root)
+    plan = load_plan(inputs.root)
     if plan.configuration is None:
         raise ValueError("選定計画に実効設定がありません")
-    base_hash = fingerprint(frame, weight_path)
-    asset = _pinned(weight_path, revision)
-    train_index, train_ids, train_species = _train_view(frame)
-    open_folds = _global_folds(
-        split.individual_open_split(train_ids, train_species, n_folds=3, seed=SEED),
-        train_index,
-    )
-    store = RunStore(root)
+    main_folds = open_folds(inputs.frame)
+    store = RunStore(inputs.root)
     for run_id, variant, view_name in P6_RUNS:
         view, embeddings = views[view_name]
-        if embeddings.shape[0] != len(frame.image):
-            raise ValueError("埋め込みの行数が画像数と一致しません")
-        data_hash = view_hash(base_hash, view)
         single = SelectionPlan(
             candidates=(run_id,),
             tolerance=plan.tolerance,
@@ -746,99 +787,94 @@ def publish_p6(
         )
         _publish_one(
             store,
-            root,
+            inputs,
             single,
-            frame,
             embeddings,
-            weight_path,
-            asset,
             run_id=run_id,
             variant=variant,
             split_version=MAIN_SPLIT,
-            folds=open_folds,
-            data_hash=data_hash,
-            revision=revision,
+            folds=main_folds,
             view=view,
         )
         selection = select_runs(store, single, _assess)
-        receipt = root / "outputs" / f"selection-{run_id}.json"
+        receipt = inputs.root / "outputs" / f"selection-{run_id}.json"
         write_selection(receipt, selection)
-        _export(
+        export(
             store,
-            root,
+            inputs,
             single,
             receipt,
-            frame,
-            embeddings,
-            weight_path,
-            asset,
-            data_hash,
-            revision,
-            selection.winner,
             export_id=f"F-{run_id}",
             variant=variant,
             view=view,
         )
 
 
-def _export(
+def export(
     store: RunStore,
-    root: Path,
+    inputs: Inputs,
     plan: SelectionPlan,
     receipt: Path,
-    frame: Frame,
-    embeddings: np.ndarray,
-    weight_path: Path,
-    asset: PinnedAsset,
-    data_hash: str,
-    revision: str,
-    winner: str,
     *,
     export_id: str,
     variant: str,
     view: View,
 ) -> None:
+    """選定済み run の提出を、照合済みのキャッシュ世代だけから作る。
+
+    write で照合して使った世代を、check_outputs で記録する世代と突き合わせる。
+    """
+    frame = inputs.frame
     test_index = np.flatnonzero(~np.array(frame.train, dtype=bool)).astype(np.int64)
     train_index = np.flatnonzero(np.array(frame.train, dtype=bool)).astype(np.int64)
     if len(test_index) == 0:
         raise ValueError("提出用のテスト画像がありません")
-    source = _source(root, data_hash, variant, MAIN_SPLIT)
-    cache_dir = root / "outputs" / "cache" / view.cache
+    test_images = tuple(frame.image[index] for index in test_index.tolist())
+    vocabulary = frozenset(frame.individual_id[index] for index in train_index.tolist()) | {
+        metric.NEW_INDIVIDUAL
+    }
+    source = _source(inputs.root, inputs.data_hash(view), variant, MAIN_SPLIT)
+    used: list[CacheUse] = []
 
     def write(path: Path, record: ExperimentRecord) -> None:
         if str(record.params["variant"]) != variant:
             raise ValueError("export する run の規則が、export の指定と違います")
-        files = _published_cache(cache_dir)
-        matrix = np.load(files / "embeddings.npy")
+        if str(record.params["view"]) != view.name:
+            raise ValueError("export する run の切り方が、export の指定と違います")
+        cached = _fetch_cache(inputs, view, embeddings=None, recorder=None)
+        used.append(cached)
         ids = np.asarray(frame.individual_id, dtype=str)
         species = np.asarray(frame.species, dtype=str)
         labels, _scores, _threshold = _predict(
-            matrix, train_index, test_index, ids, species, variant, SEED
+            cached.matrix, train_index, test_index, ids, species, variant, SEED
         )
-        destination = path / "submission.csv"
-        with destination.open("w", newline="", encoding="utf-8") as handle:
-            handle.write("image,predictions\n")
-            for index, row in zip(test_index.tolist(), labels, strict=True):
-                handle.write(f"{frame.image[index]},{metric.prediction_string(row)}\n")
+        with (path / "submission.csv").open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(prepare.SUBMISSION_COLUMNS)
+            for image, row in zip(test_images, labels, strict=True):
+                writer.writerow((image, metric.prediction_string(row)))
 
-    def check_outputs(path: Path, recorder: CheckRecorder) -> None:
-        _materialize(
-            recorder,
-            root=root,
-            weight_path=weight_path,
-            asset=asset,
-            cache_dir=cache_dir,
-            embeddings=embeddings,
-            frame=frame,
-            data_hash=data_hash,
-            revision=revision,
-            view=view,
+    def check_outputs(_path: Path, recorder: CheckRecorder) -> None:
+        checked = _checked_cache(recorder, inputs, view, embeddings=None)
+        if len(used) != 1:
+            raise ValueError("提出を書いたキャッシュ世代が 1 つに定まりません")
+        written = used[0]
+
+        def same_generation() -> dict[str, object]:
+            if (written.generation, written.manifest_sha256) != (
+                checked.generation,
+                checked.manifest_sha256,
+            ):
+                raise ValueError("提出に使ったキャッシュ世代と、検査した世代が違います")
+            return {"generation": written.generation}
+
+        recorder.run(
+            "export_cache_identity",
+            kind="evidence",
+            boundary="feature_build",
+            subject_hashes={"manifest": written.manifest_sha256},
+            check=same_generation,
         )
-        text = (path / "submission.csv").read_text(encoding="utf-8")
-        for line in text.splitlines()[1:]:
-            tokens = line.split(",", 1)[1].split(" ")
-            if not 1 <= len(tokens) <= metric.TOP_K or len(tokens) != len(set(tokens)):
-                raise ValueError("提出文字列が最大 5 件の重複なしではありません")
 
     publish_export(
         store,
@@ -849,34 +885,37 @@ def _export(
         source=source,
         write=write,
         required_outputs=("submission.csv",),
-        validate_outputs=lambda path: check_submission_file(path / "submission.csv"),
+        validate_outputs=lambda path: check_submission_file(
+            path / "submission.csv", test_images, vocabulary
+        ),
         check_outputs=check_outputs,
         artifact_contract=EXPORT_CONTRACT,
     )
 
 
-def _published_cache(cache_dir: Path) -> Path:
-    current = json.loads((cache_dir / "CURRENT").read_text(encoding="utf-8"))
-    generation = str(current["generation"])
-    return cache_dir / "generations" / generation / "files"
-
-
-def check_submission_file(path: Path) -> None:
-    text = path.read_text(encoding="utf-8").splitlines()
-    if not text or text[0] != "image,predictions":
+def check_submission_file(path: Path, images: tuple[str, ...], vocabulary: frozenset[str]) -> None:
+    """テスト画像の集合・順序と、予測ラベルの語彙・件数・重複を厳密に検査する。"""
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    if not rows or tuple(rows[0]) != prepare.SUBMISSION_COLUMNS:
         raise ValueError("提出ヘッダが image,predictions ではありません")
-    seen: set[str] = set()
-    for line in text[1:]:
-        image, _sep, predictions = line.partition(",")
+    body = rows[1:]
+    if len(body) != len(images):
+        raise ValueError(f"提出の行数が {len(body)} 件で、テスト画像 {len(images)} 件と違います")
+    for line, (row, expected) in enumerate(zip(body, images, strict=True), start=2):
+        if len(row) != 2:
+            raise ValueError(f"{line} 行目の列数が 2 ではありません: {row}")
+        image, predictions = row
+        if image != expected:
+            raise ValueError(f"{line} 行目の画像が {image!r} で、期待する {expected!r} と違います")
         tokens = predictions.split(" ")
-        if (
-            not image
-            or image in seen
-            or not 1 <= len(tokens) <= metric.TOP_K
-            or len(tokens) != len(set(tokens))
-        ):
-            raise ValueError(f"提出行が不正です: {line}")
-        seen.add(image)
+        if not 1 <= len(tokens) <= metric.TOP_K or len(tokens) != len(set(tokens)):
+            raise ValueError(
+                f"{line} 行目の予測が 1〜5 件の重複なしではありません: {predictions!r}"
+            )
+        unknown = [token for token in tokens if token not in vocabulary]
+        if unknown:
+            raise ValueError(f"{line} 行目に学習に無いラベルがあります: {unknown}")
 
 
 def official_frame(root: Path) -> tuple[Frame, list[Path]]:
@@ -913,14 +952,22 @@ def crop(image: np.ndarray, box: prepare.Box) -> np.ndarray:
     return image[y0:y1, x0:x1]
 
 
-def _load(item: tuple[Path, prepare.Box | None]) -> list[np.ndarray]:
+def _load(item: tuple[Path, prepare.Box | None]) -> tuple[str, list[np.ndarray]]:
+    """画像を 1 回だけ読み、そのバイト列の SHA-256 と、そこから作った入力を返す。"""
     path, box = item
-    with Image.open(path) as image:
+    payload = path.read_bytes()
+    with Image.open(io.BytesIO(payload)) as image:
         pixels = np.asarray(image.convert("RGB"))
     views = [embed.preprocess(pixels)]
     if box is not None:
         views.append(embed.preprocess(np.ascontiguousarray(crop(pixels, box))))
-    return views
+    return hashlib.sha256(payload).hexdigest(), views
+
+
+@dataclass(frozen=True)
+class Encoded:
+    views: tuple[np.ndarray, ...]
+    contents: tuple[str, ...]
 
 
 def encode_paths(
@@ -929,8 +976,8 @@ def encode_paths(
     boxes: list[prepare.Box] | None = None,
     batch_size: int = 64,
     workers: int = 16,
-) -> list[np.ndarray]:
-    """画像全体（と、boxes があれば切り出し）の埋め込み。読み込みは 1 回で、paths の順に並べる。"""
+) -> Encoded:
+    """画像全体（と、boxes があれば切り出し）の埋め込みと、読んだ画像の SHA-256。paths の順。"""
     if boxes is not None and len(boxes) != len(paths):
         raise ValueError("bbox と画像の件数が一致しません")
     items = list(zip(paths, boxes if boxes is not None else [None] * len(paths), strict=True))
@@ -938,16 +985,18 @@ def encode_paths(
     model = embed.resnet18_encoder(state)
     n_views = 1 if boxes is None else 2
     outputs: list[list[np.ndarray]] = [[] for _ in range(n_views)]
+    contents: list[str] = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for start in range(0, len(items), batch_size):
             batch = list(pool.map(_load, items[start : start + batch_size]))
+            contents.extend(digest for digest, _views in batch)
             for view in range(n_views):
-                stacked = np.stack([row[view] for row in batch])
+                stacked = np.stack([views[view] for _digest, views in batch])
                 outputs[view].append(embed.encode_batch(model, stacked))
             done = min(start + batch_size, len(items))
             if done % (batch_size * 100) == 0 or done == len(items):
                 print(f"埋め込み {done}/{len(items)}", flush=True)
-    return [np.concatenate(parts) for parts in outputs]
+    return Encoded(tuple(np.concatenate(parts) for parts in outputs), tuple(contents))
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -965,11 +1014,15 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
     embed.download_imagenet_weights(weight_path)
     frame, paths = official_frame(root)
     if not p6:
-        (embeddings,) = encode_paths(paths, weight_path)
-        winner = publish_suite(
-            root, frame, embeddings, weight_path, revision=embed.IMAGENET_REVISION
+        encoded = encode_paths(paths, weight_path)
+        inputs = Inputs(
+            root,
+            frame,
+            weight_path,
+            embed.IMAGENET_REVISION,
+            image_manifest_sha(frame.image, encoded.contents),
         )
-        print(f"選定: {winner}")
+        print(f"選定: {publish_suite(inputs, encoded.views[0])}")
         return
     train_boxes_csv, test_boxes_csv = prepare.fullbody_paths(root)
     boxes = prepare.load_fullbody_boxes(train_boxes_csv) | prepare.load_fullbody_boxes(
@@ -978,7 +1031,8 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
     missing = [name for name in frame.image if name not in boxes]
     if missing:
         raise ValueError(f"全身 bbox が無い画像があります: {missing[0]}")
-    full, cropped = encode_paths(paths, weight_path, [boxes[name] for name in frame.image])
+    encoded = encode_paths(paths, weight_path, [boxes[name] for name in frame.image])
+    full, cropped = encoded.views
     fullbody = View(
         "fullbody",
         (
@@ -986,13 +1040,14 @@ def main(root: Path = ROOT, *, p6: bool = False) -> None:
             ("fullbody_test", file_sha256(test_boxes_csv)),
         ),
     )
-    publish_p6(
+    inputs = Inputs(
         root,
         frame,
-        {"full": (FULL, full), "fullbody": (fullbody, cropped)},
         weight_path,
-        revision=embed.IMAGENET_REVISION,
+        embed.IMAGENET_REVISION,
+        image_manifest_sha(frame.image, encoded.contents),
     )
+    publish_p6(inputs, {"full": (FULL, full), "fullbody": (fullbody, cropped)})
 
 
 if __name__ == "__main__":

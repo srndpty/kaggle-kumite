@@ -3,9 +3,22 @@ from pathlib import Path
 
 import experiment
 import numpy as np
+import pytest
 import torch
 from embed import encode_batch, preprocess
-from experiment import FULL, SOURCE_FILES, Frame, View, publish_p6, publish_suite
+from experiment import (
+    FULL,
+    SOURCE_FILES,
+    Frame,
+    Inputs,
+    View,
+    check_submission_file,
+    encode_paths,
+    image_manifest_sha,
+    publish_p6,
+    publish_suite,
+)
+from PIL import Image
 from torchvision.models import resnet18
 
 from kumite.runs import RunStore
@@ -28,6 +41,11 @@ def _weights(tmp_path: Path) -> Path:
     path.parent.mkdir(parents=True)
     torch.save(resnet18(weights=None).state_dict(), path)
     return path
+
+
+def _inputs(root: Path, frame: Frame, weights: Path, revision: str) -> Inputs:
+    contents = tuple(f"{index:064x}" for index in range(len(frame.image)))
+    return Inputs(root, frame, weights, revision, image_manifest_sha(frame.image, contents))
 
 
 def _orthogonal_frame() -> tuple[Frame, np.ndarray]:
@@ -62,7 +80,7 @@ def test_gate_selects_the_threshold_rule(tmp_path: Path) -> None:
     root = _stage(tmp_path)
     frame, embeddings = _orthogonal_frame()
     winner = publish_suite(
-        root, frame, embeddings, _weights(tmp_path), revision="orthogonal-fixture"
+        _inputs(root, frame, _weights(tmp_path), "orthogonal-fixture"), embeddings
     )
     assert winner == "E01"
     store = RunStore(root)
@@ -106,7 +124,7 @@ def test_gate_runs_frozen_resnet18(tmp_path: Path) -> None:
         batches.append(preprocess(pixels))
     encoded = encode_batch(model, np.stack(batches))
     frame = Frame(tuple(images), tuple(species), tuple(individuals), (True,) * 12 + (False,) * 2)
-    winner = publish_suite(root, frame, encoded, weights, revision="untrained-resnet18")
+    winner = publish_suite(_inputs(root, frame, weights, "untrained-resnet18"), encoded)
     assert winner in {"E00", "E01", "E02", "E03"}
     assert RunStore(root).record("E00R").metric == "map@5"
 
@@ -127,11 +145,8 @@ def test_p6_publishes_each_run_and_exports_it(tmp_path: Path) -> None:
     cropped = embeddings + 0.05 * rng.random(embeddings.shape)
     fullbody = View("fullbody", (("fullbody_train", "0" * 64), ("fullbody_test", "1" * 64)))
     publish_p6(
-        root,
-        frame,
+        _inputs(root, frame, _weights(tmp_path), "orthogonal-fixture"),
         {"full": (FULL, embeddings), "fullbody": (fullbody, cropped)},
-        _weights(tmp_path),
-        revision="orthogonal-fixture",
     )
     store = RunStore(root)
     expected = {"P6A": ("P6A", "full"), "P6B": ("E00", "fullbody"), "P6AB": ("P6A", "fullbody")}
@@ -145,3 +160,89 @@ def test_p6_publishes_each_run_and_exports_it(tmp_path: Path) -> None:
     exports = RunStore(root / "outputs" / "exports").runs_dir
     for run_id in expected:
         assert (exports / f"F-{run_id}" / "submission.csv").is_file()
+
+
+def test_image_content_change_invalidates_cache(tmp_path: Path) -> None:
+    """CSV・画像名・重みが同じでも、画像の中身を変えたらキャッシュを使い回さない。"""
+    root = _stage(tmp_path)
+    weights = _weights(tmp_path)
+    paths = [tmp_path / "images" / f"img_{index}.png" for index in range(2)]
+    paths[0].parent.mkdir()
+    for index, path in enumerate(paths):
+        Image.fromarray(np.full((32, 32, 3), 60 * (index + 1), dtype=np.uint8)).save(path)
+    frame = Frame(("img_0.png", "img_1.png"), ("sp0", "sp0"), ("id0", "id1"), (True, True))
+
+    def fetch() -> experiment.CacheUse:
+        encoded = encode_paths(paths, weights, workers=1)
+        inputs = Inputs(
+            root, frame, weights, "fixture", image_manifest_sha(frame.image, encoded.contents)
+        )
+        return experiment._fetch_cache(inputs, FULL, embeddings=encoded.views[0], recorder=None)  # pyright: ignore[reportPrivateUsage]
+
+    first = fetch()
+    assert fetch().generation == first.generation
+    Image.fromarray(np.full((32, 32, 3), 250, dtype=np.uint8)).save(paths[1])
+    second = fetch()
+    assert second.generation != first.generation
+    assert not np.allclose(second.matrix[1], first.matrix[1])
+
+
+def test_export_rejects_corrupted_cache(tmp_path: Path) -> None:
+    """照合に通らないキャッシュからは提出を作らない。"""
+    root = _stage(tmp_path)
+    frame, embeddings = _orthogonal_frame()
+    inputs = _inputs(root, frame, _weights(tmp_path), "orthogonal-fixture")
+    winner = publish_suite(inputs, embeddings)
+    cache = experiment._fetch_cache(inputs, FULL, embeddings=None, recorder=None)  # pyright: ignore[reportPrivateUsage]
+    corrupted = cache.matrix.copy()
+    corrupted[0] = corrupted[1]
+    np.save(cache.files / "embeddings.npy", corrupted)
+    exports = RunStore(root / "outputs" / "exports")
+    plan = experiment.load_plan(root)
+    with pytest.raises(ValueError, match="派生資産ハッシュが不一致"):
+        experiment.export(
+            RunStore(root),
+            inputs,
+            plan,
+            root / "outputs" / "selection.json",
+            export_id="F01",
+            variant=winner,
+            view=FULL,
+        )
+    assert not (exports.runs_dir / "F01" / "submission.csv").exists()
+
+
+IMAGES = ("a.jpg", "b.jpg")
+VOCABULARY = frozenset({"id00", "id01", "new_individual"})
+
+
+def _submission(tmp_path: Path, rows: list[str]) -> Path:
+    path = tmp_path / "submission.csv"
+    path.write_text("".join(f"{row}{chr(10)}" for row in ["image,predictions", *rows]), "utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [],  # ヘッダのみ
+        ["a.jpg,id00"],  # 1 件欠落
+        ["a.jpg,id00", "z.jpg,id00"],  # 存在しない画像
+        ["b.jpg,id00", "a.jpg,id00"],  # 順序違い
+        ["a.jpg,id00", "b.jpg,id99"],  # 存在しない個体
+        ["a.jpg,id00", "b.jpg,"],  # 空の予測
+        ["a.jpg,id00", "b.jpg"],  # カンマなし
+        ["a.jpg,id00", "b.jpg,id00 id00"],  # 重複
+        ["a.jpg,id00", "b.jpg,id00  id01"],  # 空のラベル
+        ["a.jpg,id00", "b.jpg,id00,x"],  # 余分な列
+        ["a.jpg,id00", "b.jpg,id00", "b.jpg,id01"],  # 余分な行
+    ],
+)
+def test_submission_check_rejects_malformed_rows(tmp_path: Path, rows: list[str]) -> None:
+    with pytest.raises(ValueError):
+        check_submission_file(_submission(tmp_path, rows), IMAGES, VOCABULARY)
+
+
+def test_submission_check_accepts_valid_rows(tmp_path: Path) -> None:
+    path = _submission(tmp_path, ["a.jpg,id00 new_individual", "b.jpg,new_individual"])
+    check_submission_file(path, IMAGES, VOCABULARY)

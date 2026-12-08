@@ -32,8 +32,12 @@
 ## 再現コマンド
 
 - P3〜P4: `uv run python competitions/096-open-problems-single-cell-perturbations/src/experiment.py --recipe E00`（`E00`〜`E04`、診断は `--recipe E00 --split random-kfold-v1`、再実行は `--attempt r2`、選定 `--select`、export `--export F-P4 --receipt outputs/selection-p4.json`）
+- P4 診断対照（K076 因果切り分け）: `uv run python competitions/096-open-problems-single-cell-perturbations/src/diag_e04d.py`（`E04D`: `E04` 同型 MLP + MSE 損失）
 - P6: `uv run python competitions/096-open-problems-single-cell-perturbations/src/p6_experiment.py --recipe P6A`（`P6A` / `P6B` / `P6AB`、選定 `--select`、export `--export F-P6 --receipt outputs/selection-p6.json`）
-- P7 集計: `uv run python competitions/096-open-problems-single-cell-perturbations/src/analyze.py`（`analysis/p7.json` を生成し `analysis_reproduced` を再照合）
+- P7 集計（既定は非上書きの検証専用）:
+  - 検証（既定）: `uv run python competitions/096-open-problems-single-cell-perturbations/src/analyze.py --verify`
+  - 初回生成・明示更新: `uv run python competitions/096-open-problems-single-cell-perturbations/src/analyze.py --write`
+- 再現性の注意: 異なる実行環境（CPU vs CUDA・PyTorch/CUDA バージョン差）では再学習結果のビット一致は保証されないため、保存済み成果物の意味的再検証（`semantic_reverified`）と原始入力からの再学習再現は区別して扱う。新規 run（`E04D` 以降）には学習デバイス・PyTorch/CUDA/NumPy 版・deterministic 設定を `params.runtime_env` へ記録する。
 
 ## P1 EDA の主な観測
 
@@ -53,29 +57,34 @@
 
 ## 進捗
 
-CV run・export の公開には Quality Gate v3 を適用し、全 run で `semantic_reverified`、全 export で `export_reload` パリティ＋`semantic_reverified`、`analysis/p7.json` で `analysis_reproduced` を確認済み。
+CV run・export の公開には Quality Gate v3 を適用し、全 run で `semantic_reverified`、全 export で `export_reload` パリティ＋`semantic_reverified`、`analysis/p7.json` で正本データハッシュ照合込みの `analysis_reproduced` を確認済み。
 
 - [x] P0. 参加・評価環境の確認（データ取得、全 0 ダミー提出 Public 0.666 / Private 0.902）
 - [x] 学習前に `quality-gates.toml` の特性・不変条件・外部評価を実験設計に合わせて確定する
 - [x] P1. 問題設定・EDA（観測構造・分布・SVD・細胞型相関を確認、仮説 H1〜H5 を登録）
-- [x] P2. 検証分割の設計（`celltype-anchor-v1`・`random-kfold-v1` 確定、正常・異常対照テスト 9 件 PASS、学習前コミット `2b9ee0c`）
+- [x] P2. 検証分割の設計（`celltype-anchor-v1`・`random-kfold-v1` 確定、正常・異常対照テスト 13 件 PASS、学習前コミット `2b9ee0c`）
 - [x] P3. Baseline の固定（`E00` CV 1.526703）
-- [x] P4. 自力の仮説検証（`E01`〜`E04` + 診断 `E00R`。選定は `E04` 1.167209、`F-P4` Late Public 0.658 / Private 0.885）
+- [x] P4. 自力の仮説検証（`E01`〜`E04` + 診断 `E00R` + 因果切り分け診断 `E04D`。選定は `E04` 1.167209、`F-P4` Late Public 0.658 / Private 0.885）
 - [x] P5. 上位解法の調査（1 位・2 位・3 位の本人公開 GitHub リポジトリを確認）
 - [x] P6. 上位解法の着眼点の再現（`P6A` 0.933250・`P6B` 1.195503・`P6AB` 0.929976。許容差 0.005 内で単純さ順により `P6A` を選定、`F-P6` Late Public 0.623 / Private 0.839）
 - [x] P7. 最終評価・エラー分析（`analysis/p7.json` `analysis_reproduced` 検証完了）
 - [x] P8. 知見の保存（`report.md`、`K011` 追記、`K076`・`K077` 新設）
 
-## 検証設計（P2）
+## 検証設計（P2）と CV・本番の構造差
 
 - **主分割 `celltype-anchor-v1`**（4-fold Leave-Cell-Type-Anchor 分割、選定に使用）:
   - 4 つの完全観測細胞型（`NK cells`, `T cells CD4+`, `T cells CD8+`, `T regulatory cells`）を fold 0〜3 に 1 つずつ割り当て、担当細胞型の非アンカー化合物行（129, 129, 127, 129 行、計 **514 行**、`control=True` なし）を検証、残り全行（担当細胞型の 17 アンカー行＋他 5 細胞型の全行）を学習とする。
   - 選定は 514 検証行のプール MRRMSE（`score_basis = "pooled"`）、実質同点許容差 `0.005`、優先順は単純さ順（P4: `E00`→`E01`→`E02`→`E03`→`E04`、P6: `P6A`→`P6B`→`P6AB`）。
+- **主 CV と本番テストの構造差（留保事項）**:
+  - **化合物側の観測細胞型数の差**: `P6A` の `sm_name` 別ターゲット統計量は、外側 CV では通常 **3 細胞型**（担当細胞型を 1 つ隠すため）から算出されるのに対し、本番推論（B cells / Myeloid cells）では通常 **4 細胞型**（NK・T 細胞 4 種すべて）から算出される。
+  - **評価対象細胞型ドメインの差**: 主 CV の評価対象は NK・T 細胞系 4 種である一方、本番テストは B cells・Myeloid cells の 2 種であり生物学的な応答分布が異なる。実際、`E04→P6A` の改善率は主 CV で 20.0%、Late Private で 5.2% であり（`zero→P6A` は主 CV 7.3%、Late Private 7.0%）、主 CV の改善幅をそのまま本番へ外挿することはできない。
+  - **Bootstrap の推定範囲**: 化合物クラスタ bootstrap（129 化合物クラスタ）は同一化合物内の細胞型間相関を考慮しているが、未知細胞型への一般化不確実性までは推定していない（評価対象細胞型は 4 種のみ）。
 - **診断分割 `random-kfold-v1`**（選定外・`E00R` 専用）:
   - 同一の 514 非アンカー行を seed=42 でランダム 4-fold に分割（アンカー・B/Myeloid 計 100 行は常時学習側）。
-- **リーク防止**:
+- **リーク防止と保証範囲**:
   - `split_no_target_celltype_compound_overlap` で検証/テスト対象 `(cell_type, sm_name)` の学習非混入を検査。
-  - `feature_label_independence`（`kumite.checks.check_label_independence`）で各 fold の検証ラベル改変時に特徴量（P6 の LOO ターゲット統計量を含む）が 1 ビットも変わらないことを検査。
+  - `feature_label_independence`（`kumite.checks.check_label_independence`）で各 fold の外側検証ラベル改変時に特徴量が `atol=0.0` で不変であることを検査。
+  - **P6 ターゲット統計量の保証範囲**: 外側検証ラベルからの独立性は保たれる一方、`fit_target_stats_loo()` は学習 fold 全体で中心化・SVD 射影・標準化を行ったうえでグループ集計時のみ自身を除外しているため（fold-local SVD＋グループ集計時 LOO）、学習行自身のターゲットは (1) 学習 fold 全体の中心化平均・SVD 射影基底、(2) singleton カテゴリ用の `global_stats`、(3) 全学習行の特徴標準化（`scaler_mean`/`scaler_std`）の 3 経路で間接的に影響する（`test_p6_documents_in_fold_self_label_indirect_dependency` で明示確認）。
 
 ## 仮説と検証結果
 
@@ -84,7 +93,7 @@ CV run・export の公開には Quality Gate v3 を適用し、全 run で `sema
 | H1 | `E00` の学習から `control=True`（12 行）を除外すると MRRMSE が改善する（`E01`） | テストに 0 件かつゼロ予測 MRRMSE 6.67（通常の 5.7 倍）で MSE の細胞型主効果を歪める | 自力 | **的中**。1.526703 → **1.393504**（差 −0.133198、化合物クラスタ 95% CI `[-0.1673, -0.0961]`）。T 細胞 3 種で改善、NK は +0.104 悪化 |
 | H2 | 18,211 出力を fold-local `TruncatedSVD(k=32)` 低ランク空間で予測すると改善する（`E02`） | 上位 32 主成分で分散 93.3% を説明しノイズ過適合を抑えられる | 自力 | **的中**。1.526703 → **1.511278**（差 −0.015424、95% CI `[-0.0172, -0.0136]`、全 4 fold 一貫改善） |
 | H3 | One-Hot に fold-local `SMILES` 文字 2–5 gram TF-IDF を追加すると改善する（`E03`） | 類似構造化合物間の情報共有で外挿分散が減る | 自力 | **外れ**。1.526703 → **1.543934**（差 +0.017232、95% CI `[+0.0138, +0.0209]`）。NK のみ改善し他 3 細胞型で悪化（2,048 次元追加と固定 `alpha=1.0` の影響は未切り分け） |
-| H4 | MSE ではなく行単位 MRRMSE 損失を直接最適化する PyTorch MLP で改善する（`E04`） | 行 RMSE の右裾が重く（中央値 0.66、最大 20.8）MSE と不整合 | 自力 | **大的中**。1.526703 → **1.167209**（差 −0.359493、95% CI `[-0.4154, -0.3018]`、全 4 fold 大幅改善）。Late Public 0.658 / Private 0.885（ダミー超え） |
+| H4 | MSE Ridge（`E00`）から行単位 MRRMSE 損失の PyTorch MLP（`E04`）に変えると MRRMSE が改善する | 行 RMSE の右裾が重く（中央値 0.66、最大 20.8）MSE と不整合 | 自力 | **複合変更として的中、さらに診断 `E04D` で損失関数の主寄与を実証**。`E00` 1.526703 → `E04` **1.167209**（総差 −0.359493）。同型 MLP+MSE 対照 `E04D` は **1.401888** であり、モデル族変更（`E00→E04D`: −0.124814、95% CI `[-0.1853, -0.0639]`）と純粋な損失関数変更（`E04D→E04`: **−0.234679**、95% CI `[-0.2590, -0.2098]`、全改善の 65.3%）の両方が有意に寄与。Late Public 0.658 / Private 0.885 |
 | H5 | 同一 514 行のランダム分割（`E00R`）は主分割（`E00`）より楽観的に見える | 同一細胞型の他非アンカー化合物の応答分布が学習側に入る | 自力（K011 発展） | **的中**。主分割 1.526703 vs ランダム分割 **1.070667**（−0.456036 の大きな楽観バイアス） |
 
 ## 上位解法（P5 調査）
@@ -103,9 +112,9 @@ CV run・export の公開には Quality Gate v3 を適用し、全 run で `sema
 
 P4 勝者 `E04`（One-Hot + MLP + MRRMSE 損失、CV 1.167209）を起点とし、事前計画 `selection-p6.toml`（コミット `99c8a12`）で 1 要因ずつと組み合わせを登録してアブレーションした。
 
-- `P6A`（1 位・2 位着眼点: 外側学習 fold 内の Leave-One-Out ターゲット統計量 `cell_type`・`sm_name` 別 SVD-32 mean/std/median を追加）: **0.933250**（`E04` から **−0.233959**、化合物クラスタ 95% CI `[-0.2591, -0.2085]`、全 4 fold で大幅改善。初めて全 0 予測 1.006599 を有意に突破）。
+- `P6A`（1 位・2 位着眼点: fold-local SVD＋グループ集計時 LOO ターゲット統計量 `cell_type`・`sm_name` 別 SVD-32 mean/std/median を追加）: **0.933250**（`E04` から **−0.233959**、化合物クラスタ 95% CI `[-0.2591, -0.2085]`、全 4 fold で大幅改善。初めて全 0 予測 1.006599 を有意に突破）。
 - `P6B`（1 位着眼点: 損失を `0.5 * MRRMSE + 0.5 * LogCosh` に変更）: **1.195503**（`E04` から **+0.028294** 悪化、95% CI `[+0.0209, +0.0355]`）。
-- `P6AB`（`P6A` + `P6B` 組み合わせ）: **0.929976**（`P6A` から −0.003274、95% CI `[-0.0058, -0.0009]`）。事前登録の許容差 `0.005` 以内のため、優先順どおり **`P6A` を最終選定**。
+- `P6AB`（`P6A` + `P6B` 組み合わせ）: **0.929976**（`P6A` から −0.003274、95% CI `[-0.0058, -0.0009]`）。2×2 交互作用対比 `(P6AB - P6A) - (P6B - E04)` は **−0.031568**（化合物クラスタ 95% CI `[-0.0385, -0.0246]`、単一 seed）。事前登録の許容差 `0.005` 以内のため、優先順どおり **`P6A` を最終選定**。
 - `F-P6`（`P6A` 全量再学習・`export_reload` パリティ検証済み）の Late Submission: **Public 0.623 / Private 0.839**（`F-P4` 0.658 / 0.885 から Public −0.035・Private −0.046、全 0 ダミー 0.666 / 0.902 から Public −0.043・Private −0.063 改善）。
 
 ## 実験ログ抜粋
@@ -120,7 +129,18 @@ P4 勝者 `E04`（One-Hot + MLP + MRRMSE 損失、CV 1.167209）を起点とし�
 | E02 | `E00` の出力を fold-local `TruncatedSVD(k=32)` 圧縮 | 1.511278 | 1.9651 / 1.4931 / 1.2050 / 1.3772 | — | 改善（不採用） |
 | E03 | `E00` に fold-local `SMILES` char 2–5 gram TF-IDF 追加 | 1.543934 | 1.9357 / 1.5129 / 1.3088 / 1.4147 | — | 悪化（不採用） |
 | E04 | `E00` と同入力で行単位 MRRMSE 損失 PyTorch MLP | 1.167209 | 1.6623 / 1.1071 / 0.8908 / 1.0044 | 0.658 / 0.885（`F-P4`） | **P4 選定** |
+| E04D | 診断対照: `E04` 同型 MLP で損失関数のみ MSE へ変更 | 1.401888 | 2.0823 / 1.2529 / 1.0712 / 1.1961 | — | 診断（K076 因果検証） |
 | E00R | 診断: `E00` を同一 514 行の `random-kfold-v1` で評価 | 1.070667 | 1.2005 / 1.0292 / 0.9050 / 1.1453 | — | 診断（選定外） |
-| P6A | `E04` + fold-local LOO ターゲット統計量（SVD-32 mean/std/median） | **0.933250** | 1.0294 / 0.9667 / 0.7859 / 0.9487 | **0.623 / 0.839**（`F-P6`） | **P6 最終選定** |
+| P6A | `E04` + fold-local SVD＋グループ集計時 LOO ターゲット統計量 | **0.933250** | 1.0294 / 0.9667 / 0.7859 / 0.9487 | **0.623 / 0.839**（`F-P6`） | **P6 最終選定** |
 | P6B | `E04` の損失を `0.5*MRRMSE + 0.5*LogCosh` に変更 | 1.195503 | 1.7253 / 1.1477 / 0.8811 / 1.0231 | — | 悪化（不採用） |
 | P6AB | `P6A` + `P6B` の組み合わせ | 0.929976 | 1.0294 / 0.9586 / 0.7854 / 0.9443 | — | 許容差 0.005 内で `P6A` 優先 |
+
+## レビュー後の修正（2026-12-08）
+
+レビュー指摘を受け、既存の 9 件の CV run（`E00`〜`E04`, `E00R`, `P6A`, `P6B`, `P6AB`）・2 件の export（`F-P4`, `F-P6`）・Late スコア・historical verdict はそのまま維持したうえで、以下を修正・追加した。
+
+- **P1-1（LOO の保証範囲の明記）**: `fit_target_stats_loo()` は外側検証ラベルからは独立（`atol=0.0`）である一方、学習行自身のターゲットが全体中心化・SVD 基底・singleton 用 `global_stats`・特徴標準化の 3 経路で間接影響する「fold-local SVD＋グループ集計時 LOO」であることをコード・文書・K077 へ明記し、その間接依存を確認するテストを追加。
+- **P2-1（`E04` 因果切り分け診断 `E04D`）**: `src/diag_e04d.py` により `E04` と同型 MLP・同一設定で損失関数だけを MSE に変更した診断 run `E04D`（OOF 1.401888）を追加実行し、モデル族変更（−0.1248）と損失関数変更（−0.2347）を切り分けて K076 を補強。
+- **P2-2 / P2-3（P7 入力データ固定と検証モード分離）**: `src/analyze.py` に正本データの `data_hash`・`data_file_hashes` 固定と再検証時一致照合を追加し、CLI を既定の検証専用（`--verify`）と明示生成（`--write`）へ分離。
+- **P2-4（CV・本番構造差の明記）**: `sm_name` 統計量の参照細胞型数（CV 3 種 vs 本番 4 種）、評価対象ドメイン差、および化合物クラスタ bootstrap の推定範囲を明記。
+- **P3-1 / P3-2（提出 ID の整数型厳密検査・実行環境証跡）**: `read_submission_matrix()` で小数・非整数 ID を拒否する検査と異常対照テストを追加し、`runtime_environment_info()` でデバイス・ライブラリ版・deterministic 設定を実行証跡へ記録するよう拡張。

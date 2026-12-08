@@ -21,6 +21,8 @@
 
 #077 の細胞インスタンス分割では、Mask R-CNN の学習時に画像と正解マスクを確率 0.5 で左右反転すると OOF AP は 0.21658 → 0.21329。撮影サンプル単位の 3 fold すべてで低下した。結果は seed 42 での観測で、他の seed や推論時反転では未検証。
 
+#078 の病理組織切片セグメンテーション（ドナーグループ 5-fold、768px `convnext_small` U-Net）では、学習時 D4 幾何拡張を共通にしたうえで推論時 D4 TTA（元・左右反転・上下反転・90度回転の 4 通りロジット平均）を追加した `P6B` が `P6A` 比 OOF Dice 0.73079 → 0.73636（+0.00558、5 fold 全勝・全 5 臓器で改善）。275 枚の画像単位ペア bootstrap 95% CI は `[-0.00068, +0.01252]` でわずかにゼロを跨ぐが、学習時拡張との併用でも一貫した正の方向が観測された。
+
 ## 適用条件
 
 101×101 の地震画像による塩領域の二値セグメンテーション。学習時は画像と正解マスクを同時に反転し、推論時は予測を元の向きに戻してから合成する。
@@ -43,3 +45,4 @@
 | [#059 Cassava](../competitions/059-cassava-leaf-disease-classification/report.md) | E01、E03、E05 | OOF Accuracy 0.77296、0.80175、0.79156 |
 | [#074 Global Wheat Detection](../competitions/074-global-wheat-detection/report.md) | E00-r2・E05 | 推論時反転と矩形融合で OOF +0.018619 |
 | [#077 Sartorius](../competitions/077-sartorius-cell-instance-segmentation/report.md) | E00 → E02 | 学習時反転で OOF AP −0.00329 |
+| [#078 HuBMAP + HPA](../competitions/078-hubmap-organ-segmentation/report.md) | P6A → P6B | 学習時 D4 拡張共通下で推論時 D4 TTA 追加により OOF Dice 0.73079 → 0.73636（+0.00558、5/5 fold 改善） |

@@ -1,0 +1,26 @@
+# 学習前に確定した Quality Gate v3 契約。
+# 構造的必須検査の免除や、未確認の false の放置、検査回避のための [v3.not_applicable] は行わない。
+
+version = 3
+
+[v3]
+# 614 行 × 18,211 遺伝子の表形式超多出力回帰（細胞型 × 化合物の遺伝子発現変化予測）。
+task_family = "tabular"
+# P0〜P4 は公式配布データのみで完結し、外部データ・事前学習重みは使用しない。
+uses_external_assets = false
+uses_pretrained_model = false
+# de_train.parquet（87.9 MB）から直接学習するため派生キャッシュは使用しない。
+uses_derived_cache = false
+# 予測出力の後処理・逆変換前（pre_postprocess）境界で有限性・形状・値域を検査する。
+has_postprocessing = true
+# ローカル学習・推論と提出 CSV 生成で単一の実行経路のみを持つ。
+has_dual_execution_path = false
+# P0 で公式 Late Submission（File 提出）の採点完了を確認済みのためホールドアウト代替は使わない。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# CV 公開時・export 公開時の両方で必ず検証するドメイン不変条件。
+required_invariants = [
+  "feature_label_independence",
+  "split_no_target_celltype_compound_overlap",
+]

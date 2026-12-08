@@ -1,0 +1,62 @@
+# P4 比較実験の事前登録選定計画。学習開始前に確定し、変更する場合は別計画として記録する。
+# 優先順は構成の単純さ順（E00 -> E01 -> E02 -> E03 -> E04）。
+
+version = 1
+split_version = "celltype-anchor-v1"
+metric = "mrrmse"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.005
+candidates = ["E00", "E01", "E02", "E03", "E04"]
+
+[common]
+seed = 42
+n_folds = 4
+ridge_alpha = 1.0
+svd_components = 32
+smiles_ngram_min = 2
+smiles_ngram_max = 5
+smiles_max_features = 2048
+mlp_hidden_dim = 256
+mlp_dropout = 0.2
+mlp_epochs = 250
+mlp_batch_size = 64
+mlp_lr = 1e-3
+mlp_weight_decay = 1e-2
+mrrmse_eps = 1e-8
+full_refit_rule = "same_hyperparameters_on_all_train_rows"
+
+[recipes.E00]
+description = "Baseline: cell_type + sm_name One-Hot に対する Multi-Output Ridge (alpha=1.0)"
+model_family = "ridge"
+exclude_control = false
+use_svd_target = false
+use_smiles_tfidf = false
+
+[recipes.E01]
+description = "H1: E00 から陽性対照 (control=True, 12 行) を学習から除外"
+model_family = "ridge"
+exclude_control = true
+use_svd_target = false
+use_smiles_tfidf = false
+
+[recipes.E02]
+description = "H2: E00 の 18,211 出力を fold-local TruncatedSVD(k=32) で低ランク圧縮して Ridge"
+model_family = "ridge"
+exclude_control = false
+use_svd_target = true
+use_smiles_tfidf = false
+
+[recipes.E03]
+description = "H3: E00 の入力に fold-local SMILES 文字 2-5 gram TF-IDF を追加"
+model_family = "ridge"
+exclude_control = false
+use_svd_target = false
+use_smiles_tfidf = true
+
+[recipes.E04]
+description = "H4: E00 と同一 One-Hot 入力で行単位 MRRMSE 損失を直接最適化する PyTorch MLP"
+model_family = "mlp_mrrmse"
+exclude_control = false
+use_svd_target = false
+use_smiles_tfidf = false

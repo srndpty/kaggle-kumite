@@ -33,7 +33,7 @@
 
 - P3〜P4: `uv run python competitions/096-open-problems-single-cell-perturbations/src/experiment.py --recipe E00`（`E00`〜`E04`、診断は `--recipe E00 --split random-kfold-v1`、再実行は `--attempt r2`、選定 `--select`、export `--export F-P4 --receipt outputs/selection-p4.json`）
 - P4 診断対照（K076 因果切り分け）: `uv run python competitions/096-open-problems-single-cell-perturbations/src/diag_e04d.py`（`E04D`: `E04` 同型 MLP + MSE 損失）
-- P6: `uv run python competitions/096-open-problems-single-cell-perturbations/src/p6_experiment.py --recipe P6A`（`P6A` / `P6B` / `P6AB`、選定 `--select`、export `--export F-P6 --receipt outputs/selection-p6.json`）
+- P6（厳密内側 5-fold OOF 版 `P6-r2`）: `uv run python competitions/096-open-problems-single-cell-perturbations/src/p6_experiment.py --recipe P6A-r2`（`P6A-r2` / `P6B-r2` / `P6AB-r2`、選定 `--select`、export `--export F-P6-r2 --receipt outputs/selection-p6-r2.json`）
 - P7 集計（既定は非上書きの検証専用）:
   - 検証（既定）: `uv run python competitions/096-open-problems-single-cell-perturbations/src/analyze.py --verify`
   - 初回生成・明示更新: `uv run python competitions/096-open-problems-single-cell-perturbations/src/analyze.py --write`
@@ -84,7 +84,9 @@ CV run・export の公開には Quality Gate v3 を適用し、全 run で `sema
 - **リーク防止と保証範囲**:
   - `split_no_target_celltype_compound_overlap` で検証/テスト対象 `(cell_type, sm_name)` の学習非混入を検査。
   - `feature_label_independence`（`kumite.checks.check_label_independence`）で各 fold の外側検証ラベル改変時に特徴量が `atol=0.0` で不変であることを検査。
-  - **P6 ターゲット統計量の保証範囲**: 外側検証ラベルからの独立性は保たれる一方、`fit_target_stats_loo()` は学習 fold 全体で中心化・SVD 射影・標準化を行ったうえでグループ集計時のみ自身を除外しているため（fold-local SVD＋グループ集計時 LOO）、学習行自身のターゲットは (1) 学習 fold 全体の中心化平均・SVD 射影基底、(2) singleton カテゴリ用の `global_stats`、(3) 全学習行の特徴標準化（`scaler_mean`/`scaler_std`）の 3 経路で間接的に影響する（`test_p6_documents_in_fold_self_label_indirect_dependency` で明示確認）。
+  - **P6 ターゲット統計量の保証範囲（旧 `P6A` vs 新 `P6A-r2`）**:
+    - 旧 `P6A`/`P6AB`（historical verdict）は外側検証ラベルからは独立（`atol=0.0`）である一方、学習 fold 全体で中心化・SVD 射影・標準化を行ってからグループ集計時のみ自身を除外していたため、学習行自身のターゲットが 3 経路で間接影響していた。
+    - Codex レビュー対応後の `src/p6_experiment.py`（`P6-r2`）では、中心化・SVD・決定的符号正規化・グループ統計量・標準化のすべてを内側 5-fold OOF（$T_m = T \setminus I_m$）で完全分離し、外側検証ラベル独立性に加えて学習行自身のラベル改変に対する `atol=0.0` 不変性も `feature_label_independence` および `test_p6_strict_inner_oof_is_invariant_to_self_and_outer_labels` で検証している。
 
 ## 仮説と検証結果
 
@@ -110,12 +112,16 @@ CV run・export の公開には Quality Gate v3 を適用し、全 run で `sema
 
 ## P6 計画と結果
 
-P4 勝者 `E04`（One-Hot + MLP + MRRMSE 損失、CV 1.167209）を起点とし、事前計画 `selection-p6.toml`（コミット `99c8a12`）で 1 要因ずつと組み合わせを登録してアブレーションした。
+P4 勝者 `E04`（One-Hot + MLP + MRRMSE 損失、CV 1.167209）を起点とし、事前計画 `selection-p6.toml`（コミット `99c8a12`、historical verdict）と、Codex レビュー指摘を受けて中心化・SVD・グループ統計量・標準化をすべて内側 5-fold OOF で完全分離した新計画 `selection-p6-r2.toml`（コミット `12c39cd` / `3508842`）の 2 系統でアブレーションした。
 
-- `P6A`（1 位・2 位着眼点: fold-local SVD＋グループ集計時 LOO ターゲット統計量 `cell_type`・`sm_name` 別 SVD-32 mean/std/median を追加）: **0.933250**（`E04` から **−0.233959**、化合物クラスタ 95% CI `[-0.2591, -0.2085]`、全 4 fold で大幅改善。初めて全 0 予測 1.006599 を有意に突破）。
-- `P6B`（1 位着眼点: 損失を `0.5 * MRRMSE + 0.5 * LogCosh` に変更）: **1.195503**（`E04` から **+0.028294** 悪化、95% CI `[+0.0209, +0.0355]`）。
-- `P6AB`（`P6A` + `P6B` 組み合わせ）: **0.929976**（`P6A` から −0.003274、95% CI `[-0.0058, -0.0009]`）。2×2 交互作用対比 `(P6AB - P6A) - (P6B - E04)` は **−0.031568**（化合物クラスタ 95% CI `[-0.0385, -0.0246]`、単一 seed）。事前登録の許容差 `0.005` 以内のため、優先順どおり **`P6A` を最終選定**。
-- `F-P6`（`P6A` 全量再学習・`export_reload` パリティ検証済み）の Late Submission: **Public 0.623 / Private 0.839**（`F-P4` 0.658 / 0.885 から Public −0.035・Private −0.046、全 0 ダミー 0.666 / 0.902 から Public −0.043・Private −0.063 改善）。
+- **旧構成（`selection-p6.toml`、fold-local SVD＋グループ集計時 LOO、historical verdict）**:
+  - `P6A`: **0.933250**（`E04` から **−0.233959**、化合物クラスタ 95% CI `[-0.2591, -0.2085]`）、`P6B`: **1.195503**、`P6AB`: **0.929976**（2×2 交互作用対比 −0.031568、95% CI `[-0.0385, -0.0246]`）。許容差 0.005 内で `P6A` を選定し、`F-P6` Late は **Public 0.623 / Private 0.839**（`F-P4` 0.658 / 0.885 から Public −0.035・Private −0.046）。
+- **厳密内側 5-fold OOF 版（`selection-p6-r2.toml`、学習行自己ラベル完全独立 `atol=0.0`）**:
+  - `P6A-r2`: **1.309242**（`E04` から **+0.142033** 悪化、化合物クラスタ 95% CI `[+0.0999, +0.1855]`。旧 `P6A` から +0.375992、95% CI `[+0.3416, +0.4169]`）。
+  - `P6B-r2`（ターゲット統計量なし・対照）: **1.195503**（旧 `P6B` とビット一致）。
+  - `P6AB-r2`（組み合わせ）: **1.289542**（`P6A-r2` から −0.019700、95% CI `[-0.0232, -0.0163]`）。
+  - `selection-p6-r2.toml` の 3 候補中では **`P6B-r2` が選定**され、`F-P6-r2` の Late は **Public 0.657 / Private 0.881**（`F-P4` 0.658 / 0.885 とほぼ同等）。
+  - **差の解釈（未切り分け）**: 旧 `P6A`（CV 0.9333・Late Private 0.839）と新 `P6A-r2`（CV 1.3092）の差には、(1) 学習行の自己ラベル間接依存の除去と、(2) 内側 5-fold ごとに独立に 32 次元 SVD 基底を学習したことによる主成分の回転・座標系非整合（および推論時全体 SVD との座標ズレ）の 2 要因が同時に変わっており、個別寄与は未切り分けである。
 
 ## 実験ログ抜粋
 
@@ -131,15 +137,18 @@ P4 勝者 `E04`（One-Hot + MLP + MRRMSE 損失、CV 1.167209）を起点とし�
 | E04 | `E00` と同入力で行単位 MRRMSE 損失 PyTorch MLP | 1.167209 | 1.6623 / 1.1071 / 0.8908 / 1.0044 | 0.658 / 0.885（`F-P4`） | **P4 選定** |
 | E04D | 診断対照: `E04` 同型 MLP で損失関数のみ MSE へ変更 | 1.401888 | 2.0823 / 1.2529 / 1.0712 / 1.1961 | — | 診断（K076 因果検証） |
 | E00R | 診断: `E00` を同一 514 行の `random-kfold-v1` で評価 | 1.070667 | 1.2005 / 1.0292 / 0.9050 / 1.1453 | — | 診断（選定外） |
-| P6A | `E04` + fold-local SVD＋グループ集計時 LOO ターゲット統計量 | **0.933250** | 1.0294 / 0.9667 / 0.7859 / 0.9487 | **0.623 / 0.839**（`F-P6`） | **P6 最終選定** |
+| P6A | `E04` + fold-local SVD＋グループ集計時 LOO ターゲット統計量 | **0.933250** | 1.0294 / 0.9667 / 0.7859 / 0.9487 | **0.623 / 0.839**（`F-P6`） | **P6 選定（historical）** |
 | P6B | `E04` の損失を `0.5*MRRMSE + 0.5*LogCosh` に変更 | 1.195503 | 1.7253 / 1.1477 / 0.8811 / 1.0231 | — | 悪化（不採用） |
 | P6AB | `P6A` + `P6B` の組み合わせ | 0.929976 | 1.0294 / 0.9586 / 0.7854 / 0.9443 | — | 許容差 0.005 内で `P6A` 優先 |
+| P6A-r2 | `E04` + 厳密内側 5-fold OOF（中心化/SVD/統計/標準化を全分離） | 1.309242 | 1.9574 / 1.1181 / 1.0093 / 1.1475 | — | 悪化（不採用） |
+| P6B-r2 | `P6-r2` 対照: ターゲット統計量なし + `MRRMSE+LogCosh` | 1.195503 | 1.7253 / 1.1477 / 0.8811 / 1.0231 | 0.657 / 0.881（`F-P6-r2`） | **P6-r2 選定** |
+| P6AB-r2 | `P6A-r2` + `P6B-r2` の組み合わせ | 1.289542 | 1.8189 / 1.1141 / 1.0444 / 1.1770 | — | 悪化（不採用） |
 
 ## レビュー後の修正（2026-12-08）
 
-レビュー指摘を受け、既存の 9 件の CV run（`E00`〜`E04`, `E00R`, `P6A`, `P6B`, `P6AB`）・2 件の export（`F-P4`, `F-P6`）・Late スコア・historical verdict はそのまま維持したうえで、以下を修正・追加した。
+レビュー指摘および PR 上の Codex 指摘を受け、既存の 9 件の CV run・`F-P4`・`F-P6`・Late スコア・historical verdict はそのまま維持したうえで、以下を修正・追加した。
 
-- **P1-1（LOO の保証範囲の明記）**: `fit_target_stats_loo()` は外側検証ラベルからは独立（`atol=0.0`）である一方、学習行自身のターゲットが全体中心化・SVD 基底・singleton 用 `global_stats`・特徴標準化の 3 経路で間接影響する「fold-local SVD＋グループ集計時 LOO」であることをコード・文書・K077 へ明記し、その間接依存を確認するテストを追加。
+- **P1-1 および PR Codex 指摘（厳密な内側 fold OOF 化と別 run 再評価）**: `src/p6_experiment.py` で中心化・SVD（グラム行列 `eigh`）・決定的符号正規化・グループ統計量・標準化のすべてを内側 5-fold OOF（$T_m = T \setminus I_m$）で完全分離する `fit_target_stats_inner_oof()` へ刷新し、学習行自己ラベル改変に対する `atol=0.0` 不変性テストと旧構成（全行中心化・SVD）の異常対照テストを追加。新計画 `selection-p6-r2.toml` で `P6A-r2`（1.309242）・`P6B-r2`（1.195503、`F-P6-r2` Late Public 0.657 / Private 0.881）・`P6AB-r2`（1.289542）を公開・再検証し、旧 `P6A` との差と未切り分け要因を `report.md`・`K077`（状態: 条件付き）へ記録。
 - **P2-1（`E04` 因果切り分け診断 `E04D`）**: `src/diag_e04d.py` により `E04` と同型 MLP・同一設定で損失関数だけを MSE に変更した診断 run `E04D`（OOF 1.401888）を追加実行し、モデル族変更（−0.1248）と損失関数変更（−0.2347）を切り分けて K076 を補強。
 - **P2-2 / P2-3（P7 入力データ固定と検証モード分離）**: `src/analyze.py` に正本データの `data_hash`・`data_file_hashes` 固定と再検証時一致照合を追加し、CLI を既定の検証専用（`--verify`）と明示生成（`--write`）へ分離。
 - **P2-4（CV・本番構造差の明記）**: `sm_name` 統計量の参照細胞型数（CV 3 種 vs 本番 4 種）、評価対象ドメイン差、および化合物クラスタ bootstrap の推定範囲を明記。

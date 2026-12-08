@@ -111,4 +111,4 @@
 | [K074](K074-open-set-query-mix.md) | 仮説 | #081 の個体分割はクエリの未知が 0.905、テストは約 0.11〜0.14。内側分割の閾値は格子の上限に張り付き、1 位の割合規則は結合 CV 17.7 倍・Late Private +0.0160 |
 | [K075](K075-crop-before-frozen-embedding.md) | 仮説 | #081 で全身 bbox で切り出してから凍結 ResNet-18 で埋め込むと、既知 MAP 0.1189 → 0.1265、Late Private 0.04969 → 0.06201 |
 | [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で同一 MLP の損失を MSE（`E04D` 1.401888）→ 行単位 MRRMSE（`E04` 1.167209）に変えると −0.2347（95% CI `[-0.2590, -0.2098]`）、Late Private 0.885（ダミー 0.902 改善） |
-| [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 仮説 | #096 で fold-local SVD＋グループ集計時 LOO ターゲット統計量（外側リークなし、学習行内間接依存あり）を追加すると OOF 1.167209 → 0.933250（−0.2340）、Late Public 0.658→0.623 / Private 0.885→0.839 |
+| [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |

@@ -23,7 +23,20 @@ from kumite.provenance import file_sha256
 from kumite.runs import RunStore
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN_RUNS = ("E00", "E01", "E02", "E03", "E04", "E04D", "P6A", "P6B", "P6AB")
+MAIN_RUNS = (
+    "E00",
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E04D",
+    "P6A",
+    "P6B",
+    "P6AB",
+    "P6A-r2",
+    "P6B-r2",
+    "P6AB-r2",
+)
 ALL_RUNS = (*MAIN_RUNS, "E00R")
 PAIRS = (
     ("E01", "E00"),
@@ -37,6 +50,10 @@ PAIRS = (
     ("P6AB", "P6A"),
     ("P6A", "zero"),
     ("E04", "zero"),
+    ("P6A-r2", "E04"),
+    ("P6A-r2", "P6A"),
+    ("P6AB-r2", "P6A-r2"),
+    ("P6A-r2", "zero"),
 )
 BOOTSTRAP_ITERS = 2000
 SEED = 42
@@ -157,7 +174,7 @@ def compute_p7_results(
             "n_rows": float(int(mask.sum())),
             "zero": round(float(np.mean(zero_r[mask])), 6),
         }
-        for key in ("E00", "E04D", "E04", "P6A"):
+        for key in ("E00", "E04D", "E04", "P6A", "P6A-r2"):
             if key in per_run_r:
                 row_entry[key] = round(float(np.mean(per_run_r[key][mask])), 6)
         by_activity_quartile[label] = row_entry
@@ -167,7 +184,7 @@ def compute_p7_results(
     top10_cut = float(np.quantile(gene_var, 0.90))
     top10_mask = gene_var >= top10_cut
     gene_band_mse_share: dict[str, dict[str, float]] = {}
-    for run_id in ("zero", "E00", "E04D", "E04", "P6A"):
+    for run_id in ("zero", "E00", "E04D", "E04", "P6A", "P6A-r2"):
         if run_id not in per_run_r:
             continue
         pred = (

@@ -1,0 +1,97 @@
+# #098 NeurIPS 2024 - Predict New Medicines with BELKA
+# P3〜P4 事前選定計画（比較実験の実行前に確定・commit する）
+
+split_version = "bb-group-v1"
+metric = "map_3protein"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.001
+
+# 実質同点（tolerance 以内）の場合は単純構成を優先する順序
+candidates = ["E00", "E01", "E02", "E03", "E04", "E05"]
+
+[common]
+seed = 42
+n_folds = 5
+cache_name = "belka_snapshot_v1"
+nonshare_per_fold = 20000
+share_per_fold = 40000
+train_pool_size = 300000
+
+[recipes.E00]
+family = "lgbm"
+feature_mode = "bb_ecfp4"
+description = "Baseline: ビルディングブロック対称 ECFP4 (BB1 + BB2+BB3, 2048次元) + LightGBM (3タンパク質独立)"
+[recipes.E00.params]
+num_boost_round = 600
+early_stopping_rounds = 50
+learning_rate = 0.05
+num_leaves = 63
+min_child_samples = 50
+subsample = 0.8
+colsample_bytree = 0.5
+reg_alpha = 1.0
+reg_lambda = 5.0
+
+[recipes.E01]
+family = "lgbm"
+feature_mode = "mol_ecfp4"
+description = "表現変更: 完成分子 molecule_smiles の 1024-bit ECFP4 + LightGBM (同一ハイパラ)"
+[recipes.E01.params]
+num_boost_round = 600
+early_stopping_rounds = 50
+learning_rate = 0.05
+num_leaves = 63
+min_child_samples = 50
+subsample = 0.8
+colsample_bytree = 0.5
+reg_alpha = 1.0
+reg_lambda = 5.0
+
+[recipes.E02]
+family = "mlp"
+feature_mode = "mol_ecfp4"
+description = "モデル族変更: 完成分子 1024-bit ECFP4 + PyTorch 3出力マルチタスク MLP"
+[recipes.E02.params]
+in_dim = 1024
+hidden_dim = 512
+dropout = 0.2
+epochs = 12
+batch_size = 1024
+lr = 0.001
+weight_decay = 0.0001
+
+[recipes.E03]
+family = "smiles_cnn"
+feature_mode = "smiles_seq"
+description = "表現族変更: SMILES トークン列 (長144) + PyTorch マルチスケール 1D-CNN (3出力マルチタスク)"
+[recipes.E03.params]
+embed_dim = 64
+channels = 192
+dropout = 0.15
+epochs = 12
+batch_size = 1024
+lr = 0.001
+weight_decay = 0.0001
+
+[recipes.E04]
+family = "mol_mpnn"
+feature_mode = "mol_graph"
+description = "グラフ表現比較: RDKit 分子グラフ (原子18次元・結合6次元) + PyTorch 3層 MPNN (3出力マルチタスク)"
+[recipes.E04.params]
+hidden_dim = 128
+num_layers = 3
+dropout = 0.1
+epochs = 10
+batch_size = 512
+lr = 0.001
+weight_decay = 0.0001
+
+[recipes.E05]
+family = "blend"
+feature_mode = "blend"
+description = "異種表現統合: ECFP4-MLP (E02) + SMILES-1DCNN (E03) + Mol-MPNN (E04) のロジット等重みブレンド"
+parents = ["E02", "E03", "E04"]
+weights = [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]
+[recipes.E05.params]
+space = "logit"

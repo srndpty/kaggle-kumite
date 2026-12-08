@@ -112,3 +112,4 @@
 | [K075](K075-crop-before-frozen-embedding.md) | 仮説 | #081 で全身 bbox で切り出してから凍結 ResNet-18 で埋め込むと、既知 MAP 0.1189 → 0.1265、Late Private 0.04969 → 0.06201 |
 | [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で同一 MLP の損失を MSE（`E04D` 1.401888）→ 行単位 MRRMSE（`E04` 1.167209）に変えると −0.2347（95% CI `[-0.2590, -0.2098]`）、Late Private 0.885（ダミー 0.902 改善） |
 | [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |
+| [K078](K078-molecular-representation-ood-generalization.md) | 仮説 | #098 BELKA の BB 分割 CV で、SMILES 1D-CNN（`E03`）は `share` `0.42344` に対し `non-share` `0.02463` へ急落した一方、分子グラフ MPNN（`E04`）は `non-share` `0.11971`（4.86 倍）を維持。4 表現統合 `P6B` は OOF `0.37045`（`+0.01761` vs `E00`）・Late Private `0.18577`→`0.19863` |

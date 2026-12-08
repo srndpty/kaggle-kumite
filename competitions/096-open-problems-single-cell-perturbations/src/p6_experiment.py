@@ -1,13 +1,10 @@
-"""#096 P6 上位解法着眼点アブレーション（fold-local SVD＋グループ集計時 LOO ターゲット統計量 + MRRMSE/LogCosh 複合損失）。
+"""#096 P6 上位解法着眼点アブレーション（厳密な内側 fold OOF ターゲット統計量 + MRRMSE/LogCosh 複合損失）。
 
-既存の P0〜P4 モジュール（prepare, metric, split, features, models, experiment）を改変せずに再利用し、
-Quality Gate v3（semantic_reverified + export_reload パリティ + label_independence）で公開・選定・export する。
-
-注意（P1-1 保証範囲の明記）:
-- 外側検証行のラベルは特徴量生成へ一切入らない（`check_label_independence` で `atol=0.0` を検証）。
-- 一方、`fit_target_stats_loo()` は学習 fold 全体の中心化・SVD 基底・singleton 用 `global_stats`・
-  特徴量標準化（`scaler_mean`/`scaler_std`）を算出したうえでグループ集計時のみ自身を除外しているため、
-  学習行自身のターゲットから厳密に独立な LOO ではない（3 経路で間接依存が残る）。
+中心化・SVD 射影・決定的符号正規化・グループ統計量（mean/std/median）・標準化（z-score）のすべてを
+各内側学習 fold T_m = T \\ I_m のラベルのみから fit し、内側検証行 I_m の特徴量を生成する。
+これにより、外側検証ラベルからの独立性だけでなく、任意の学習行 i のターゲットを改変しても
+行 i 自身の学習入力特徴量が 1 ビットも変化しない（atol=0.0）厳密な内側 OOF 分離と、
+学習時・推論時で同一変換器を用いる対称性を満たす。
 """
 
 from __future__ import annotations
@@ -27,9 +24,13 @@ import numpy as np
 import torch
 from features import FeatureSpec, FittedFeatureTransform, fit_feature_transform
 from metric import mrrmse
-from models import MrrmseMlp, expected_model_array_shapes, runtime_environment_info
+from models import (
+    MrrmseMlp,
+    expected_model_array_shapes,
+    numpy_forward_mlp,
+    runtime_environment_info,
+)
 from prepare import Dataset, load_dataset, read_submission_matrix, write_submission
-from scipy.special import erf
 from split import build_splits, verify_no_target_pair_overlap
 
 from kumite.checks import check_label_independence
@@ -61,12 +62,11 @@ from kumite.quality_gates import (
 from kumite.runs import RunStore
 
 COMPETITION_DIR = Path(__file__).resolve().parents[1]
-P6_PLAN_NAME = "selection-p6.toml"
+P6_PLAN_NAME = "selection-p6-r2.toml"
 LossMode = Literal["mrrmse", "mrrmse_logcosh"]
 
 P6_SOURCE_FILES = (
     "quality-gates.toml",
-    "selection-p6.toml",
     "src/experiment.py",
     "src/features.py",
     "src/metric.py",
@@ -81,6 +81,7 @@ P6_SOURCE_FILES = (
 class P6CommonConfig:
     seed: int
     n_folds: int
+    inner_oof_folds: int
     te_svd_components: int
     mlp_hidden_dim: int
     mlp_dropout: float
@@ -96,6 +97,7 @@ class P6CommonConfig:
         return {
             "seed": self.seed,
             "n_folds": self.n_folds,
+            "inner_oof_folds": self.inner_oof_folds,
             "te_svd_components": self.te_svd_components,
             "mlp_hidden_dim": self.mlp_hidden_dim,
             "mlp_dropout": self.mlp_dropout,
@@ -160,6 +162,7 @@ def load_p6_plan(comp_dir: Path, plan_file: str = P6_PLAN_NAME) -> P6PlanBundle:
     common = P6CommonConfig(
         seed=int(c["seed"]),
         n_folds=int(c["n_folds"]),
+        inner_oof_folds=int(c.get("inner_oof_folds", 5)),
         te_svd_components=int(c["te_svd_components"]),
         mlp_hidden_dim=int(c["mlp_hidden_dim"]),
         mlp_dropout=float(c["mlp_dropout"]),
@@ -200,14 +203,18 @@ def _group_stats(z: np.ndarray) -> np.ndarray:
     return np.concatenate([mean, std, med], axis=0).astype(np.float64, copy=False)
 
 
+def _canonicalize_svd_signs(vt: np.ndarray) -> np.ndarray:
+    """各特異ベクトルの最大絶対値要素が正になるよう符号を揃える（他 fold 非依存の決定的規約）。"""
+    out = vt.copy()
+    max_idx = np.argmax(np.abs(out), axis=1)
+    signs = np.sign(out[np.arange(out.shape[0]), max_idx])
+    signs = np.where(signs < 0.0, -1.0, 1.0)
+    return out * signs[:, np.newaxis]
+
+
 @dataclass(frozen=True)
 class TargetStatsEncoder:
-    """外側学習 fold のみから構築する cell_type / sm_name ターゲット統計量エンコーダ。
-
-    学習 fold 全体で中心化・SVD 射影・標準化を行ったうえで、グループ集計時のみ学習行自身を除外する
-    （外側検証ラベルからは独立だが、学習行自身のターゲットは SVD 基底・中心化・singleton 既定値・
-    標準化を介して間接的に影響する）。評価・テスト行には外側学習全体の統計量を付与する。
-    """
+    """学習サブセットのみから中心化・SVD・グループ統計量・標準化を完結させたエンコーダ。"""
 
     k: int
     ct_stats: dict[str, np.ndarray]
@@ -254,50 +261,44 @@ class TargetStatsEncoder:
         )
 
 
-def fit_target_stats_loo(
-    train_cell_types: Sequence[str],
-    train_sm_names: Sequence[str],
-    y_train: np.ndarray,
+def _fit_single_target_stats_encoder(
+    cell_types: Sequence[str],
+    sm_names: Sequence[str],
+    y: np.ndarray,
     *,
     n_components: int,
-) -> tuple[TargetStatsEncoder, np.ndarray]:
-    """外側学習 fold のみから SVD ターゲット統計量を fit し、(encoder, train_group_loo_features) を返す。
-
-    注: 学習行自身のターゲットは、全体中心化・SVD 基底・singleton 用 `global_stats`・特徴標準化を
-    通じて間接的に影響するため、厳密な学習行独立 LOO ではなく「fold-local SVD＋グループ集計時 LOO」である。
-    """
-    n = len(train_cell_types)
-    mean_y = np.mean(y_train, axis=0)
-    yc = y_train - mean_y
+) -> TargetStatsEncoder:
+    """与えられたサブセットのみから中心化・SVD・グループ統計量・標準化を一貫 fit する。"""
+    n = len(cell_types)
+    if n < 2:
+        raise ValueError(f"ターゲット統計量の学習行数が不足しています: {n}")
+    mean_y = np.mean(y, axis=0)
+    yc = y - mean_y
     _, _, vt_full = np.linalg.svd(yc, full_matrices=False)
     k = min(n_components, vt_full.shape[0])
-    z = (yc @ vt_full[:k].T).astype(np.float64, copy=False)
+    vt = _canonicalize_svd_signs(vt_full[:k].astype(np.float64, copy=False))
+    z = (yc @ vt.T).astype(np.float64, copy=False)
     global_stats = _group_stats(z)
 
     ct_indices: dict[str, list[int]] = {}
     sm_indices: dict[str, list[int]] = {}
-    for i, (ct, sm) in enumerate(zip(train_cell_types, train_sm_names, strict=True)):
+    for i, (ct, sm) in enumerate(zip(cell_types, sm_names, strict=True)):
         ct_indices.setdefault(ct, []).append(i)
         sm_indices.setdefault(sm, []).append(i)
 
     ct_stats = {ct: _group_stats(z[idxs]) for ct, idxs in ct_indices.items()}
     sm_stats = {sm: _group_stats(z[idxs]) for sm, idxs in sm_indices.items()}
 
-    # 学習行自身への Leave-One-Out 統計量（自分自身を除外して計算）
     half = 3 * k
-    raw_train = np.zeros((n, 2 * half), dtype=np.float64)
-    for i, (ct, sm) in enumerate(zip(train_cell_types, train_sm_names, strict=True)):
-        c_others = [j for j in ct_indices[ct] if j != i]
-        s_others = [j for j in sm_indices[sm] if j != i]
-        raw_train[i, :half] = _group_stats(z[c_others]) if c_others else global_stats
-        raw_train[i, half:] = _group_stats(z[s_others]) if s_others else global_stats
+    raw_sub = np.zeros((n, 2 * half), dtype=np.float64)
+    for i, (ct, sm) in enumerate(zip(cell_types, sm_names, strict=True)):
+        raw_sub[i, :half] = ct_stats[ct]
+        raw_sub[i, half:] = sm_stats[sm]
 
-    scaler_mean = np.mean(raw_train, axis=0)
-    scaler_std = np.std(raw_train, axis=0)
+    scaler_mean = np.mean(raw_sub, axis=0)
+    scaler_std = np.std(raw_sub, axis=0)
     scaler_std = np.where(scaler_std > 1e-8, scaler_std, 1.0)
-    scaled_train = (raw_train - scaler_mean) / scaler_std
-
-    encoder = TargetStatsEncoder(
+    return TargetStatsEncoder(
         k=k,
         ct_stats=ct_stats,
         sm_stats=sm_stats,
@@ -305,7 +306,67 @@ def fit_target_stats_loo(
         scaler_mean=scaler_mean,
         scaler_std=scaler_std,
     )
-    return encoder, scaled_train
+
+
+def build_inner_oof_splits(
+    n_rows: int, *, n_folds: int, seed: int
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """外側学習 fold 内部の決定的な K-fold 分割を返す。"""
+    eff_folds = min(n_folds, n_rows)
+    if eff_folds < 2:
+        raise ValueError(f"内側 OOF の分割には 2 行以上が必要です: n_rows={n_rows}")
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(n_rows)
+    chunks = np.array_split(perm, eff_folds)
+    all_idx = np.arange(n_rows, dtype=np.int64)
+    splits: list[tuple[np.ndarray, np.ndarray]] = []
+    for chunk in chunks:
+        va_idx = np.sort(chunk.astype(np.int64, copy=False))
+        mask = np.zeros(n_rows, dtype=bool)
+        mask[va_idx] = True
+        tr_idx = all_idx[~mask]
+        splits.append((tr_idx, va_idx))
+    return splits
+
+
+def fit_target_stats_inner_oof(
+    train_cell_types: Sequence[str],
+    train_sm_names: Sequence[str],
+    y_train: np.ndarray,
+    *,
+    n_components: int,
+    inner_folds: int = 5,
+    seed: int = 42,
+) -> tuple[TargetStatsEncoder, np.ndarray]:
+    """中心化・SVD・グループ統計量・標準化のすべてを内側 K-fold OOF で分離して構築する。
+
+    - 学習行 i（内側検証ブロック I_m に所属）の特徴量は T_m = T \\ I_m のラベルのみから計算されるため、
+      学習行自身のターゲット改変に対して atol=0.0 で完全に不変である。
+    - 評価・テスト推論用には T 全体から同じ手順で fit した TargetStatsEncoder を返す。
+    """
+    n = len(train_cell_types)
+    inner_splits = build_inner_oof_splits(n, n_folds=inner_folds, seed=seed)
+    # 最小内側学習行数と遺伝子数から全内側 fold で共通の次元 k を決定
+    min_inner_tr = min(len(tr_i) for tr_i, _ in inner_splits)
+    eff_k = min(n_components, min_inner_tr, int(y_train.shape[1]))
+    if eff_k < 1:
+        raise ValueError(f"有効な SVD 次元数が不足しています: eff_k={eff_k}")
+
+    oof_features = np.zeros((n, 6 * eff_k), dtype=np.float64)
+    for in_tr, in_va in inner_splits:
+        tr_ct = [train_cell_types[int(i)] for i in in_tr]
+        tr_sm = [train_sm_names[int(i)] for i in in_tr]
+        va_ct = [train_cell_types[int(i)] for i in in_va]
+        va_sm = [train_sm_names[int(i)] for i in in_va]
+        inner_enc = _fit_single_target_stats_encoder(
+            tr_ct, tr_sm, y_train[in_tr], n_components=eff_k
+        )
+        oof_features[in_va] = inner_enc.transform_eval(va_ct, va_sm)
+
+    full_encoder = _fit_single_target_stats_encoder(
+        train_cell_types, train_sm_names, y_train, n_components=eff_k
+    )
+    return full_encoder, oof_features
 
 
 def _log_cosh_loss(diff: torch.Tensor) -> torch.Tensor:
@@ -374,15 +435,6 @@ def _train_p6_mlp(
     }
 
 
-def _numpy_forward_mlp(x: np.ndarray, arrays: dict[str, np.ndarray]) -> np.ndarray:
-    h = np.asarray(x, dtype=np.float64) @ arrays["fc1_w"].T + arrays["fc1_b"]
-    mean = np.mean(h, axis=-1, keepdims=True)
-    var = np.mean((h - mean) ** 2, axis=-1, keepdims=True)
-    h = ((h - mean) / np.sqrt(var + 1e-5)) * arrays["ln_w"] + arrays["ln_b"]
-    h = 0.5 * h * (1.0 + erf(h / math.sqrt(2.0)))
-    return np.asarray(h @ arrays["fc2_w"].T + arrays["fc2_b"], dtype=np.float64)
-
-
 @dataclass(frozen=True)
 class FittedP6Model:
     feature_transform: FittedFeatureTransform
@@ -405,7 +457,7 @@ class FittedP6Model:
         return np.concatenate([base, te], axis=1)
 
     def predict_raw(self, x: np.ndarray) -> np.ndarray:
-        return _numpy_forward_mlp(x, self.arrays)
+        return numpy_forward_mlp(x, self.arrays)
 
     def predict_from_metadata(
         self,
@@ -462,15 +514,15 @@ class FittedP6Model:
         )
 
 
-def _check_p6_label_independence(
+def check_p6_label_independence(
     dataset: Dataset,
     splits: Sequence[Split],
     recipe: P6RecipeConfig,
     common: P6CommonConfig,
 ) -> dict[str, object]:
-    """各 fold k で当該検証行 V_k のラベルだけを改変しても、fold k の特徴量が不変であることを検査する。"""
+    """(1) 外側検証ラベル改変に対する不変性 と (2) 内側学習行の自己ラベル改変に対する不変性を検証する。"""
     y_base = dataset.y.copy()
-    for tr_idx, va_idx in splits:
+    for fold_idx, (tr_idx, va_idx) in enumerate(splits):
         y_perturbed = y_base.copy()
         y_perturbed[va_idx] = y_perturbed[va_idx] + 75.0 + np.abs(y_perturbed[va_idx])
         tr_ct = [dataset.cell_type[int(i)] for i in tr_idx]
@@ -479,6 +531,7 @@ def _check_p6_label_independence(
         va_ct = [dataset.cell_type[int(i)] for i in va_idx]
         va_sm = [dataset.sm_name[int(i)] for i in va_idx]
         va_smi = [dataset.smiles[int(i)] for i in va_idx]
+        fold_seed = common.seed + fold_idx
 
         def build_one_fold(
             y_mat: np.ndarray,
@@ -489,13 +542,19 @@ def _check_p6_label_independence(
             va_c: list[str] = va_ct,
             va_s: list[str] = va_sm,
             va_m: list[str] = va_smi,
+            s: int = fold_seed,
         ) -> list[np.ndarray]:
             ft = fit_feature_transform(tr_c, tr_s, tr_m, FeatureSpec())
             x_tr = ft.transform(tr_c, tr_s, tr_m)
             x_va = ft.transform(va_c, va_s, va_m)
             if recipe.use_target_stats:
-                enc, te_tr = fit_target_stats_loo(
-                    tr_c, tr_s, y_mat[tr_i], n_components=common.te_svd_components
+                enc, te_tr = fit_target_stats_inner_oof(
+                    tr_c,
+                    tr_s,
+                    y_mat[tr_i],
+                    n_components=common.te_svd_components,
+                    inner_folds=common.inner_oof_folds,
+                    seed=s,
                 )
                 te_va = enc.transform_eval(va_c, va_s)
                 x_tr = np.concatenate([x_tr, te_tr], axis=1)
@@ -503,9 +562,44 @@ def _check_p6_label_independence(
             return [x_tr, x_va]
 
         check_label_independence(build_one_fold, y_base, y_perturbed, atol=0.0)
+
+    # 内側 OOF の自己ラベル独立性: fold 0 の各内側検証ブロック I_m のラベルを改変しても
+    # I_m 自身の学習特徴量が 1 ビットも変化しないことを検証する
+    self_checked_blocks = 0
+    if recipe.use_target_stats:
+        tr_idx0, _ = splits[0]
+        tr_ct0 = [dataset.cell_type[int(i)] for i in tr_idx0]
+        tr_sm0 = [dataset.sm_name[int(i)] for i in tr_idx0]
+        y_tr0 = dataset.y[tr_idx0].copy()
+        inner_splits = build_inner_oof_splits(
+            len(tr_idx0), n_folds=common.inner_oof_folds, seed=common.seed
+        )
+        for _, in_va in inner_splits:
+            y_self_pert = y_tr0.copy()
+            y_self_pert[in_va] = y_self_pert[in_va] + 100.0 + np.abs(y_self_pert[in_va])
+
+            def build_inner_block(
+                y_mat: np.ndarray,
+                block: np.ndarray = in_va,
+            ) -> list[np.ndarray]:
+                _, oof_feat = fit_target_stats_inner_oof(
+                    tr_ct0,
+                    tr_sm0,
+                    y_mat,
+                    n_components=common.te_svd_components,
+                    inner_folds=common.inner_oof_folds,
+                    seed=common.seed,
+                )
+                return [oof_feat[block]]
+
+            check_label_independence(build_inner_block, y_tr0, y_self_pert, atol=0.0)
+            self_checked_blocks += 1
+
     return {
-        "checked_folds": len(splits),
+        "checked_outer_folds": len(splits),
+        "checked_inner_self_blocks": self_checked_blocks,
         "use_target_stats": recipe.use_target_stats,
+        "inner_oof_folds": common.inner_oof_folds,
         "te_svd_components": common.te_svd_components,
     }
 
@@ -515,9 +609,8 @@ def _check_p6_export_label_independence(
     recipe: P6RecipeConfig,
     common: P6CommonConfig,
 ) -> dict[str, object]:
-    """export 用変換器が、テストに存在しないダミー未知行のラベル改変や検証分割でのリークを起こさないことを検査する。"""
     splits = build_splits(dataset, experiment.MAIN_SPLIT, seed=common.seed)
-    return _check_p6_label_independence(dataset, splits, recipe, common)
+    return check_p6_label_independence(dataset, splits, recipe, common)
 
 
 def build_p6_source_spec(
@@ -640,7 +733,7 @@ def run_p6_cv_recipe(
             kind="invariant",
             boundary="feature_build",
             subject_hashes={"data_hash": dataset.data_hash, "split_hash": split_hash},
-            check=lambda: _check_p6_label_independence(dataset, splits, recipe, bundle.common),
+            check=lambda: check_p6_label_independence(dataset, splits, recipe, bundle.common),
         )
 
         oof = np.full((dataset.n_train, dataset.n_genes), np.nan, dtype=np.float64)
@@ -661,11 +754,13 @@ def run_p6_cv_recipe(
             x_va = ft.transform(va_ct, va_sm, va_smi)
             x_te = ft.transform(dataset.test_cell_type, dataset.test_sm_name, dataset.test_smiles)
             if recipe.use_target_stats:
-                enc, te_tr = fit_target_stats_loo(
+                enc, te_tr = fit_target_stats_inner_oof(
                     tr_ct,
                     tr_sm,
                     dataset.y[tr_idx],
                     n_components=bundle.common.te_svd_components,
+                    inner_folds=bundle.common.inner_oof_folds,
+                    seed=bundle.common.seed + fold_idx,
                 )
                 x_tr = np.concatenate([x_tr, te_tr], axis=1)
                 x_va = np.concatenate([x_va, enc.transform_eval(va_ct, va_sm)], axis=1)
@@ -681,8 +776,8 @@ def run_p6_cv_recipe(
                 loss_mode=recipe.loss_mode,
                 seed=bundle.common.seed + fold_idx,
             )
-            raw_va = _numpy_forward_mlp(x_va, arrays)
-            raw_te = _numpy_forward_mlp(x_te, arrays)
+            raw_va = numpy_forward_mlp(x_va, arrays)
+            raw_te = numpy_forward_mlp(x_te, arrays)
             raw_blocks.append(raw_va)
             raw_blocks.append(raw_te)
             oof[va_idx] = raw_va
@@ -712,7 +807,7 @@ def run_p6_cv_recipe(
             data_version="de_train-v1",
             fold_scores=fold_scores,
             oof_score=oof_score,
-            model=f"p6_mlp:{recipe.name}",
+            model=f"p6_mlp_inner_oof:{recipe.name}",
             seed=bundle.common.seed,
             data_hash=dataset.data_hash,
             split_hash=split_hash,
@@ -767,7 +862,7 @@ def run_p6_selection(
     assess = experiment.make_assess_oof(dataset, splits)
     store = RunStore(comp_dir)
     selection = select_runs(store, bundle.to_selection_plan(attempt=attempt), assess)
-    out = comp_dir / "outputs" / "selection-p6.json" if receipt_path is None else receipt_path
+    out = comp_dir / "outputs" / "selection-p6-r2.json" if receipt_path is None else receipt_path
     write_selection(out, selection)
     return selection
 
@@ -789,7 +884,7 @@ def run_p6_export(
 
     receipt_doc = json.loads(receipt_path.read_text(encoding="utf-8"))
     winner_id = str(receipt_doc["winner"])
-    recipe_key = winner_id.split("-", 1)[0]
+    recipe_key = winner_id if winner_id in bundle.recipes else winner_id.split("-", 1)[0]
     recipe = bundle.recipes[recipe_key]
 
     source = build_p6_source_spec(
@@ -810,11 +905,13 @@ def run_p6_export(
         x_tr = ft.transform(dataset.cell_type, dataset.sm_name, dataset.smiles)
         ts: TargetStatsEncoder | None = None
         if recipe.use_target_stats:
-            ts, te_tr = fit_target_stats_loo(
+            ts, te_tr = fit_target_stats_inner_oof(
                 dataset.cell_type,
                 dataset.sm_name,
                 dataset.y,
                 n_components=bundle.common.te_svd_components,
+                inner_folds=bundle.common.inner_oof_folds,
+                seed=bundle.common.seed,
             )
             x_tr = np.concatenate([x_tr, te_tr], axis=1)
         arrays = _train_p6_mlp(
@@ -917,8 +1014,8 @@ def run_p6_export(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="#096 P6 アブレーション入口")
-    parser.add_argument("--recipe", help="P6A / P6B / P6AB")
+    parser = argparse.ArgumentParser(description="#096 P6 厳密内側 fold OOF アブレーション入口")
+    parser.add_argument("--recipe", help="P6A-r2 / P6B-r2 / P6AB-r2")
     parser.add_argument("--attempt", default=None)
     parser.add_argument("--plan", default=P6_PLAN_NAME)
     parser.add_argument("--select", action="store_true")

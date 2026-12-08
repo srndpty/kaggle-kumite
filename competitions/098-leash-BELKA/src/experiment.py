@@ -410,20 +410,33 @@ def run_cv_experiment(
     dependency_contracts: dict[str, ExecutionContract] = {}
     parent_run_ids: tuple[str, ...] = ()
     if recipe.family == "blend":
+        base_bundle = (
+            load_plan_bundle(comp_dir, DEFAULT_PLAN_NAME)
+            if plan_file != DEFAULT_PLAN_NAME
+            else bundle
+        )
         parent_run_ids = tuple(format_run_id(p, attempt) for p in recipe.parents)
         for p_id in parent_run_ids:
-            parent_bundle = bundle.recipes[p_id.split("-", 1)[0]]
+            p_key = p_id.split("-", 1)[0]
+            if p_key in bundle.recipes:
+                parent_recipe = bundle.recipes[p_key]
+                parent_plan = plan_file
+            elif p_key in base_bundle.recipes:
+                parent_recipe = base_bundle.recipes[p_key]
+                parent_plan = DEFAULT_PLAN_NAME
+            else:
+                raise KeyError(f"親レシピ {p_key!r} が見つかりません")
             inputs.update(
                 store.input_hashes(
-                    p_id, "oof.npy", "test_pred.npy", _model_bundle_filename(parent_bundle.family)
+                    p_id, "oof.npy", "test_pred.npy", _model_bundle_filename(parent_recipe.family)
                 )
             )
             dependency_contracts[p_id] = build_execution_contract(
                 dataset,
-                parent_bundle,
+                parent_recipe,
                 bundle.common,
                 split_name=eff_split,
-                plan_file=plan_file,
+                plan_file=parent_plan,
             )
 
     source = build_source_spec(
@@ -435,7 +448,20 @@ def run_cv_experiment(
         plan_file=plan_file,
         parent_run_ids=parent_run_ids,
     )
-    plan = None if is_diagnostic else bundle.to_selection_plan(attempt=attempt)
+    if is_diagnostic:
+        plan = SelectionPlan(
+            candidates=(run_id,),
+            tolerance=bundle.tolerance,
+            score_basis="mean_fold" if bundle.score_basis == "mean_fold" else "pooled",
+            configuration={
+                "diagnostic": True,
+                "split_version": eff_split,
+                "recipe": recipe.to_dict(),
+                "common": bundle.common.to_dict(),
+            },
+        )
+    else:
+        plan = bundle.to_selection_plan(attempt=attempt)
     cv_contract = build_cv_contract(comp_dir, dataset, recipe)
     assess = make_assess_oof(dataset, splits)
 
@@ -596,6 +622,12 @@ def run_cv_experiment(
                         seed=bundle.common.seed + fold_idx * 17,
                     )
                 else:
+                    aux_ecfp = (
+                        dataset.train_ecfp4[tr_idx]
+                        if recipe.family == "smiles_cnn"
+                        and float(recipe.params.get("aux_ecfp_weight", 0.0)) > 0.0
+                        else None
+                    )
                     va_logits, te_logits, art = fit_predict_torch_array_fold(
                         recipe.family,
                         x_tr,
@@ -605,6 +637,7 @@ def run_cv_experiment(
                         x_te,
                         recipe.params,
                         seed=bundle.common.seed + fold_idx * 17,
+                        aux_ecfp_tr=aux_ecfp,
                     )
                 raw_val_blocks.append(va_logits)
                 raw_test_blocks.append(te_logits)
@@ -860,11 +893,19 @@ def run_export(
         model_path = out_dir / bundle_name
         sub_path = out_dir / "submission.csv"
         if recipe.family == "blend":
+            base_bundle = (
+                load_plan_bundle(comp_dir, DEFAULT_PLAN_NAME)
+                if plan_file != DEFAULT_PLAN_NAME
+                else bundle
+            )
             weight_sum = sum(recipe.weights)
             norm_weights = [w / weight_sum for w in recipe.weights]
             reloaded_logits = np.zeros((sample_n, 3), dtype=np.float64)
             for p_id, w in zip(parent_run_ids, norm_weights, strict=True):
-                p_recipe = bundle.recipes[p_id.split("-", 1)[0]]
+                p_key = p_id.split("-", 1)[0]
+                p_recipe = (
+                    bundle.recipes[p_key] if p_key in bundle.recipes else base_bundle.recipes[p_key]
+                )
                 p_model_path = store.artifact_path(p_id, _model_bundle_filename(p_recipe.family))
                 p_pred = reload_and_predict_subset(p_model_path, dataset, sample_idx, is_test=True)
                 reloaded_logits += w * probs_to_logits(p_pred)

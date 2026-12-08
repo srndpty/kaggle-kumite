@@ -1,0 +1,57 @@
+# #098 NeurIPS 2024 - Predict New Medicines with BELKA
+# P6 上位解法着眼点アブレーション用の事前選定計画（P6 学習前に確定・commit する）
+#
+# P5 調査からの 2 つの単一要因アブレーション:
+# 1. P6A (1位 Victor Shlepov 着眼点): E03 (SMILES 1D-CNN) に ECFP4 (1024-bit) 予測の補助タスクのみを追加し、
+#    崩壊していた non-share OOD mAP (0.02463) が回復するかを検証する。
+# 2. P6B / P6C (5位・11位 多表現統合着眼点): GBDT (E00: BB対称ECFP4) とニューラル異種表現
+#    (E02: Mol-ECFP4 MLP, E03 or P6A: SMILES 1D-CNN, E04: Mol-MPNN) の 4表現統合を比較する。
+
+split_version = "bb-group-v1"
+metric = "map_3protein"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.001
+
+candidates = ["P6A", "P6C", "P6B"]
+
+[common]
+seed = 42
+n_folds = 5
+cache_name = "belka_snapshot_v1"
+nonshare_per_fold = 20000
+share_per_fold = 40000
+train_pool_size = 300000
+
+[recipes.P6A]
+family = "smiles_cnn"
+feature_mode = "smiles_seq"
+description = "P6-1 (1位着眼点): E03 SMILES 1D-CNN + ECFP4 (1024-bit) 補助マルチタスク予測 (aux_weight=0.5)"
+[recipes.P6A.params]
+embed_dim = 64
+channels = 192
+dropout = 0.15
+epochs = 12
+batch_size = 1024
+lr = 0.001
+weight_decay = 0.0001
+aux_ecfp_dim = 1024
+aux_ecfp_weight = 0.5
+
+[recipes.P6C]
+family = "blend"
+feature_mode = "blend"
+description = "P6-2 対照: GBDT (E00) + ニューラル3表現 (E02, E03, E04) の 4表現ロジットブレンド (0.4, 0.2, 0.2, 0.2)"
+parents = ["E00", "E02", "E03", "E04"]
+weights = [0.4, 0.2, 0.2, 0.2]
+[recipes.P6C.params]
+space = "logit"
+
+[recipes.P6B]
+family = "blend"
+feature_mode = "blend"
+description = "P6-2 本命: GBDT (E00) + ニューラル3表現 (E02, P6A, E04) の 4表現ロジットブレンド (0.4, 0.2, 0.2, 0.2)"
+parents = ["E00", "E02", "P6A", "E04"]
+weights = [0.4, 0.2, 0.2, 0.2]
+[recipes.P6B.params]
+space = "logit"

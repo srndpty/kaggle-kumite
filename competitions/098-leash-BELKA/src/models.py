@@ -256,7 +256,7 @@ class ResidualConvBlock(nn.Module):
 
 
 class SmilesCNN(nn.Module):
-    """SMILES トークン列を直接入力するマルチスケール 1D-CNN（3 出力マルチタスク）。"""
+    """SMILES トークン列を直接入力するマルチスケール 1D-CNN（3 出力マルチタスク + 任意 ECFP4 補助ヘッド）。"""
 
     def __init__(
         self,
@@ -264,6 +264,7 @@ class SmilesCNN(nn.Module):
         embed_dim: int = 64,
         channels: int = 192,
         dropout: float = 0.15,
+        aux_ecfp_dim: int = 0,
     ) -> None:
         super().__init__()
         self.emb = nn.Embedding(vocab_size, embed_dim, padding_idx=0)
@@ -281,8 +282,11 @@ class SmilesCNN(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(channels, 3),
         )
+        self.aux_ecfp_head: nn.Linear | None = (
+            nn.Linear(channels * 2, aux_ecfp_dim) if aux_ecfp_dim > 0 else None
+        )
 
-    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+    def _encode(self, tokens: torch.Tensor) -> torch.Tensor:
         mask = (tokens != 0).unsqueeze(1)  # (B, 1, L)
         x = self.emb(tokens).transpose(1, 2)  # (B, E, L)
         h = self.stem(x)
@@ -292,8 +296,19 @@ class SmilesCNN(nn.Module):
         mask_f = mask.to(h.dtype)
         mean_pool = (h * mask_f).sum(dim=2) / mask_f.sum(dim=2).clamp(min=1.0)
         max_pool = h.masked_fill(~mask, -1e9).max(dim=2).values
-        feat = torch.cat([mean_pool, max_pool], dim=1)
+        return torch.cat([mean_pool, max_pool], dim=1)
+
+    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+        feat = self._encode(tokens)
         return cast(torch.Tensor, self.head(feat))
+
+    def forward_with_aux(self, tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+        feat = self._encode(tokens)
+        binds_logits = cast(torch.Tensor, self.head(feat))
+        aux_logits = (
+            cast(torch.Tensor, self.aux_ecfp_head(feat)) if self.aux_ecfp_head is not None else None
+        )
+        return binds_logits, aux_logits
 
 
 class MolMPNN(nn.Module):
@@ -549,6 +564,7 @@ def _build_torch_model(family: ModelFamily, params: dict[str, Any]) -> nn.Module
             embed_dim=int(params.get("embed_dim", 64)),
             channels=int(params.get("channels", 192)),
             dropout=float(params.get("dropout", 0.15)),
+            aux_ecfp_dim=int(params.get("aux_ecfp_dim", 0)),
         )
     if family == "mol_mpnn":
         return MolMPNN(
@@ -626,6 +642,7 @@ def fit_predict_torch_array_fold(
     x_te: np.ndarray,
     params: dict[str, Any],
     seed: int,
+    aux_ecfp_tr: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """1 fold 分の MLP / SMILES 1D-CNN を学習し、最良 epoch の検証・テストロジットと state_dict を返す。"""
     set_all_seeds(seed)
@@ -635,6 +652,7 @@ def fit_predict_torch_array_fold(
     batch_size = int(params.get("batch_size", 1024))
     lr = float(params.get("lr", 1e-3))
     weight_decay = float(params.get("weight_decay", 1e-4))
+    aux_weight = float(params.get("aux_ecfp_weight", 0.0))
     is_tokens = family == "smiles_cnn"
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -667,8 +685,16 @@ def fit_predict_torch_array_fold(
                 device, non_blocking=True
             )
             optimizer.zero_grad(set_to_none=True)
-            logits = model(xb)
-            loss = criterion(logits, yb)
+            if aux_weight > 0.0 and aux_ecfp_tr is not None and isinstance(model, SmilesCNN):
+                logits, aux_logits = model.forward_with_aux(xb)
+                assert aux_logits is not None
+                aux_y = torch.from_numpy(
+                    np.unpackbits(aux_ecfp_tr[bidx], axis=1).astype(np.float32)
+                ).to(device, non_blocking=True)
+                loss = criterion(logits, yb) + aux_weight * criterion(aux_logits, aux_y)
+            else:
+                logits = model(xb)
+                loss = criterion(logits, yb)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
             optimizer.step()

@@ -110,3 +110,5 @@
 | [K073](K073-frozen-nll-across-prompts.md) | 仮説 | #056 の課題分割では、凍結 distilgpt2 の平均 NLL が文字 3–5 gram より OOF AUC +0.05058。ただし Late Private は NLL 0.49414、文字 n-gram 0.63741 で順位が逆転した |
 | [K074](K074-open-set-query-mix.md) | 仮説 | #081 の個体分割はクエリの未知が 0.905、テストは約 0.11〜0.14。内側分割の閾値は格子の上限に張り付き、1 位の割合規則は結合 CV 17.7 倍・Late Private +0.0160 |
 | [K075](K075-crop-before-frozen-embedding.md) | 仮説 | #081 で全身 bbox で切り出してから凍結 ResNet-18 で埋め込むと、既知 MAP 0.1189 → 0.1265、Late Private 0.04969 → 0.06201 |
+| [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で MSE Ridge（1.526703）から行単位 MRRMSE 損失 MLP（`E04`）に変えると OOF 1.167209（−0.3595）、Late Private 0.885（ダミー 0.902 改善） |
+| [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 仮説 | #096 で外側学習 fold の Leave-One-Out 低ランク（SVD-32）ターゲット統計量を追加すると OOF 1.167209 → 0.933250（−0.2340）、Late Public 0.658→0.623 / Private 0.885→0.839 |

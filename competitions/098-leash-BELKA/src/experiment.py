@@ -47,7 +47,6 @@ from prepare import (
     write_submission,
 )
 from split import (
-    MAIN_SPLIT,
     build_splits,
     verify_nonshare_bb_disjoint,
 )
@@ -493,43 +492,20 @@ def run_cv_experiment(
             check=lambda: {"name": bundle.common.cache_name, "cache_hit": True},
         )
 
-        # 不変条件 1: 主分割における non-share BB 非重複（診断ランダム分割時は主分割との比較メタのみ確認）
-        if eff_split == MAIN_SPLIT:
-            recorder.run(
-                "split_nonshare_bb_disjoint",
-                kind="invariant",
-                boundary="prepare",
-                subject_hashes={"data_hash": dataset.data_hash, "split_hash": split_hash},
-                check=lambda: verify_nonshare_bb_disjoint(
-                    splits=splits,
-                    bb_idx=dataset.train_bb_idx,
-                    is_nonshare=dataset.train_is_nonshare,
-                    mol_id=dataset.train_mol_id,
-                ),
-            )
-        else:
-            main_splits = build_splits(
-                dataset.train_bb_idx,
-                dataset.train_val_fold,
-                dataset.train_is_nonshare,
-                dataset.bb1_fold,
-                dataset.bb23_fold,
-                split_version=MAIN_SPLIT,
-                n_folds=bundle.common.n_folds,
-                seed=bundle.common.seed,
-            )
-            recorder.run(
-                "split_nonshare_bb_disjoint",
-                kind="invariant",
-                boundary="prepare",
-                subject_hashes={"data_hash": dataset.data_hash, "split_hash": split_hash},
-                check=lambda: verify_nonshare_bb_disjoint(
-                    splits=main_splits,
-                    bb_idx=dataset.train_bb_idx,
-                    is_nonshare=dataset.train_is_nonshare,
-                    mol_id=dataset.train_mol_id,
-                ),
-            )
+        # 不変条件 1: 実際に学習・評価へ使用する分割そのものに対して non-share BB 非重複を検査する。
+        # 別分割（main_splits 等）の検査結果を流用して未検証を PASS 扱いしない。
+        recorder.run(
+            "split_nonshare_bb_disjoint",
+            kind="invariant",
+            boundary="prepare",
+            subject_hashes={"data_hash": dataset.data_hash, "split_hash": split_hash},
+            check=lambda: verify_nonshare_bb_disjoint(
+                splits=splits,
+                bb_idx=dataset.train_bb_idx,
+                is_nonshare=dataset.train_is_nonshare,
+                mol_id=dataset.train_mol_id,
+            ),
+        )
 
         # 不変条件 2: ラベル独立性
         check_mode: FeatureMode = (
@@ -1067,6 +1043,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
 
     if args.verify_cv is not None:
+        store = RunStore(COMPETITION_DIR)
+        rec = store.record(args.verify_cv)
+        eff_split = args.split if args.split is not None else rec.split_version
         ds = load_or_build_dataset(
             comp_dir=COMPETITION_DIR, cfg=bundle.cache_config(), allow_build=False
         )
@@ -1076,21 +1055,26 @@ def main(argv: Sequence[str] | None = None) -> None:
             ds.train_is_nonshare,
             ds.bb1_fold,
             ds.bb23_fold,
-            split_version=bundle.split_version,
+            split_version=eff_split,
             n_folds=bundle.common.n_folds,
             seed=bundle.common.seed,
         )
         recipe_key = args.verify_cv.split("-", 1)[0]
-        cv_contract = build_cv_contract(COMPETITION_DIR, ds, bundle.recipes[recipe_key])
+        if recipe_key in bundle.recipes:
+            recipe = bundle.recipes[recipe_key]
+        else:
+            base_bundle = load_plan_bundle(COMPETITION_DIR, DEFAULT_PLAN_NAME)
+            recipe = base_bundle.recipes[recipe_key]
+        cv_contract = build_cv_contract(COMPETITION_DIR, ds, recipe)
         res = verify_cv_run(
-            RunStore(COMPETITION_DIR),
+            store,
             args.verify_cv,
             assess=make_assess_oof(ds, splits),
             artifact_contract=cv_contract,
             valid_masks={"oof.npy": ds.train_val_fold >= 0},
             require_level="semantic_reverified",
         )
-        print(f"verified cv {res.run_id}: oof={res.oof_score:.6f}")
+        print(f"verified cv {res.run_id} (split={eff_split}): oof={res.oof_score:.6f}")
         return
 
     if args.verify_export is not None:

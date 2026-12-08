@@ -526,3 +526,25 @@ def test_stratified_parity_and_submission_full_row_check(tmp_path: Path) -> None
     tampered[-1, 2] = 0.01
     with pytest.raises(ValueError, match="展開結果と不一致"):
         validate_submission_csv(sub_path, ds, expected_test_mol_preds=tampered)
+
+
+def test_diagnostic_random_split_cannot_pass_bb_disjoint_gate(tmp_path: Path) -> None:
+    """異常対照: random-mol-v1 は実行分割そのものが BB 非重複を満たさないため、主 CV ゲートを PASS できない。"""
+    comp_dir = _make_mini_competition(tmp_path)
+    cfg = CacheConfig(
+        name="belka_mini_v1",
+        nonshare_per_fold=4,
+        share_per_fold=8,
+        train_pool_size=30,
+        n_folds=3,
+        seed=42,
+    )
+    _ = load_or_build_dataset(comp_dir=comp_dir, cfg=cfg, allow_build=True, workers=1)
+    with pytest.raises(ValueError, match="重複しています"):
+        run_cv_experiment(
+            "E00",
+            comp_dir=comp_dir,
+            attempt="rand",
+            split_override="random-mol-v1",
+            allow_build_cache=False,
+        )

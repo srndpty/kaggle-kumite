@@ -1,0 +1,30 @@
+# #078 HuBMAP + HPA - Hacking the Human Body の Quality Gate v3 契約。
+# 学習前に本コンペの実験設計へ合わせて確定した設定であり、SourceSpec.files に含める。
+
+version = 3
+
+[v3]
+# 5 臓器の高解像度病理組織切片（TIFF）からの二値セマンティックセグメンテーション。
+task_family = "vision"
+# P0〜P4 は公式配布データ（train.csv / train_images / test.csv / test_images）のみで完結する。
+uses_external_assets = false
+# timm 事前学習エンコーダ（resnet34 / convnext_small 等）を使用し、ロード直後に重み整合性を検査する。
+uses_pretrained_model = true
+# 3000x3000 TIFF 画像・RLE マスクから決定論的に生成したリサイズ済みキャッシュ配列を
+# DerivedAssetStore で契約管理して学習・推論に使用する。
+uses_derived_cache = true
+# 予測ロジットから確率変換・二値化・RLE エンコードを行う前（pre_postprocess）境界で有限性・形状を検査する。
+has_postprocessing = true
+# ローカル CV 推論・隔離ホールドアウト評価・サンプル test.csv 再生で単一の実行経路のみを持つ。
+has_dual_execution_path = false
+# Code Competition であり Kaggle CLI による直接提出が 400 Bad Request で不可のため、
+# ドナーグループ単位の隔離ホールドアウト（20%）とローカル test.csv 再生検証で代替評価する。
+uses_holdout = true
+external_evaluation = "unavailable"
+external_evaluation_reason = "Code Competition のため Kaggle CLI からの直接提出が 400 Bad Request で拒否され、オフライン環境での自動 Late Submission が不能。ドナーグループ単位の隔離ホールドアウト（約20%）とローカル test.csv サンプル再生で代替評価する。"
+# CV 公開時・export 公開時の両方で必ず検証するドメイン不変条件。
+required_invariants = [
+  "split_donor_group_disjoint",
+  "rle_roundtrip_and_metric_exact",
+  "threshold_label_independence",
+]

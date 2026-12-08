@@ -1,0 +1,40 @@
+# P6 上位解法着眼点アブレーションの事前登録選定計画。
+# 基準は P4 勝者 E04（One-Hot + MLP + MRRMSE 損失、CV 1.167209）。
+# 1 位・2 位の公開リポジトリに共通する着眼点を 1 要因ずつと組み合わせで検証する。
+
+version = 1
+split_version = "celltype-anchor-v1"
+metric = "mrrmse"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.005
+candidates = ["P6A", "P6B", "P6AB"]
+
+[common]
+seed = 42
+n_folds = 4
+te_svd_components = 32
+mlp_hidden_dim = 256
+mlp_dropout = 0.2
+mlp_epochs = 250
+mlp_batch_size = 64
+mlp_lr = 1e-3
+mlp_weight_decay = 1e-2
+mrrmse_eps = 1e-8
+logcosh_weight = 0.5
+full_refit_rule = "same_hyperparameters_on_all_train_rows"
+
+[recipes.P6A]
+description = "P6A (1位/2位着眼点): E04 に fold-local LOO ターゲット統計量 (cell_type/sm_name の SVD-32 mean/std/median) を追加"
+use_target_stats = true
+loss_mode = "mrrmse"
+
+[recipes.P6B]
+description = "P6B (1位着眼点): E04 の損失をロバスト複合損失 (0.5*MRRMSE + 0.5*LogCosh) に変更"
+use_target_stats = false
+loss_mode = "mrrmse_logcosh"
+
+[recipes.P6AB]
+description = "P6AB (組み合わせ): P6A (fold-local LOO ターゲット統計量) + P6B (MRRMSE+LogCosh 複合損失)"
+use_target_stats = true
+loss_mode = "mrrmse_logcosh"

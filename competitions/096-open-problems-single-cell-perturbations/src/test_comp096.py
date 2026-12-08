@@ -31,7 +31,7 @@ from kumite.runs import RunStore
 REAL_COMP_DIR = Path(__file__).resolve().parents[1]
 
 
-def _make_synthetic_comp(tmp_path: Path) -> Path:
+def make_synthetic_comp(tmp_path: Path) -> Path:
     """公式と同じ非対称ブロック欠損構造を持つ軽量合成コンペ環境を構築する。"""
     comp_dir = tmp_path / "096-synth"
     data_dir = comp_dir / "data"
@@ -201,7 +201,7 @@ def test_metric_mrrmse_matches_manual() -> None:
 
 def test_end_to_end_v3_cv_selection_export_and_attempt_append(tmp_path: Path) -> None:
     """正常対照: 全レシピ CV 公開・選定・export（export_reload 込み）・--attempt r2 追記。"""
-    comp_dir = _make_synthetic_comp(tmp_path)
+    comp_dir = make_synthetic_comp(tmp_path)
 
     for recipe in ("E00", "E01", "E02", "E03", "E04"):
         rec = experiment.run_cv_recipe(recipe, comp_dir=comp_dir)
@@ -253,7 +253,7 @@ def test_end_to_end_v3_cv_selection_export_and_attempt_append(tmp_path: Path) ->
 
 def test_mlp_numpy_inference_matches_torch_eval_and_reload(tmp_path: Path) -> None:
     """正常対照: PyTorch MLP 推論と NumPy 保存/再ロード推論の一致を確認。"""
-    comp_dir = _make_synthetic_comp(tmp_path)
+    comp_dir = make_synthetic_comp(tmp_path)
     ds = load_dataset(comp_dir / "data")
     common = CommonConfig(
         seed=7,
@@ -306,7 +306,7 @@ def test_mlp_numpy_inference_matches_torch_eval_and_reload(tmp_path: Path) -> No
 
 def test_targeted_mutation_rejects_split_leak(tmp_path: Path) -> None:
     """異常対照: 検証行を学習側へ混入させた壊れた分割は不変条件で確実に拒否される。"""
-    comp_dir = _make_synthetic_comp(tmp_path)
+    comp_dir = make_synthetic_comp(tmp_path)
     ds = load_dataset(comp_dir / "data")
     splits, _ = build_celltype_anchor_splits(ds)
     tr0, va0 = splits[0]
@@ -317,7 +317,7 @@ def test_targeted_mutation_rejects_split_leak(tmp_path: Path) -> None:
 
 def test_targeted_mutation_detects_label_leak_in_features(tmp_path: Path) -> None:
     """異常対照: 外側検証ラベルを混ぜたリーク特徴量は check_label_independence で確実に失敗する。"""
-    comp_dir = _make_synthetic_comp(tmp_path)
+    comp_dir = make_synthetic_comp(tmp_path)
     ds = load_dataset(comp_dir / "data")
     splits, _ = build_celltype_anchor_splits(ds)
     val_mask = np.zeros(ds.n_train, dtype=bool)
@@ -356,7 +356,7 @@ def test_targeted_mutation_rejects_nan_pre_postprocess_even_if_caught() -> None:
 
 def test_targeted_mutation_rejects_submission_column_swap_and_model_tamper(tmp_path: Path) -> None:
     """異常対照: 提出列順破壊とモデル改ざんによる export_reload パリティ破壊を確実に拒否する。"""
-    comp_dir = _make_synthetic_comp(tmp_path)
+    comp_dir = make_synthetic_comp(tmp_path)
     ds = load_dataset(comp_dir / "data")
     ft = fit_feature_transform(ds.cell_type, ds.sm_name, ds.smiles, FeatureSpec())
     x_tr = ft.transform(ds.cell_type, ds.sm_name, ds.smiles)

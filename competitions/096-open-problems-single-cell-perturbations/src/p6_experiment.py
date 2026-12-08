@@ -261,6 +261,30 @@ class TargetStatsEncoder:
         )
 
 
+def _top_k_right_singular_vectors(yc: np.ndarray, k: int) -> np.ndarray:
+    """中心化行列 yc (n, g) の上位 k 右特異ベクトル Vt (k, g) を決定的に求める。
+
+    n <= g（例: 490 x 18,211）ではグラム行列 yc @ yc.T の対称固有値分解を用いることで、
+    np.linalg.svd と数学的に同値な結果を得つつ大幅に高速化する。
+    """
+    n, g = yc.shape
+    eff_k = min(k, n, g)
+    if n <= g:
+        gram = yc @ yc.T
+        eigvals, eigvecs = np.linalg.eigh(gram)
+        order = np.argsort(eigvals)[::-1][:eff_k]
+        s = np.sqrt(np.maximum(eigvals[order], 0.0))
+        u = eigvecs[:, order]
+        vt = np.zeros((eff_k, g), dtype=np.float64)
+        nz = s > 1e-12
+        if bool(nz.any()):
+            vt[nz] = (u[:, nz].T @ yc) / s[nz, np.newaxis]
+    else:
+        _, _, vt_full = np.linalg.svd(yc, full_matrices=False)
+        vt = vt_full[:eff_k].astype(np.float64, copy=False)
+    return _canonicalize_svd_signs(vt)
+
+
 def _fit_single_target_stats_encoder(
     cell_types: Sequence[str],
     sm_names: Sequence[str],
@@ -274,9 +298,8 @@ def _fit_single_target_stats_encoder(
         raise ValueError(f"ターゲット統計量の学習行数が不足しています: {n}")
     mean_y = np.mean(y, axis=0)
     yc = y - mean_y
-    _, _, vt_full = np.linalg.svd(yc, full_matrices=False)
-    k = min(n_components, vt_full.shape[0])
-    vt = _canonicalize_svd_signs(vt_full[:k].astype(np.float64, copy=False))
+    vt = _top_k_right_singular_vectors(yc, n_components)
+    k = int(vt.shape[0])
     z = (yc @ vt.T).astype(np.float64, copy=False)
     global_stats = _group_stats(z)
 

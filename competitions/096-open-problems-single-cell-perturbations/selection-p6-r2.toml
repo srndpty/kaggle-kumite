@@ -1,0 +1,41 @@
+# P6-r2 厳密内側 fold OOF ターゲット統計量アブレーションの事前登録選定計画。
+# P6A/P6AB（historical verdict）で見つかった学習 fold 内部の自己ラベル間接依存（全体中心化・SVD・標準化）を
+# 解消し、中心化・SVD・符号正規化・グループ統計量・標準化のすべてを内側 5-fold OOF で完全分離して再評価する。
+
+version = 1
+split_version = "celltype-anchor-v1"
+metric = "mrrmse"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.005
+candidates = ["P6A-r2", "P6B-r2", "P6AB-r2"]
+
+[common]
+seed = 42
+n_folds = 4
+inner_oof_folds = 5
+te_svd_components = 32
+mlp_hidden_dim = 256
+mlp_dropout = 0.2
+mlp_epochs = 250
+mlp_batch_size = 64
+mlp_lr = 1e-3
+mlp_weight_decay = 1e-2
+mrrmse_eps = 1e-8
+logcosh_weight = 0.5
+full_refit_rule = "same_hyperparameters_on_all_train_rows"
+
+[recipes."P6A-r2"]
+description = "P6A-r2 (厳密内側 5-fold OOF): 中心化・SVD・グループ統計量・標準化をすべて内側 fold で完全分離して E04 へ追加"
+use_target_stats = true
+loss_mode = "mrrmse"
+
+[recipes."P6B-r2"]
+description = "P6B-r2 (対照): E04 の損失をロバスト複合損失 (0.5*MRRMSE + 0.5*LogCosh) に変更（ターゲット統計量なし）"
+use_target_stats = false
+loss_mode = "mrrmse_logcosh"
+
+[recipes."P6AB-r2"]
+description = "P6AB-r2 (組み合わせ): P6A-r2 (厳密内側 5-fold OOF ターゲット統計量) + P6B-r2 (MRRMSE+LogCosh 複合損失)"
+use_target_stats = true
+loss_mode = "mrrmse_logcosh"

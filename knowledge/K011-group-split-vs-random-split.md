@@ -55,6 +55,11 @@
   - 2 つの分割はクエリの構成が違う（未知の割合 0.905 と 0.231、個体分割の既知クエリは個体の最後の 1 枚だけ）。結合 MAP の 10 倍の差の大半はこの構成の違いで、既知 MAP の差 0.034 もギャラリーの枚数の違いを含む。同じ個体の別画像の記憶だけに帰属しない
   - 選定した E00 の Late は Public 0.09117 / Private 0.04969。既知 MAP をテストの未知割合で重み付けした値は、個体分割 0.1054 / 0.1026、画像分割 0.1357 / 0.1320 で、個体分割の方が Late に近い（K074）
 
+- #096 Open Problems – Single-Cell Perturbations（細胞型×化合物の 18,211 遺伝子発現変化予測、MRRMSE）
+  - テストは 2 細胞型（B / Myeloid）に対し、学習で 17 アンカー化合物のみ観測し残り非アンカー 128/127 化合物を外挿予測する非対称ブロック欠損構造。完全観測の 4 細胞型で同じ欠損構造を再現した主分割（`celltype-anchor-v1`、514 非アンカー行）と、同一 514 行のランダム 4 分割（`random-kfold-v1`）で同じ One-Hot Multi-Output Ridge（`E00`）を評価した
+  - 主分割の OOF MRRMSE は 1.526703、ランダム分割（`E00R`）は 1.070667（差 −0.456036 の楽観バイアス）。ランダム分割では同一細胞型内の他非アンカー化合物の分布が学習側に入り、未知細胞型外挿の難しさを大きく過小評価する
+  - 主分割で選定した P4 勝者 `E04`（CV 1.167209 → Late Public 0.658 / Private 0.885）および P6 最終勝者 `P6A`（CV 0.933250 → Late Public 0.623 / Private 0.839）は、主分割上の改善が外部評価（Public / Private）でも一貫して再現した（ただし `E04` は主 CV では全 0 予測 1.0066 を下回ったが Late では上回っており、絶対値差の要因は未切り分け）
+
 ## 適用条件
 
 - グループの中の行がほぼ重複していて（動画のコマ、同じ患者の複数枚など）、test のグループが学習と重ならない場合
@@ -87,3 +92,4 @@
 | [#094 OpenVaccine](../competitions/094-stanford-covid-vaccine/experiments.jsonl) | E00・E00R | ランダム分割の OOF MCRMSE は類似配列クラスタ分割より 0.02053 低い。外部評価はほぼ同じ |
 | [#056 生成文検出](../competitions/056-llm-detect-ai-generated-text/experiments.jsonl) | E00・E03・E00-d1・E02-r3 | 同じ文字 n-gram で、ランダム分割の OOF AUC は課題分割より 0.08202 高い。Late Private 0.63741 との差は課題分割でも 0.280 残り、課題分割で選んだ NLL は Private 0.49414 で順位が逆転した |
 | [#081 Happywhale](../competitions/081-happy-whale-and-dolphin/experiments.jsonl) | E00・E00R、`analysis/p7.json` | 既知 MAP は画像分割 0.1529、個体分割 0.1189。テストの未知割合で重み付けすると個体分割の方が Late に近い |
+| [#096 Single-Cell Perturbations](../competitions/096-open-problems-single-cell-perturbations/experiments.jsonl) | E00・E00R・E04・P6A、`analysis/p7.json` | 同一 514 非アンカー行で、ランダム分割（1.070667）は非対称外挿分割（1.526703）より −0.456036 楽観的。主分割の `E04`→`P6A` 改善は Late Private（0.885→0.839）でも再現 |

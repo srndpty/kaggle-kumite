@@ -760,6 +760,61 @@ def run_selection(
     return selection
 
 
+def select_stratified_parity_indices(
+    dataset: BelkaDataset,
+    sample_size: int,
+    *,
+    seed: int = 42,
+) -> np.ndarray:
+    """export_reload パリティ検証用に、先頭・末尾・share/non-share・SMILES 長四分位を網羅する決定論的サンプルを選ぶ。"""
+    n_te = int(dataset.test_bb_idx.shape[0])
+    target_n = min(sample_size, n_te)
+    if target_n <= 0:
+        raise ValueError("パリティサンプル数が 0 以下です")
+    if target_n == n_te:
+        return np.arange(n_te, dtype=np.int64)
+
+    picked: set[int] = set()
+    # 先頭・末尾の境界分子を必ず含める
+    edge_n = min(8, max(1, target_n // 8)) if target_n >= 2 else 0
+    for i in range(edge_n):
+        picked.add(i)
+        picked.add(n_te - 1 - i)
+
+    # (is_share in {0, 1}) x (SMILES 長四分位 in 0..3) の最大 8 層から均等に抽出
+    rng = np.random.default_rng(seed + 2026)
+    lens = dataset.test_smiles_len
+    q_edges = np.quantile(lens, [0.0, 0.25, 0.5, 0.75, 1.0])
+    strata: list[np.ndarray] = []
+    for sh_val in (0, 1):
+        sh_mask = dataset.test_is_share == sh_val
+        for qi in range(4):
+            lo, hi = float(q_edges[qi]), float(q_edges[qi + 1])
+            len_mask = (lens >= lo) & (lens < hi) if qi < 3 else (lens >= lo) & (lens <= hi)
+            idx = np.flatnonzero(sh_mask & len_mask)
+            if idx.size > 0:
+                strata.append(idx)
+
+    if strata:
+        per_stratum = max(1, (target_n - len(picked)) // len(strata))
+        for idx in strata:
+            rem = [int(i) for i in idx if int(i) not in picked]
+            if not rem:
+                continue
+            take = min(per_stratum, len(rem), max(0, target_n - len(picked)))
+            if take > 0:
+                chosen = rng.choice(rem, size=take, replace=False)
+                picked.update(int(c) for c in chosen)
+
+    # 端数があれば全体から決定論的に補填
+    if len(picked) < target_n:
+        pool = np.array([i for i in range(n_te) if i not in picked], dtype=np.int64)
+        extra = rng.choice(pool, size=target_n - len(picked), replace=False)
+        picked.update(int(c) for c in extra)
+
+    return np.array(sorted(picked), dtype=np.int64)
+
+
 def run_export(
     export_id: str,
     receipt_path: Path,
@@ -808,9 +863,10 @@ def run_export(
     )
     export_contract = build_export_contract(comp_dir, dataset, recipe)
     bundle_name = _model_bundle_filename(recipe.family)
-    n_te_mol = int(dataset.test_bb_idx.shape[0])
-    sample_n = min(parity_sample_size, n_te_mol)
-    sample_idx = np.arange(sample_n, dtype=np.int64)
+    sample_idx = select_stratified_parity_indices(
+        dataset, parity_sample_size, seed=bundle.common.seed
+    )
+    sample_n = int(sample_idx.size)
     holder: dict[str, np.ndarray] = {}
 
     def write_export(out_dir: Path, winner: ExperimentRecord) -> None:
@@ -838,7 +894,11 @@ def run_export(
         )
 
     def validate_outputs(out_dir: Path) -> None:
-        validate_submission_csv(out_dir / "submission.csv", dataset)
+        validate_submission_csv(
+            out_dir / "submission.csv",
+            dataset,
+            expected_test_mol_preds=holder["test_preds"],
+        )
 
     def check_outputs(out_dir: Path, recorder: CheckRecorder) -> None:
         # 派生キャッシュ検証を export recorder にも結合する

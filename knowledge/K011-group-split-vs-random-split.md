@@ -62,7 +62,8 @@
 
 - #098 NeurIPS 2024 BELKA（低分子 3 タンパク質結合予測、mAP）
   - テストは「全 3 BB 既出（`share`, 66.10%）」と「全 3 BB 未知（`non-share`, 33.90%）」に二分され、さらに BB2 と BB3 は 691 種が共通プールである。BB1 と BB2∪BB3 を 5-fold に分割して同じ構成比（`share 66.7% : non-share 33.3%`、300,000 OOF 分子）を再現した主分割 `bb-group-v1` と、同一 300,000 分子のランダム分割 `random-mol-v1` で同じ ECFP4-MLP（`E02`）を評価した
-  - 主分割の OOF mAP は `0.31979`（`share` `0.41878`, `non-share` `0.12085`）、ランダム分割（`E02-rand`）は `0.44286`（差 `+0.12307` の楽観バイアス）。同一の `non-share` 対象分子集合では `0.46681` vs `0.12085`（**3.86 倍**）となり、ランダム分割は未知 BB の OOD 汎化劣化を完全に隠蔽した
+  - 主分割の OOF mAP は `0.31979`（`share` `0.41878`, `non-share` `0.12085`）、ランダム分割（`E02-rand`）は `0.44286`（差 `+0.12307`）。同一の `non-share` 対象分子集合では `0.46681` vs `0.12085`（3.86 倍）となった
+  - ただし、主分割の各 fold 学習分子数は `300,198〜301,531`（BB 除外あり）なのに対し、ランダム分割は `540,000`（約 1.8 倍）と学習量も異なるため、この差の全量を BB 共有のみには帰属しない（学習量と BB 共有の交絡を含む観測値）
   - 主分割で選定した `F-P4`（`E00`, OOF `0.35284`）→ `F-P6`（`P6B`, OOF `0.37045`）の改善は、Public LB がほぼ横ばい（`0.37101` → `0.37007`）の中でも最終評価 Private LB（`0.18577` → `0.19863`, `+0.01286`）で一貫して再現した
 
 ## 適用条件
@@ -98,4 +99,4 @@
 | [#056 生成文検出](../competitions/056-llm-detect-ai-generated-text/experiments.jsonl) | E00・E03・E00-d1・E02-r3 | 同じ文字 n-gram で、ランダム分割の OOF AUC は課題分割より 0.08202 高い。Late Private 0.63741 との差は課題分割でも 0.280 残り、課題分割で選んだ NLL は Private 0.49414 で順位が逆転した |
 | [#081 Happywhale](../competitions/081-happy-whale-and-dolphin/experiments.jsonl) | E00・E00R、`analysis/p7.json` | 既知 MAP は画像分割 0.1529、個体分割 0.1189。テストの未知割合で重み付けすると個体分割の方が Late に近い |
 | [#096 Single-Cell Perturbations](../competitions/096-open-problems-single-cell-perturbations/experiments.jsonl) | E00・E00R・E04・P6A、`analysis/p7.json` | 同一 514 非アンカー行で、ランダム分割（1.070667）は非対称外挿分割（1.526703）より −0.456036 楽観的。主分割の `E04`→`P6A` 改善は Late Private（0.885→0.839）でも再現 |
-| [#098 BELKA](../competitions/098-leash-BELKA/experiments.jsonl) | `E02`・`E02-rand`・`E00`・`P6B`、`analysis/p7.json` | 同一 300,000 OOF 分子でランダム分割（`0.44286`）は BB グループ分割（`0.31979`）より `+0.12307` 楽観的（`non-share` 集合では `0.46681` vs `0.12085`、3.86 倍）。主分割の `E00`→`P6B` 改善は Late Private（`0.18577`→`0.19863`）でも再現 |
+| [#098 BELKA](../competitions/098-leash-BELKA/experiments.jsonl) | `E02`・`E02-rand`・`E00`・`P6B`、`analysis/p7-v2.json` | 同一 300,000 OOF 分子でランダム分割（`0.44286`, 学習 540k）は BB グループ分割（`0.31979`, 学習約 300.8k）より `+0.12307` 高い（`non-share` 集合では `0.46681` vs `0.12085`、学習量と BB 共有の交絡あり）。主分割の `E00`→`P6B` 改善は Late Private（`0.18577`→`0.19863`）でも再現 |

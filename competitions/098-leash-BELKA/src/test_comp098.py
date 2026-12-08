@@ -8,16 +8,32 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
+from analyze import weighted_ap_from_sorted
 from experiment import (
     COMPETITION_DIR,
     run_cv_experiment,
     run_export,
     run_selection,
+    select_stratified_parity_indices,
 )
 from features import label_independent_feature_fn
 from metric import detailed_metrics, mean_average_precision, protein_average_precisions
-from models import assert_finite_logits, logits_to_probs
-from prepare import CacheConfig, load_or_build_dataset, validate_submission_csv
+from models import (
+    assert_finite_logits,
+    build_compact_graph_store,
+    fit_predict_lgbm_fold,
+    fit_predict_mpnn_fold,
+    fit_predict_torch_array_fold,
+    logits_to_probs,
+)
+from prepare import (
+    CacheConfig,
+    load_or_build_dataset,
+    validate_submission_csv,
+    verify_protein_mol_id_alignment,
+    write_submission,
+)
+from sklearn.metrics import average_precision_score
 from split import MAIN_SPLIT, build_splits, verify_nonshare_bb_disjoint
 
 from kumite.checks import check_label_independence, shift_labels
@@ -333,3 +349,180 @@ def test_v3_end_to_end_cv_select_and_export(tmp_path: Path) -> None:
     export_dir = run_export("F-mini", receipt, comp_dir=comp_dir, parity_sample_size=10)
     assert (export_dir / "submission.csv").is_file()
     validate_submission_csv(export_dir / "submission.csv", ds)
+
+
+def test_model_selection_independent_of_outer_val_labels() -> None:
+    """P1-1 回帰テスト: fixed / inner_val モードでは外側検証ラベルを変えてもモデルと予測が不変。"""
+    rng = np.random.default_rng(7)
+    x_tr = rng.integers(0, 2, size=(60, 16)).astype(np.float32)
+    y_tr = rng.integers(0, 2, size=(60, 3)).astype(np.uint8)
+    y_tr[:3, :] = 1  # 全タンパク質に陽性を確保
+    x_va = rng.integers(0, 2, size=(20, 16)).astype(np.float32)
+    y_va_a = rng.integers(0, 2, size=(20, 3)).astype(np.uint8)
+    y_va_b = (1 - y_va_a).astype(np.uint8)
+    x_te = rng.integers(0, 2, size=(10, 16)).astype(np.float32)
+
+    for mode in ("fixed", "inner_val"):
+        lgb_params = {
+            "checkpoint_mode": mode,
+            "num_boost_round": 8,
+            "early_stopping_rounds": 3,
+            "num_leaves": 7,
+            "min_child_samples": 2,
+            "n_jobs": 1,
+        }
+        va_a, te_a, art_a = fit_predict_lgbm_fold(
+            x_tr, y_tr, x_va, y_va_a, x_te, lgb_params, seed=42
+        )
+        va_b, te_b, art_b = fit_predict_lgbm_fold(
+            x_tr, y_tr, x_va, y_va_b, x_te, lgb_params, seed=42
+        )
+        assert art_a["best_iters"] == art_b["best_iters"]
+        np.testing.assert_allclose(va_a, va_b, rtol=0.0, atol=0.0)
+        np.testing.assert_allclose(te_a, te_b, rtol=0.0, atol=0.0)
+
+        mlp_params = {
+            "checkpoint_mode": mode,
+            "in_dim": 16,
+            "hidden_dim": 16,
+            "dropout": 0.0,
+            "epochs": 3,
+            "batch_size": 16,
+            "lr": 0.01,
+            "weight_decay": 0.0,
+        }
+        va_a, te_a, art_a = fit_predict_torch_array_fold(
+            "mlp", x_tr, y_tr, x_va, y_va_a, x_te, mlp_params, seed=42
+        )
+        va_b, te_b, art_b = fit_predict_torch_array_fold(
+            "mlp", x_tr, y_tr, x_va, y_va_b, x_te, mlp_params, seed=42
+        )
+        assert art_a["best_epoch"] == art_b["best_epoch"]
+        np.testing.assert_allclose(va_a, va_b, rtol=0.0, atol=1e-6)
+        np.testing.assert_allclose(te_a, te_b, rtol=0.0, atol=1e-6)
+
+    # MPNN (fixed) も外側検証ラベルに完全非依存
+    from prepare import encode_smiles_array
+
+    smis = [f"c1(N{'C' * ((i % 4) + 1)})nc(NC)nc(NC[Dy])n1" for i in range(40)]
+    toks, lens = encode_smiles_array(smis, max_len=64)
+    gstore = build_compact_graph_store(toks, lens, workers=1)
+    tr_i = np.arange(0, 24, dtype=np.int64)
+    va_i = np.arange(24, 34, dtype=np.int64)
+    mpnn_params = {
+        "checkpoint_mode": "fixed",
+        "hidden_dim": 16,
+        "num_layers": 2,
+        "dropout": 0.0,
+        "epochs": 2,
+        "batch_size": 8,
+        "lr": 0.01,
+        "weight_decay": 0.0,
+    }
+    va_a, te_a, art_a = fit_predict_mpnn_fold(
+        gstore, gstore, tr_i, y_tr[:24], va_i, y_va_a[:10], mpnn_params, seed=42
+    )
+    va_b, te_b, art_b = fit_predict_mpnn_fold(
+        gstore, gstore, tr_i, y_tr[:24], va_i, y_va_b[:10], mpnn_params, seed=42
+    )
+    assert art_a["best_epoch"] == art_b["best_epoch"]
+    np.testing.assert_allclose(va_a, va_b, rtol=0.0, atol=1e-6)
+    np.testing.assert_allclose(te_a, te_b, rtol=0.0, atol=1e-6)
+
+
+def test_protein_mol_id_alignment_rejects_reorder_dup_missing(tmp_path: Path) -> None:
+    """P1-2 異常対照テスト: 3 タンパク質間の分子 ID 並び替え・重複・欠落を確実に拒否する。"""
+    ok = np.array([0, 1, 2, 3], dtype=np.int64)
+    verify_protein_mol_id_alignment(ok, ok.copy(), ok.copy(), expected_count=4)
+
+    # 並び替え（HSA の mol_id が入れ替わり）
+    with pytest.raises(ValueError, match="HSA"):
+        verify_protein_mol_id_alignment(ok, np.array([0, 2, 1, 3], dtype=np.int64), ok, 4)
+
+    # 重複（BRD4 に重複 ID）
+    dup = np.array([0, 1, 1, 2], dtype=np.int64)
+    with pytest.raises(ValueError, match="重複"):
+        verify_protein_mol_id_alignment(dup, dup.copy(), dup.copy(), expected_count=4)
+
+    # 欠落（sEH の件数不足）
+    with pytest.raises(ValueError, match="分子数が一致しません"):
+        verify_protein_mol_id_alignment(ok, ok, np.array([0, 1, 2], dtype=np.int64), 4)
+
+    # 本番 Parquet 入口でも HSA の行順入れ替えが拒否されること
+    comp_dir = _make_mini_competition(tmp_path)
+    tr_df = pl.read_parquet(comp_dir / "data" / "train.parquet")
+    hsa_rows = tr_df.filter(pl.col("id") % 3 == 1).reverse()
+    other_rows = tr_df.filter(pl.col("id") % 3 != 1)
+    pl.concat([other_rows, hsa_rows]).write_parquet(comp_dir / "data" / "train.parquet")
+    cfg = CacheConfig(
+        name="belka_bad_align",
+        nonshare_per_fold=4,
+        share_per_fold=8,
+        train_pool_size=30,
+        n_folds=3,
+        seed=42,
+    )
+    with pytest.raises(ValueError, match="分子 ID 配列が一致しません"):
+        load_or_build_dataset(comp_dir=comp_dir, cfg=cfg, allow_build=True, workers=1)
+
+
+def test_weighted_ap_matches_sklearn_with_ties_and_edges() -> None:
+    """P2-1 対照テスト: 同点・重み 0・陽性なし・定数予測で sklearn average_precision_score と厳密一致。"""
+    cases = [
+        # 反例ケース: 同点 0.5（陽性先・陰性先）
+        (np.array([1, 0]), np.array([0.5, 0.5]), np.array([1.0, 1.0])),
+        (np.array([0, 1]), np.array([0.5, 0.5]), np.array([1.0, 1.0])),
+        # 複数同点グループ + 重み 0 混在
+        (
+            np.array([1, 0, 1, 0, 1, 0, 0, 1]),
+            np.array([0.9, 0.9, 0.5, 0.5, 0.5, 0.2, 0.2, 0.1]),
+            np.array([2.0, 0.0, 1.0, 3.0, 0.0, 1.0, 2.0, 1.0]),
+        ),
+        # 同点なし
+        (
+            np.array([1, 0, 1, 0, 1]),
+            np.array([0.95, 0.72, 0.61, 0.33, 0.12]),
+            np.array([1.0, 2.0, 3.0, 0.0, 1.0]),
+        ),
+        # 全予測一定
+        (np.array([0, 1, 0, 1, 0]), np.full(5, 0.42), np.array([1.0, 2.0, 1.0, 1.0, 3.0])),
+        # 陽性なし
+        (np.array([0, 0, 0, 0]), np.array([0.8, 0.5, 0.5, 0.1]), np.array([1.0, 2.0, 1.0, 1.0])),
+    ]
+    for y, s, w in cases:
+        order = np.argsort(-s, kind="mergesort")
+        got = weighted_ap_from_sorted(y[order].astype(np.float64), s[order], w[order])
+        if np.sum(y * w) == 0.0:
+            assert got == pytest.approx(0.0, abs=1e-12)
+        else:
+            expected = float(average_precision_score(y, s, sample_weight=w))
+            assert got == pytest.approx(expected, abs=1e-12)
+
+
+def test_stratified_parity_and_submission_full_row_check(tmp_path: Path) -> None:
+    """P2-5 テスト: 層化パリティ選択の網羅性と提出 CSV 全行展開一致検証の正常/異常対照。"""
+    comp_dir = _make_mini_competition(tmp_path)
+    cfg = CacheConfig(
+        name="belka_mini_v1",
+        nonshare_per_fold=4,
+        share_per_fold=8,
+        train_pool_size=30,
+        n_folds=3,
+        seed=42,
+    )
+    ds = load_or_build_dataset(comp_dir=comp_dir, cfg=cfg, allow_build=True, workers=1)
+    idx = select_stratified_parity_indices(ds, sample_size=6, seed=42)
+    assert idx.size == 6
+    assert 0 in idx and (ds.test_bb_idx.shape[0] - 1) in idx
+    assert np.any(ds.test_is_share[idx] == 1) and np.any(ds.test_is_share[idx] == 0)
+
+    preds = np.linspace(0.05, 0.95, ds.test_bb_idx.shape[0] * 3, dtype=np.float64).reshape(-1, 3)
+    sub_path = tmp_path / "sub.csv"
+    write_submission(sub_path, preds, ds)
+    validate_submission_csv(sub_path, ds, expected_test_mol_preds=preds)
+
+    # 異常対照: 1 行だけ予測をずらすと拒否される
+    tampered = preds.copy()
+    tampered[-1, 2] = 0.01
+    with pytest.raises(ValueError, match="展開結果と不一致"):
+        validate_submission_csv(sub_path, ds, expected_test_mol_preds=tampered)

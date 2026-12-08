@@ -308,6 +308,32 @@ def build_cache_contract(
     )
 
 
+def verify_protein_mol_id_alignment(
+    mol_ids_brd4: np.ndarray,
+    mol_ids_hsa: np.ndarray,
+    mol_ids_seh: np.ndarray,
+    expected_count: int,
+) -> None:
+    """3 タンパク質間の分子 ID (id // 3) の一致・一意性・件数を厳密検証する。"""
+    if not (mol_ids_brd4.size == mol_ids_hsa.size == mol_ids_seh.size == expected_count):
+        raise ValueError(
+            "3 タンパク質の分子数が一致しません: "
+            f"BRD4={mol_ids_brd4.size}, HSA={mol_ids_hsa.size}, sEH={mol_ids_seh.size}, expected={expected_count}"
+        )
+    if mol_ids_brd4.size == 0:
+        raise ValueError("分子 ID 配列が空です")
+    if (
+        mol_ids_brd4.size > 1
+        and not bool(np.all(mol_ids_brd4[1:] > mol_ids_brd4[:-1]))
+        and np.unique(mol_ids_brd4).size != mol_ids_brd4.size
+    ):
+        raise ValueError("BRD4 の分子 ID に重複が存在します")
+    if not np.array_equal(mol_ids_brd4, mol_ids_hsa):
+        raise ValueError("BRD4 と HSA の分子 ID 配列が一致しません（並び替え・欠落・重複の疑い）")
+    if not np.array_equal(mol_ids_brd4, mol_ids_seh):
+        raise ValueError("BRD4 と sEH の分子 ID 配列が一致しません（並び替え・欠落・重複の疑い）")
+
+
 def _compute_snapshot_files(
     data_dir: Path, out_dir: Path, cfg: CacheConfig, workers: int | None = None
 ) -> None:
@@ -355,22 +381,33 @@ def _compute_snapshot_files(
         )
         .collect()
     )
-    y_hsa = (
+    hsa_df = (
         tr_scan.filter(pl.col("id") % 3 == 1)
-        .select(pl.col("binds").cast(pl.UInt8).alias("y_hsa"))
-        .collect()["y_hsa"]
-        .to_numpy()
+        .select(
+            (pl.col("id") // 3).alias("mol_id"),
+            pl.col("binds").cast(pl.UInt8).alias("y_hsa"),
+        )
+        .collect()
     )
-    y_seh = (
+    seh_df = (
         tr_scan.filter(pl.col("id") % 3 == 2)
-        .select(pl.col("binds").cast(pl.UInt8).alias("y_seh"))
-        .collect()["y_seh"]
-        .to_numpy()
+        .select(
+            (pl.col("id") // 3).alias("mol_id"),
+            pl.col("binds").cast(pl.UInt8).alias("y_seh"),
+        )
+        .collect()
     )
     y_brd4 = brd4_df["y_brd4"].to_numpy()
+    y_hsa = hsa_df["y_hsa"].to_numpy()
+    y_seh = seh_df["y_seh"].to_numpy()
     mol_ids_all = brd4_df["mol_id"].to_numpy()
-    if not (mol_ids_all.size == y_hsa.size == y_seh.size == n_train_total_mols):
-        raise ValueError("3 タンパク質の分子数が一致しません")
+    verify_protein_mol_id_alignment(
+        mol_ids_all,
+        hsa_df["mol_id"].to_numpy(),
+        seh_df["mol_id"].to_numpy(),
+        expected_count=n_train_total_mols,
+    )
+    del hsa_df, seh_df
 
     # 3. BB1 および BB2∪BB3 のグローバル語彙（train 側を先頭に、test-only を後ろに配置）
     tr_bb1_list = sorted(brd4_df["bb1"].unique().to_list())
@@ -653,6 +690,21 @@ def load_or_build_dataset(
 
     manifest_sha = str(receipt["manifest_sha256"])
     data_hash = compute_data_hash(raw_hashes, manifest_sha)
+    return _load_dataset_from_files_dir(
+        files_dir,
+        raw_hashes=raw_hashes,
+        data_hash=data_hash,
+        receipt=receipt,
+    )
+
+
+def _load_dataset_from_files_dir(
+    files_dir: Path,
+    *,
+    raw_hashes: dict[str, str],
+    data_hash: str,
+    receipt: dict[str, object],
+) -> BelkaDataset:
     meta = cast(
         dict[str, object], json.loads((files_dir / "meta.json").read_text(encoding="utf-8"))
     )
@@ -696,6 +748,58 @@ def load_or_build_dataset(
         test_row_id=np.load(files_dir / "test_row_id.npy"),
         test_row_mol_idx=np.load(files_dir / "test_row_mol_idx.npy"),
         test_row_prot_idx=np.load(files_dir / "test_row_prot_idx.npy"),
+    )
+
+
+def load_historical_cache_for_data_hash(
+    *,
+    comp_dir: Path = COMPETITION_DIR,
+    cache_name: str = "belka_snapshot_v1",
+    expected_data_hash: str,
+) -> tuple[BelkaDataset, Path]:
+    """既存 historical run の data_hash に対応する不変キャッシュ世代をハッシュ全照合して読み込む。"""
+    data_dir = comp_dir / "data"
+    raw_hashes = compute_raw_input_hashes(data_dir)
+    generations_dir = comp_dir / "outputs" / "cache" / cache_name / "generations"
+    if not generations_dir.is_dir():
+        raise FileNotFoundError(f"キャッシュ世代ディレクトリが存在しません: {generations_dir}")
+
+    for gen_dir in sorted(p for p in generations_dir.iterdir() if p.is_dir()):
+        manifest_path = gen_dir / "manifest.json"
+        files_dir = gen_dir / "files"
+        if not manifest_path.is_file() or not files_dir.is_dir():
+            continue
+        manifest_sha = file_sha256(manifest_path)
+        candidate_data_hash = compute_data_hash(raw_hashes, manifest_sha)
+        if candidate_data_hash != expected_data_hash:
+            continue
+        manifest_doc = cast(dict[str, Any], json.loads(manifest_path.read_text(encoding="utf-8")))
+        expected_files = cast(dict[str, str], manifest_doc["files"])
+        for rel_name, expected_sha in sorted(expected_files.items()):
+            target = files_dir / rel_name
+            if not target.is_file():
+                raise FileNotFoundError(f"キャッシュファイルが欠落しています: {target}")
+            if file_sha256(target) != expected_sha:
+                raise ValueError(f"キャッシュファイルのハッシュが改ざん・破損しています: {target}")
+        receipt: dict[str, object] = {
+            "name": cache_name,
+            "generation": str(manifest_doc["generation"]),
+            "cache_hit": True,
+            "manifest_sha256": manifest_sha,
+            "files": expected_files,
+        }
+        return (
+            _load_dataset_from_files_dir(
+                files_dir,
+                raw_hashes=raw_hashes,
+                data_hash=candidate_data_hash,
+                receipt=receipt,
+            ),
+            manifest_path,
+        )
+
+    raise FileNotFoundError(
+        f"data_hash={expected_data_hash} に一致する検証済みキャッシュ世代が見つかりません"
     )
 
 
@@ -743,8 +847,14 @@ def write_submission(
     }
 
 
-def validate_submission_csv(path: Path, dataset: BelkaDataset) -> None:
-    """提出 CSV の列・行数・ID 完全一致・有限性・確率範囲を読み取り専用で検証する。"""
+def validate_submission_csv(
+    path: Path,
+    dataset: BelkaDataset,
+    *,
+    expected_test_mol_preds: np.ndarray | None = None,
+    atol: float = 1e-12,
+) -> None:
+    """提出 CSV の列・行数・ID 完全一致・有限性・確率範囲（および任意で全行展開一致）を検証する。"""
     df = pl.read_csv(path)
     if df.columns != ["id", "binds"]:
         raise ValueError(f"提出列が不正です: {df.columns}")
@@ -758,3 +868,12 @@ def validate_submission_csv(path: Path, dataset: BelkaDataset) -> None:
         raise ValueError("提出ファイルの binds 列に NaN / Inf が含まれています")
     if float(np.min(binds)) < 0.0 or float(np.max(binds)) > 1.0:
         raise ValueError("提出ファイルの binds 列が [0, 1] の範囲外です")
+    if expected_test_mol_preds is not None:
+        expected_rows = np.asarray(expected_test_mol_preds, dtype=np.float64)[
+            dataset.test_row_mol_idx, dataset.test_row_prot_idx
+        ]
+        if not np.allclose(binds, expected_rows, rtol=0.0, atol=atol):
+            max_diff = float(np.max(np.abs(binds - expected_rows)))
+            raise ValueError(
+                f"提出ファイルの binds 列が保存済み test_pred の展開結果と不一致です（最大差 {max_diff:.3e}）"
+            )

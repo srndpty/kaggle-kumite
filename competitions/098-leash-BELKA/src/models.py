@@ -138,16 +138,34 @@ def probs_to_logits(probs: np.ndarray, eps: float = 1e-6) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
+def _split_inner_val_indices(
+    n_tr: int, seed: int, val_frac: float = 0.1
+) -> tuple[np.ndarray, np.ndarray]:
+    """外側学習行のみから決定論的に内側学習/検証インデックスを分割する（外側検証ラベル非依存）。"""
+    rng = np.random.default_rng(seed + 9999)
+    perm = rng.permutation(n_tr)
+    n_val = max(1, min(n_tr - 1, round(n_tr * val_frac)))
+    in_va = np.sort(perm[:n_val])
+    in_tr = np.sort(perm[n_val:])
+    return in_tr, in_va
+
+
 def fit_predict_lgbm_fold(
     x_tr: np.ndarray,
     y_tr: np.ndarray,
     x_va: np.ndarray,
-    y_va: np.ndarray,
+    y_va: np.ndarray | None,
     x_te: np.ndarray,
     params: dict[str, Any],
     seed: int,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """1 fold 分の LightGBM（3 タンパク質個別）を学習し、検証・テストの生ロジットとモデル文字列を返す。"""
+    """1 fold 分の LightGBM（3 タンパク質個別）を学習し、検証・テストの生ロジットとモデル文字列を返す。
+
+    `checkpoint_mode`:
+    - `"fixed"`（既定）: 外側検証ラベルを一切参照せず、事前固定の `num_boost_round` で学習する。
+    - `"inner_val"`: 外側学習行のみを内側分割し、内側検証で early stopping 後に全学習行で再学習する。
+    - `"outer_val"`: 既存 historical run 互換（外側検証 fold で early stopping。選択バイアスあり）。
+    """
     n_va = x_va.shape[0]
     n_te = x_te.shape[0]
     va_logits = np.zeros((n_va, 3), dtype=np.float64)
@@ -155,6 +173,9 @@ def fit_predict_lgbm_fold(
     model_strs: dict[str, str] = {}
     best_iters: dict[str, int] = {}
 
+    checkpoint_mode = str(params.get("checkpoint_mode", "fixed"))
+    if checkpoint_mode not in ("fixed", "inner_val", "outer_val"):
+        raise ValueError(f"未対応の checkpoint_mode です: {checkpoint_mode!r}")
     num_boost_round = int(params.get("num_boost_round", 600))
     early_stopping_rounds = int(params.get("early_stopping_rounds", 50))
     lgb_params: dict[str, Any] = {
@@ -177,16 +198,42 @@ def fit_predict_lgbm_fold(
     for p_idx, pname in enumerate(PROTEIN_NAMES):
         p_params = dict(lgb_params)
         p_params["seed"] = seed + p_idx * 101
-        dtrain = lgb.Dataset(x_tr, label=y_tr[:, p_idx], free_raw_data=False)
-        dval = lgb.Dataset(x_va, label=y_va[:, p_idx], reference=dtrain, free_raw_data=False)
-        booster = lgb.train(
-            p_params,
-            dtrain,
-            num_boost_round=num_boost_round,
-            valid_sets=[dval],
-            callbacks=[lgb.early_stopping(early_stopping_rounds, verbose=False)],
-        )
-        best_iter = int(booster.best_iteration) if booster.best_iteration > 0 else num_boost_round
+        if checkpoint_mode == "fixed":
+            dtrain = lgb.Dataset(x_tr, label=y_tr[:, p_idx], free_raw_data=False)
+            booster = lgb.train(p_params, dtrain, num_boost_round=num_boost_round)
+            best_iter = num_boost_round
+        elif checkpoint_mode == "inner_val":
+            in_tr, in_va = _split_inner_val_indices(x_tr.shape[0], seed + p_idx * 101)
+            d_in_tr = lgb.Dataset(x_tr[in_tr], label=y_tr[in_tr, p_idx], free_raw_data=False)
+            d_in_va = lgb.Dataset(
+                x_tr[in_va], label=y_tr[in_va, p_idx], reference=d_in_tr, free_raw_data=False
+            )
+            probe = lgb.train(
+                p_params,
+                d_in_tr,
+                num_boost_round=num_boost_round,
+                valid_sets=[d_in_va],
+                callbacks=[lgb.early_stopping(early_stopping_rounds, verbose=False)],
+            )
+            best_iter = int(probe.best_iteration) if probe.best_iteration > 0 else num_boost_round
+            dtrain_full = lgb.Dataset(x_tr, label=y_tr[:, p_idx], free_raw_data=False)
+            booster = lgb.train(p_params, dtrain_full, num_boost_round=best_iter)
+        else:
+            if y_va is None:
+                raise ValueError("checkpoint_mode='outer_val' には y_va が必要です")
+            dtrain = lgb.Dataset(x_tr, label=y_tr[:, p_idx], free_raw_data=False)
+            dval = lgb.Dataset(x_va, label=y_va[:, p_idx], reference=dtrain, free_raw_data=False)
+            booster = lgb.train(
+                p_params,
+                dtrain,
+                num_boost_round=num_boost_round,
+                valid_sets=[dval],
+                callbacks=[lgb.early_stopping(early_stopping_rounds, verbose=False)],
+            )
+            best_iter = (
+                int(booster.best_iteration) if booster.best_iteration > 0 else num_boost_round
+            )
+
         va_logits[:, p_idx] = np.asarray(
             booster.predict(x_va, num_iteration=best_iter, raw_score=True), dtype=np.float64
         )
@@ -196,7 +243,12 @@ def fit_predict_lgbm_fold(
         model_strs[pname] = booster.model_to_string(num_iteration=best_iter)
         best_iters[pname] = best_iter
 
-    artifact = {"family": "lgbm", "models": model_strs, "best_iters": best_iters}
+    artifact = {
+        "family": "lgbm",
+        "checkpoint_mode": checkpoint_mode,
+        "models": model_strs,
+        "best_iters": best_iters,
+    }
     return va_logits, te_logits, artifact
 
 
@@ -638,16 +690,25 @@ def fit_predict_torch_array_fold(
     x_tr: np.ndarray,
     y_tr: np.ndarray,
     x_va: np.ndarray,
-    y_va: np.ndarray,
+    y_va: np.ndarray | None,
     x_te: np.ndarray,
     params: dict[str, Any],
     seed: int,
     aux_ecfp_tr: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """1 fold 分の MLP / SMILES 1D-CNN を学習し、最良 epoch の検証・テストロジットと state_dict を返す。"""
+    """1 fold 分の MLP / SMILES 1D-CNN を学習し、検証・テストロジットと state_dict を返す。
+
+    `checkpoint_mode`:
+    - `"fixed"`（既定）: 外側検証ラベルを一切参照せず、事前固定 `epochs` 完了時の重みを使用する。
+    - `"inner_val"`: 外側学習行のみを内側分割し、内側検証 mAP 最良の epoch の重みを使用する。
+    - `"outer_val"`: 既存 historical run 互換（外側検証 fold で最良 epoch 選択。選択バイアスあり）。
+    """
     set_all_seeds(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = _build_torch_model(family, params).to(device)
+    checkpoint_mode = str(params.get("checkpoint_mode", "fixed"))
+    if checkpoint_mode not in ("fixed", "inner_val", "outer_val"):
+        raise ValueError(f"未対応の checkpoint_mode です: {checkpoint_mode!r}")
     epochs = int(params.get("epochs", 12))
     batch_size = int(params.get("batch_size", 1024))
     lr = float(params.get("lr", 1e-3))
@@ -659,37 +720,45 @@ def fit_predict_torch_array_fold(
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
     criterion = nn.BCEWithLogitsLoss()
 
+    if checkpoint_mode == "inner_val":
+        in_tr_idx, in_va_idx = _split_inner_val_indices(x_tr.shape[0], seed)
+        fit_x, fit_y = x_tr[in_tr_idx], y_tr[in_tr_idx]
+        fit_aux = aux_ecfp_tr[in_tr_idx] if aux_ecfp_tr is not None else None
+        sel_x, sel_y = x_tr[in_va_idx], y_tr[in_va_idx]
+    else:
+        fit_x, fit_y, fit_aux = x_tr, y_tr, aux_ecfp_tr
+        sel_x, sel_y = x_va, y_va
+
     rng = np.random.default_rng(seed)
-    n_tr = x_tr.shape[0]
+    n_fit = fit_x.shape[0]
     best_map = -1.0
     best_state: dict[str, torch.Tensor] | None = None
-    best_epoch = 0
-    best_va_logits = np.zeros((x_va.shape[0], 3), dtype=np.float64)
+    best_epoch = epochs
 
     for epoch in range(1, epochs + 1):
         model.train()
-        perm = rng.permutation(n_tr)
-        for start in range(0, n_tr, batch_size):
+        perm = rng.permutation(n_fit)
+        for start in range(0, n_fit, batch_size):
             bidx = perm[start : start + batch_size]
             if bidx.size < 2:
                 continue
             if is_tokens:
-                xb = torch.from_numpy(np.ascontiguousarray(x_tr[bidx], dtype=np.int64)).to(
+                xb = torch.from_numpy(np.ascontiguousarray(fit_x[bidx], dtype=np.int64)).to(
                     device, non_blocking=True
                 )
             else:
-                xb = torch.from_numpy(np.ascontiguousarray(x_tr[bidx], dtype=np.float32)).to(
+                xb = torch.from_numpy(np.ascontiguousarray(fit_x[bidx], dtype=np.float32)).to(
                     device, non_blocking=True
                 )
-            yb = torch.from_numpy(np.ascontiguousarray(y_tr[bidx], dtype=np.float32)).to(
+            yb = torch.from_numpy(np.ascontiguousarray(fit_y[bidx], dtype=np.float32)).to(
                 device, non_blocking=True
             )
             optimizer.zero_grad(set_to_none=True)
-            if aux_weight > 0.0 and aux_ecfp_tr is not None and isinstance(model, SmilesCNN):
+            if aux_weight > 0.0 and fit_aux is not None and isinstance(model, SmilesCNN):
                 logits, aux_logits = model.forward_with_aux(xb)
                 assert aux_logits is not None
                 aux_y = torch.from_numpy(
-                    np.unpackbits(aux_ecfp_tr[bidx], axis=1).astype(np.float32)
+                    np.unpackbits(fit_aux[bidx], axis=1).astype(np.float32)
                 ).to(device, non_blocking=True)
                 loss = criterion(logits, yb) + aux_weight * criterion(aux_logits, aux_y)
             else:
@@ -700,30 +769,38 @@ def fit_predict_torch_array_fold(
             optimizer.step()
         scheduler.step()
 
-        va_logits = predict_torch_array(
-            model, x_va, batch_size=batch_size * 2, device=device, is_tokens=is_tokens
-        )
-        va_probs = logits_to_probs(va_logits)
-        val_map = mean_average_precision(y_va, va_probs)
-        if val_map > best_map:
-            best_map = val_map
-            best_epoch = epoch
-            best_va_logits = va_logits
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        if checkpoint_mode in ("inner_val", "outer_val"):
+            if sel_y is None:
+                raise ValueError("checkpoint_mode='outer_val' には y_va が必要です")
+            sel_logits = predict_torch_array(
+                model, sel_x, batch_size=batch_size * 2, device=device, is_tokens=is_tokens
+            )
+            sel_map = mean_average_precision(sel_y, logits_to_probs(sel_logits))
+            if sel_map > best_map:
+                best_map = sel_map
+                best_epoch = epoch
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
+    if checkpoint_mode == "fixed":
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        best_epoch = epochs
     assert best_state is not None
     model.load_state_dict(best_state)
+    va_logits = predict_torch_array(
+        model, x_va, batch_size=batch_size * 2, device=device, is_tokens=is_tokens
+    )
     te_logits = predict_torch_array(
         model, x_te, batch_size=batch_size * 2, device=device, is_tokens=is_tokens
     )
     artifact = {
         "family": family,
+        "checkpoint_mode": checkpoint_mode,
         "params": dict(params),
         "best_epoch": best_epoch,
         "best_val_map": best_map,
         "state_dict": best_state,
     }
-    return best_va_logits, te_logits, artifact
+    return va_logits, te_logits, artifact
 
 
 def fit_predict_mpnn_fold(
@@ -732,14 +809,17 @@ def fit_predict_mpnn_fold(
     tr_idx: np.ndarray,
     y_tr: np.ndarray,
     va_idx: np.ndarray,
-    y_va: np.ndarray,
+    y_va: np.ndarray | None,
     params: dict[str, Any],
     seed: int,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """1 fold 分の分子グラフ MPNN を学習し、最良 epoch の検証・テストロジットと state_dict を返す。"""
+    """1 fold 分の分子グラフ MPNN を学習し、検証・テストロジットと state_dict を返す。"""
     set_all_seeds(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = _build_torch_model("mol_mpnn", params).to(device)
+    checkpoint_mode = str(params.get("checkpoint_mode", "fixed"))
+    if checkpoint_mode not in ("fixed", "inner_val", "outer_val"):
+        raise ValueError(f"未対応の checkpoint_mode です: {checkpoint_mode!r}")
     epochs = int(params.get("epochs", 10))
     batch_size = int(params.get("batch_size", 512))
     lr = float(params.get("lr", 1e-3))
@@ -749,23 +829,30 @@ def fit_predict_mpnn_fold(
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
     criterion = nn.BCEWithLogitsLoss()
 
+    if checkpoint_mode == "inner_val":
+        in_tr_local, in_va_local = _split_inner_val_indices(int(tr_idx.size), seed)
+        fit_idx, fit_y = tr_idx[in_tr_local], y_tr[in_tr_local]
+        sel_idx, sel_y = tr_idx[in_va_local], y_tr[in_va_local]
+    else:
+        fit_idx, fit_y = tr_idx, y_tr
+        sel_idx, sel_y = va_idx, y_va
+
     rng = np.random.default_rng(seed)
-    n_tr = int(tr_idx.size)
+    n_fit = int(fit_idx.size)
     best_map = -1.0
     best_state: dict[str, torch.Tensor] | None = None
-    best_epoch = 0
-    best_va_logits = np.zeros((va_idx.size, 3), dtype=np.float64)
+    best_epoch = epochs
 
     for epoch in range(1, epochs + 1):
         model.train()
-        perm = rng.permutation(n_tr)
-        for start in range(0, n_tr, batch_size):
+        perm = rng.permutation(n_fit)
+        for start in range(0, n_fit, batch_size):
             local = perm[start : start + batch_size]
             if local.size < 2:
                 continue
-            g_ids = tr_idx[local]
+            g_ids = fit_idx[local]
             nx, es, ed, ea, bidx = slice_graph_batch(train_graphs, g_ids)
-            yb = torch.from_numpy(np.ascontiguousarray(y_tr[local], dtype=np.float32)).to(
+            yb = torch.from_numpy(np.ascontiguousarray(fit_y[local], dtype=np.float32)).to(
                 device, non_blocking=True
             )
             optimizer.zero_grad(set_to_none=True)
@@ -783,31 +870,39 @@ def fit_predict_mpnn_fold(
             optimizer.step()
         scheduler.step()
 
-        va_logits = predict_torch_graph(
-            model, train_graphs, va_idx, batch_size=batch_size * 2, device=device
-        )
-        va_probs = logits_to_probs(va_logits)
-        val_map = mean_average_precision(y_va, va_probs)
-        if val_map > best_map:
-            best_map = val_map
-            best_epoch = epoch
-            best_va_logits = va_logits
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        if checkpoint_mode in ("inner_val", "outer_val"):
+            if sel_y is None:
+                raise ValueError("checkpoint_mode='outer_val' には y_va が必要です")
+            sel_logits = predict_torch_graph(
+                model, train_graphs, sel_idx, batch_size=batch_size * 2, device=device
+            )
+            sel_map = mean_average_precision(sel_y, logits_to_probs(sel_logits))
+            if sel_map > best_map:
+                best_map = sel_map
+                best_epoch = epoch
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
+    if checkpoint_mode == "fixed":
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        best_epoch = epochs
     assert best_state is not None
     model.load_state_dict(best_state)
+    va_logits = predict_torch_graph(
+        model, train_graphs, va_idx, batch_size=batch_size * 2, device=device
+    )
     all_test_idx = np.arange(test_graphs.node_ptr.size - 1, dtype=np.int64)
     te_logits = predict_torch_graph(
         model, test_graphs, all_test_idx, batch_size=batch_size * 2, device=device
     )
     artifact = {
         "family": "mol_mpnn",
+        "checkpoint_mode": checkpoint_mode,
         "params": dict(params),
         "best_epoch": best_epoch,
         "best_val_map": best_map,
         "state_dict": best_state,
     }
-    return best_va_logits, te_logits, artifact
+    return va_logits, te_logits, artifact
 
 
 # ---------------------------------------------------------------------------

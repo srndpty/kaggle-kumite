@@ -1,0 +1,27 @@
+# #098 NeurIPS 2024 - Predict New Medicines with BELKA の Quality Gate v3 契約。
+# 学習前に本コンペの実験設計へ合わせて確定した設定であり、SourceSpec.files に含める。
+
+version = 3
+
+[v3]
+# 分子構造（ECFP4 / SMILES 系列 / 分子グラフ）からの 3 タンパク質結合予測（マルチラベル二値分類）。
+task_family = "scientific"
+# P0〜P4 は公式配布データ（train.parquet / test.parquet / sample_submission.csv）のみで完結する。
+uses_external_assets = false
+uses_pretrained_model = false
+# 大規模 Parquet（2.95 億行）から決定論的に抽出したワイド分子スナップショット・ECFP4・SMILES トークンを
+# DerivedAssetStore で契約管理して利用する。
+uses_derived_cache = true
+# モデル出力（ロジット / 生スコア）の後処理・確率変換前（pre_postprocess）境界で有限性・形状を検査する。
+has_postprocessing = true
+# ローカル CV と最終 export の推論・提出 CSV 生成で単一の実行経路のみを持つ。
+has_dual_execution_path = false
+# P0 で公式 Late Submission（File 提出、Public 0.02346 / Private 0.01501）の採点疎通を確認済み。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# CV 公開時・export 公開時の両方で必ず検証するドメイン不変条件。
+required_invariants = [
+  "split_nonshare_bb_disjoint",
+  "feature_label_independence",
+]

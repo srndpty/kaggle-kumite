@@ -36,6 +36,7 @@ tabular = [
     "pandas",
     "pandas-stubs",
     "polars",
+    "rdkit>=2026.9.3",
     "scikit-learn",
     "xgboost",
 ]

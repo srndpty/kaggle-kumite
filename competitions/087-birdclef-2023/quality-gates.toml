@@ -1,0 +1,30 @@
+# #087 BirdCLEF 2023 の Quality Gate v3 契約。
+# 学習前に本コンペの実験設計へ合わせて確定した設定であり、SourceSpec.files に含める。
+
+version = 3
+
+[v3]
+# ケニアの鳥類 264 種を対象とした 5 秒窓多ラベル音響認識（padded cMAP5）。
+task_family = "audio"
+# P0〜P4・P6 は公式配布データ（train_audio / train_metadata.csv / test_soundscapes / sample_submission.csv）のみで完結する。
+uses_external_assets = false
+# timm の事前学習エンコーダ（tf_efficientnet_b0.ns_jft_in1k 等）を使用し、ロード直後に重み整合性を検査する。
+uses_pretrained_model = true
+# 32 kHz モノラル OGG から決定論的に生成した 10 秒 log-mel スペクトログラム配列を
+# DerivedAssetStore で契約管理して学習・検証に使用する。
+uses_derived_cache = true
+# 予測ロジットからシグモイド確率変換および確率較正後処理を行う直前（pre_postprocess）境界で有限性・形状を検査する。
+has_postprocessing = true
+# ローカル Python 評価経路と Kaggle CPU 提出 Notebook 経路の 2 経路が存在するため、
+# 公開サンプル音声に対する数値パリティ（execution_path_parity）を検証する。
+has_dual_execution_path = true
+# P0 で Kaggle CPU Notebook による Late Submission の受付を確認済み。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# CV 公開時・export 公開時の両方で必ず検証するドメイン不変条件。
+required_invariants = [
+  "split_author_and_audio_disjoint",
+  "padded_cmap5_exact",
+  "postprocess_label_independence",
+]

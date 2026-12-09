@@ -1,0 +1,66 @@
+# #087 BirdCLEF 2023 の P6 上位解法アブレーション事前選定計画（学習前に確定）。
+# P4 勝者 E00 (0.389962) に対して上位解法の独立した着眼点を 1 つずつ単独検証する。
+# 優先順はパラメータ増加が少ない順（E08 -> E07 -> E06）、実質同点許容差は 0.002。
+
+split_version = "author-audio-group-5fold-v1"
+metric = "padded_cmap5"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.002
+candidates = ["E08", "E07", "E06"]
+
+[common]
+seed = 42
+n_folds = 5
+sample_rate = 32000
+n_mels = 128
+n_fft = 1024
+hop_length = 640
+fmin = 50.0
+fmax = 14000.0
+cache_seconds = 10
+window_seconds = 5
+backbone = "tf_efficientnet_b0.ns_jft_in1k"
+pretrained = true
+head_type = "avg"
+epochs = 8
+batch_size = 128
+lr = 0.0015
+weight_decay = 0.0001
+steps_per_epoch = 106
+
+[recipes.E08]
+description = "P6 (上位解法): 10秒窓学習 -> 5秒窓推論 (弱ラベルの鳴き声取りこぼし低減)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+train_window_seconds_override = 10
+
+[recipes.E07]
+description = "P6 (上位解法): SED 時間アテンションヘッド (GlobalAvgPool -> 時間軸アテンション集約)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+head_type_override = "sed"
+
+[recipes.E06]
+description = "P6 (上位解法): eca_nfnet_l0 バックボーン (4位解法等で採用された NFNet 系)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+backbone_override = "eca_nfnet_l0"

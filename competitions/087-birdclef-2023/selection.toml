@@ -1,0 +1,95 @@
+# #087 BirdCLEF 2023 の P4 事前選定計画（学習前に確定）。
+# 候補優先順は単純な構成から並べ、実質同点（tolerance=0.002）以内なら上位候補を優先する。
+
+split_version = "author-audio-group-5fold-v1"
+metric = "padded_cmap5"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.002
+candidates = ["E00", "E01", "E02", "E03", "E04", "E05"]
+
+[common]
+seed = 42
+n_folds = 5
+sample_rate = 32000
+n_mels = 128
+n_fft = 1024
+hop_length = 640
+fmin = 50.0
+fmax = 14000.0
+cache_seconds = 10
+window_seconds = 5
+backbone = "tf_efficientnet_b0.ns_jft_in1k"
+pretrained = true
+head_type = "avg"
+epochs = 8
+batch_size = 128
+lr = 0.0015
+weight_decay = 0.0001
+steps_per_epoch = 106
+
+[recipes.E00]
+description = "Baseline: tf_efficientnet_b0, 5s log-mel, primary_label BCE"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+
+[recipes.E01]
+description = "secondary_labels にソフトターゲット (0.5) を付与"
+secondary_weight = 0.5
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+
+[recipes.E02]
+description = "Mixup (alpha=0.4, p=0.5) + SpecAugment (freq/time mask)"
+secondary_weight = 0.0
+use_mixup = true
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = true
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+
+[recipes.E03]
+description = "希少クラス配慮サンプラー (逆頻度平方根, 1エポック同一ステップ数)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "inv_sqrt"
+use_domain_weight = false
+calibrate_temperature = false
+
+[recipes.E04]
+description = "録音品質 (rating) + 東アフリカ地域ドメイン重み付け"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = true
+calibrate_temperature = false
+
+[recipes.E05]
+description = "外側学習 fold のみで最適化した確率較正 (温度スケーリング)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = true

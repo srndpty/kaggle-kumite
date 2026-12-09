@@ -1,0 +1,102 @@
+# #078 HuBMAP + HPA - Hacking the Human Body
+# P3〜P4 事前選定計画（比較実験の実行前に確定・commit する）
+
+split_version = "donor-group-holdout20-cv5-v1"
+metric = "mean_dice"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.002
+
+# 実質同点（tolerance 以内）の場合は単純構成を優先する順序
+candidates = ["E00", "E03", "E02", "E01", "E04", "E05"]
+
+[common]
+seed = 42
+n_folds = 5
+eval_size = 512
+
+[recipes.E00]
+family = "encoder_unet"
+encoder_name = "resnet34"
+image_size = 512
+cache_name = "hubmap_cache_512_v1"
+description = "Baseline: resnet34 U-Net, 512px, BCE+Dice, D4幾何拡張, 固定閾値 0.5"
+[recipes.E00.params]
+pretrained = true
+epochs = 16
+batch_size = 8
+lr = 0.0004
+weight_decay = 0.0001
+stain_aug = false
+tta_mode = "none"
+threshold_mode = "fixed"
+
+[recipes.E01]
+family = "encoder_unet"
+encoder_name = "resnet34"
+image_size = 768
+cache_name = "hubmap_cache_768_v1"
+description = "解像度変更(K063): resnet34 U-Net, 768px (512px評価グリッドで比較), 固定閾値 0.5"
+[recipes.E01.params]
+pretrained = true
+epochs = 16
+batch_size = 4
+lr = 0.0004
+weight_decay = 0.0001
+stain_aug = false
+tta_mode = "none"
+threshold_mode = "fixed"
+
+[recipes.E02]
+family = "encoder_unet"
+encoder_name = "resnet34"
+image_size = 512
+cache_name = "hubmap_cache_512_v1"
+description = "色空間・染色拡張追加: resnet34 U-Net, 512px, stain_aug=true, 固定閾値 0.5"
+[recipes.E02.params]
+pretrained = true
+epochs = 16
+batch_size = 8
+lr = 0.0004
+weight_decay = 0.0001
+stain_aug = true
+tta_mode = "none"
+threshold_mode = "fixed"
+
+[recipes.E03]
+family = "organ_threshold"
+encoder_name = "resnet34"
+image_size = 512
+cache_name = "hubmap_cache_512_v1"
+description = "臓器別閾値較正: E00 各 fold モデルの外側学習データ予測のみから臓器別最適閾値を決定"
+parents = ["E00"]
+[recipes.E03.params]
+threshold_mode = "organ_train_fit"
+
+[recipes.E04]
+family = "encoder_unet"
+encoder_name = "convnext_small"
+image_size = 512
+cache_name = "hubmap_cache_512_v1"
+description = "エンコーダ族変更: convnext_small U-Net, 512px, BCE+Dice, 固定閾値 0.5"
+[recipes.E04.params]
+pretrained = true
+epochs = 16
+batch_size = 8
+lr = 0.0002
+weight_decay = 0.0001
+stain_aug = false
+tta_mode = "none"
+threshold_mode = "fixed"
+
+[recipes.E05]
+family = "blend"
+encoder_name = "blend"
+image_size = 512
+cache_name = "hubmap_cache_512_v1"
+description = "異種エンコーダ統合: E00 (resnet34) + E04 (convnext_small) ロジット等重みブレンド, 固定閾値 0.5"
+parents = ["E00", "E04"]
+weights = [0.5, 0.5]
+[recipes.E05.params]
+space = "logit"
+threshold_mode = "fixed"

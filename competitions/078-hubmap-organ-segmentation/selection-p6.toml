@@ -1,0 +1,63 @@
+# #078 HuBMAP + HPA - Hacking the Human Body
+# P6 上位解法着眼点アブレーション用の事前選定計画（P6 学習前に確定・commit する）
+#
+# P5 調査からの 3 段階・単一要因アブレーション:
+# 1. P6A: E04 (convnext_small 512px) に対し入力解像度のみ 768px へ引き上げ
+# 2. P6B: P6A に対し推論時 D4 TTA (4 通りロジット平均) のみを追加（K023 再検証）
+# 3. P6C: P6B に対し外側学習 fold からの臓器別閾値較正のみを追加
+
+split_version = "donor-group-holdout20-cv5-v1"
+metric = "mean_dice"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.002
+
+# 実質同点（tolerance 以内）の場合は単純構成を優先する順序
+candidates = ["P6A", "P6B", "P6C"]
+
+[common]
+seed = 42
+n_folds = 5
+eval_size = 512
+
+[recipes.P6A]
+family = "encoder_unet"
+encoder_name = "convnext_small"
+image_size = 768
+cache_name = "hubmap_cache_768_v1"
+description = "P6-1 (上位着眼点: 高解像度×大域バックボーン): convnext_small U-Net, 768px, 固定閾値 0.5"
+[recipes.P6A.params]
+pretrained = true
+epochs = 16
+batch_size = 4
+lr = 0.0002
+weight_decay = 0.0001
+stain_aug = false
+tta_mode = "none"
+threshold_mode = "fixed"
+
+[recipes.P6B]
+family = "encoder_unet"
+encoder_name = "convnext_small"
+image_size = 768
+cache_name = "hubmap_cache_768_v1"
+description = "P6-2 (上位着眼点・K023再検証): P6A に推論時 D4 TTA (4通りロジット平均) のみを追加"
+[recipes.P6B.params]
+pretrained = true
+epochs = 16
+batch_size = 4
+lr = 0.0002
+weight_decay = 0.0001
+stain_aug = false
+tta_mode = "d4"
+threshold_mode = "fixed"
+
+[recipes.P6C]
+family = "organ_threshold"
+encoder_name = "convnext_small"
+image_size = 768
+cache_name = "hubmap_cache_768_v1"
+description = "P6-3 (上位着眼点: 臓器別閾値較正): P6B 各 fold モデルの外側学習データ予測のみから臓器別最適閾値を決定"
+parents = ["P6B"]
+[recipes.P6C.params]
+threshold_mode = "organ_train_fit"

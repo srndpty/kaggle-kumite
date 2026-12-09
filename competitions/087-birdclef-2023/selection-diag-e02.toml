@@ -1,0 +1,53 @@
+# #087 BirdCLEF 2023 の E02 切り分け用単独対照計画（診断 run）。
+# 既存 E02 (Mixup + SpecAugment 同時有効) の悪化要因を切り分けるため、
+# 同一分割・同一学習条件で Mixup 単独 (E02A) と SpecAugment 単独 (E02B) を比較する。
+# P4/P6 選定や最終モデル F00 (E07) は変更しない。
+
+split_version = "author-audio-group-5fold-v1"
+metric = "padded_cmap5"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.002
+candidates = ["E02A", "E02B"]
+
+[common]
+seed = 42
+n_folds = 5
+sample_rate = 32000
+n_mels = 128
+n_fft = 1024
+hop_length = 640
+fmin = 50.0
+fmax = 14000.0
+cache_seconds = 10
+window_seconds = 5
+backbone = "tf_efficientnet_b0.ns_jft_in1k"
+pretrained = true
+head_type = "avg"
+epochs = 8
+batch_size = 128
+lr = 0.0015
+weight_decay = 0.0001
+steps_per_epoch = 106
+
+[recipes.E02A]
+description = "E02 切り分け対照: Mixup のみ (alpha=0.4, p=0.5, SpecAugment なし)"
+secondary_weight = 0.0
+use_mixup = true
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = false
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false
+
+[recipes.E02B]
+description = "E02 切り分け対照: SpecAugment のみ (freq/time mask, Mixup なし)"
+secondary_weight = 0.0
+use_mixup = false
+mixup_alpha = 0.4
+mixup_prob = 0.5
+use_specaugment = true
+sampler_mode = "uniform"
+use_domain_weight = false
+calibrate_temperature = false

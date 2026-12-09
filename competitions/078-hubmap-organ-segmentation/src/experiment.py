@@ -34,6 +34,8 @@ from data import (
 )
 from metric import (
     ORGAN_NAMES,
+    decode_mask_rle,
+    encode_mask_rle,
     fit_organ_thresholds,
     organ_breakdown_dice,
     per_image_dice_from_probs,
@@ -946,17 +948,27 @@ def run_select(
     return selection
 
 
-def _reload_winner_sample_probs(
+def _reload_winner_probs_on_images(
     stage_dir: Path,
     cv_store: RunStore,
     bundle: PlanBundle,
     winner_recipe: RecipeConfig,
-    attempt: str | None,
     comp_dir: Path,
-    sample_indices_ho: np.ndarray,
+    *,
+    target_split: str,
+    sample_indices: np.ndarray | None,
     device: torch.device,
-) -> np.ndarray:
-    """export 済みモデル成果物をディスクから再ロードし、ホールドアウト先頭サブセットを再推論する。"""
+) -> tuple[np.ndarray, dict[str, float]]:
+    """export 済みモデル成果物をディスクから再ロードし、指定画像群の確率マップと臓器別閾値を返す。"""
+
+    def _select_imgs(ds: HubmapDatasetBundle) -> np.ndarray:
+        if target_split == "holdout":
+            assert sample_indices is not None
+            return ds.train_images[ds.split.holdout_indices[sample_indices]]
+        if target_split == "test":
+            return ds.test_images
+        raise ValueError(f"未対応の target_split です: {target_split}")
+
     if winner_recipe.family == "encoder_unet":
         ds = load_or_build_dataset(
             comp_dir,
@@ -969,8 +981,10 @@ def _reload_winner_sample_probs(
             seed=bundle.common.seed,
             split_version=bundle.split_version,
         )
-        imgs = ds.train_images[ds.split.holdout_indices[sample_indices_ho]]
-        return reload_and_predict_probs(stage_dir / "model_bundle.pt", imgs, device=device)
+        bundle_pt = stage_dir / "model_bundle.pt"
+        pt_payload: dict[str, Any] = torch.load(bundle_pt, map_location="cpu", weights_only=False)
+        org_thr = {str(k): float(v) for k, v in pt_payload.get("organ_thresholds", {}).items()}
+        return reload_and_predict_probs(bundle_pt, _select_imgs(ds), device=device), org_thr
 
     payload = json.loads((stage_dir / "model_bundle.json").read_text(encoding="utf-8"))
     parents = [str(p) for p in payload["parents"]]
@@ -989,14 +1003,19 @@ def _reload_winner_sample_probs(
             seed=bundle.common.seed,
             split_version=bundle.split_version,
         )
-        imgs = ds.train_images[ds.split.holdout_indices[sample_indices_ho]]
         p_bundle = cv_store.artifact_path(p_run_id, "model_bundle.pt")
-        return reload_and_predict_probs(p_bundle, imgs, device=device)
+        org_thr = {str(k): float(v) for k, v in payload.get("mean_organ_thresholds", {}).items()}
+        return reload_and_predict_probs(p_bundle, _select_imgs(ds), device=device), org_thr
 
     if winner_recipe.family == "blend":
         weights = [float(w) for w in payload["weights"]]
         e = bundle.common.eval_size
-        logits_acc = np.zeros((sample_indices_ho.size, e, e), dtype=np.float64)
+        n_out = (
+            len(sample_indices)
+            if (target_split == "holdout" and sample_indices is not None)
+            else None
+        )
+        logits_acc: np.ndarray | None = None
         for p_run_id, w in zip(parents, weights, strict=True):
             p_recipe_id, _ = parse_recipe_and_attempt(p_run_id, bundle.recipes)
             p_recipe = bundle.recipes[p_recipe_id]
@@ -1011,11 +1030,15 @@ def _reload_winner_sample_probs(
                 seed=bundle.common.seed,
                 split_version=bundle.split_version,
             )
-            imgs = ds.train_images[ds.split.holdout_indices[sample_indices_ho]]
+            imgs = _select_imgs(ds)
+            if logits_acc is None:
+                logits_acc = np.zeros((imgs.shape[0], e, e), dtype=np.float64)
             p_bundle = cv_store.artifact_path(p_run_id, "model_bundle.pt")
             p_probs = reload_and_predict_probs(p_bundle, imgs, device=device)
             logits_acc += w * probs_to_logits(p_probs).astype(np.float64)
-        return logits_to_probs(logits_acc.astype(np.float32))
+        assert logits_acc is not None and (n_out is None or logits_acc.shape[0] == n_out)
+        org_thr = {str(k): float(v) for k, v in payload.get("organ_thresholds", {}).items()}
+        return logits_to_probs(logits_acc.astype(np.float32)), org_thr
 
     raise ValueError(f"未対応の export モデル族です: {winner_recipe.family}")
 
@@ -1167,21 +1190,21 @@ def run_export(
         )
 
         sample_idx = np.arange(parity_n, dtype=np.int64)
-        reloaded_probs = _reload_winner_sample_probs(
+        reloaded_ho_probs, _ = _reload_winner_probs_on_images(
             stage_dir,
             cv_store,
             bundle,
             winner_recipe,
-            attempt,
             comp_dir,
-            sample_idx,
-            device,
+            target_split="holdout",
+            sample_indices=sample_idx,
+            device=device,
         )
         recorder.verify_parity(
             "export_reload",
             boundary="export_reload",
             left=ho_probs[sample_idx],
-            right=reloaded_probs,
+            right=reloaded_ho_probs,
             left_label="saved_holdout_probs",
             right_label="reloaded_holdout_probs",
             atol=1e-3,
@@ -1192,6 +1215,57 @@ def run_export(
                 "submission": stage_dir / "submission.csv",
             },
         )
+
+        # P2-6: 保存モデル＋臓器別閾値からローカル test.csv 画像を再推論 -> 原寸拡大 -> 二値化 -> RLE 復号し、
+        # 実際の submission.csv の復号マスクと厳密一致（bool）することを検証する
+        reloaded_test_probs, reloaded_org_thr = _reload_winner_probs_on_images(
+            stage_dir,
+            cv_store,
+            bundle,
+            winner_recipe,
+            comp_dir,
+            target_split="test",
+            sample_indices=None,
+            device=device,
+        )
+        reloaded_test_thr = thresholds_for_organs(
+            dataset.test_df["organ"].astype(str).tolist(), reloaded_org_thr, default=0.5
+        )
+        import pandas as pd
+        from PIL import Image
+
+        sub_df = pd.read_csv(
+            stage_dir / "submission.csv", dtype={"id": str, "rle": str}, keep_default_na=False
+        )
+        for t_idx, (h, w, sub_rle) in enumerate(
+            zip(
+                dataset.test_df["img_height"].astype(int).tolist(),
+                dataset.test_df["img_width"].astype(int).tolist(),
+                sub_df["rle"].tolist(),
+                strict=True,
+            )
+        ):
+            sub_mask = decode_mask_rle(str(sub_rle), (h, w))
+            prob_orig = np.asarray(
+                Image.fromarray(
+                    np.clip(reloaded_test_probs[t_idx], 0.0, 1.0).astype(np.float32)
+                ).resize((w, h), resample=Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            )
+            reloaded_rle = encode_mask_rle(prob_orig >= float(reloaded_test_thr[t_idx]))
+            reloaded_mask = decode_mask_rle(reloaded_rle, (h, w))
+            recorder.verify_parity(
+                f"export_reload_submission_mask_{t_idx}",
+                boundary="export_reload",
+                left=sub_mask,
+                right=reloaded_mask,
+                left_label="submission_csv_decoded_mask",
+                right_label="reloaded_model_decoded_mask",
+                subject_paths={
+                    "model_bundle": staged_bundle,
+                    "submission": stage_dir / "submission.csv",
+                },
+            )
 
     return publish_export(
         cv_store,

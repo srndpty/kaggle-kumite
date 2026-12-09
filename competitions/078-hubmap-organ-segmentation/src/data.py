@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -392,6 +393,11 @@ def write_submission_csv(
         raise ValueError("test_probs / thresholds の件数が test_df と一致しません")
     if not np.all(np.isfinite(test_probs)):
         raise ValueError("test_probs に NaN/Inf が含まれています")
+    thr_arr = np.asarray(thresholds, dtype=np.float32)
+    if not np.all(np.isfinite(thr_arr)):
+        raise ValueError("thresholds に NaN/Inf が含まれています")
+    if np.any((thr_arr < 0.0) | (thr_arr > 1.0)):
+        raise ValueError("thresholds に範囲外 [0, 1] の値が含まれています")
 
     rows: list[dict[str, object]] = []
     fg_pixels: list[int] = []
@@ -421,15 +427,24 @@ def write_submission_csv(
     }
 
 
+_INT_ID_RE = re.compile(r"^-?\d+$")
+
+
 def validate_submission_csv(path: Path, test_df: pd.DataFrame) -> None:
-    """提出 CSV の列・ID 順序・RLE パース可能性を読み取り専用で厳密検証する。"""
-    sub_df = pd.read_csv(path, keep_default_na=False)
+    """提出 CSV の列・厳密整数 ID・順序・RLE パース可能性を読み取り専用で厳密検証する。"""
+    sub_df = pd.read_csv(path, dtype={"id": str, "rle": str}, keep_default_na=False)
     if list(sub_df.columns) != ["id", "rle"]:
         raise ValueError(f"提出 CSV の列が不正です: {list(sub_df.columns)}")
     if len(sub_df) != len(test_df):
         raise ValueError(f"提出 CSV の行数が不正です: {len(sub_df)} != {len(test_df)}")
+    parsed_ids: list[int] = []
+    for raw_id in sub_df["id"].tolist():
+        s = str(raw_id).strip()
+        if _INT_ID_RE.fullmatch(s) is None:
+            raise ValueError(f"提出 CSV の id が厳密な整数ではありません: {raw_id!r}")
+        parsed_ids.append(int(s))
     if not np.array_equal(
-        sub_df["id"].astype(np.int64).to_numpy(), test_df["id"].astype(np.int64).to_numpy()
+        np.asarray(parsed_ids, dtype=np.int64), test_df["id"].astype(np.int64).to_numpy()
     ):
         raise ValueError("提出 CSV の id 列が test.csv と一致しません")
     for rle_val, h, w in zip(

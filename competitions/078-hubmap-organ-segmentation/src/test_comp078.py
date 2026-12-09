@@ -17,7 +17,18 @@ COMP_DIR = SRC_DIR.parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from data import CacheConfig, load_or_build_dataset  # noqa: E402
+from analyze import (  # noqa: E402
+    paired_cluster_bootstrap_ci,
+    verify_analysis_v2,
+    verify_holdout_analysis_gate,
+    write_analysis_v2,
+)
+from data import (  # noqa: E402
+    CacheConfig,
+    load_or_build_dataset,
+    validate_submission_csv,
+    write_submission_csv,
+)
 from experiment import (  # noqa: E402
     run_cv_recipe,
     run_export,
@@ -31,6 +42,7 @@ from metric import (  # noqa: E402
     dice_coefficient,
     encode_mask_rle,
     fit_organ_thresholds,
+    per_image_dice_from_probs,
     verify_rle_roundtrip_and_metric,
 )
 from models import assert_finite_logits  # noqa: E402
@@ -53,7 +65,7 @@ def _make_synthetic_comp_dir(tmp_path: Path) -> Path:
 
     # ソースファイルと quality-gates.toml をコピー
     shutil.copy2(COMP_DIR / "quality-gates.toml", comp / "quality-gates.toml")
-    for fname in ("data.py", "experiment.py", "metric.py", "models.py", "split.py"):
+    for fname in ("analyze.py", "data.py", "experiment.py", "metric.py", "models.py", "split.py"):
         shutil.copy2(SRC_DIR / fname, comp / "src" / fname)
 
     rng = np.random.default_rng(78)
@@ -298,3 +310,100 @@ def test_quality_gate_v3_end_to_end_and_tamper_detection(tmp_path: Path) -> None
     np.save(arr_path, arr)
     with pytest.raises(ValueError):
         load_or_build_dataset(comp, cfg)
+
+
+def test_p1_2_holdout_gate_and_p2_5_write_verify_separation(tmp_path: Path) -> None:
+    """P1-2（選定前ホールドアウト採点拒否）と P2-5（write/verify 分離・上書き拒否）の検証。"""
+    comp = _make_synthetic_comp_dir(tmp_path)
+    # 選定・export 未完了時はホールドアウト分析を拒否
+    with pytest.raises(ValueError, match="未確定"):
+        verify_holdout_analysis_gate(
+            comp, receipt_rel="outputs/selection-test.json", export_id="F00"
+        )
+
+    run_cv_recipe(comp, "E00")
+    run_cv_recipe(comp, "E03")
+    run_cv_recipe(comp, "E05")
+    receipt = comp / "outputs" / "selection-test.json"
+    run_select(comp, receipt_path=receipt)
+
+    # receipt はあるが F00 export が未公開の場合も拒否
+    with pytest.raises(ValueError, match="未公開"):
+        verify_holdout_analysis_gate(
+            comp, receipt_rel="outputs/selection-test.json", export_id="F00"
+        )
+
+    run_export(comp, "F00", receipt_path=receipt)
+    # 完了後は --write が成功し、既存ファイルへの再書き出しは FileExistsError で拒否される
+    out_path = write_analysis_v2(
+        comp,
+        output_rel="analysis_synth_v2.json",
+        receipt_rel="outputs/selection-test.json",
+        export_id="F00",
+        runs=("E00", "E03", "E05"),
+        cache_name="synth_cache_64_v1",
+        image_size=64,
+        eval_size=64,
+        include_same_checkpoint_tta=False,
+    )
+    assert out_path.is_file()
+    before_bytes = out_path.read_bytes()
+    with pytest.raises(FileExistsError):
+        write_analysis_v2(
+            comp,
+            output_rel="analysis_synth_v2.json",
+            receipt_rel="outputs/selection-test.json",
+            export_id="F00",
+            runs=("E00", "E03", "E05"),
+            cache_name="synth_cache_64_v1",
+            image_size=64,
+            eval_size=64,
+            include_same_checkpoint_tta=False,
+        )
+
+    # --verify はファイルを変更せずに analysis_reproduced を返す
+    res = verify_analysis_v2(
+        comp,
+        output_rel="analysis_synth_v2.json",
+        receipt_rel="outputs/selection-test.json",
+        export_id="F00",
+        include_same_checkpoint_tta=False,
+    )
+    assert res["level"] == "analysis_reproduced"
+    assert out_path.read_bytes() == before_bytes
+
+
+def test_p3_3_invalid_submission_id_and_thresholds_rejected(tmp_path: Path) -> None:
+    """P3-3: 非整数提出 ID および NaN/Inf/範囲外閾値の異常対照テスト。"""
+    test_df = pd.DataFrame([{"id": 10078, "organ": "spleen", "img_height": 8, "img_width": 8}])
+    bad_csv = tmp_path / "bad_sub.csv"
+    bad_csv.write_text("id,rle\n10078.5,1 2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="整数ではありません"):
+        validate_submission_csv(bad_csv, test_df)
+
+    probs = np.full((2, 4, 4), 0.5, dtype=np.float32)
+    targets = np.zeros((2, 4, 4), dtype=bool)
+    for bad_thr in (float("nan"), float("inf"), -0.1, 1.1):
+        with pytest.raises(ValueError):
+            per_image_dice_from_probs(probs, targets, bad_thr)
+        with pytest.raises(ValueError):
+            per_image_dice_from_probs(probs, targets, np.asarray([0.5, bad_thr], dtype=np.float32))
+        with pytest.raises(ValueError):
+            write_submission_csv(
+                tmp_path / "out.csv",
+                test_df,
+                np.full((1, 4, 4), 0.5, dtype=np.float32),
+                np.asarray([bad_thr], dtype=np.float32),
+            )
+
+
+def test_p2_4_cluster_bootstrap_smoke() -> None:
+    """P2-4: ドナー代理グループ単位 paired cluster bootstrap の基本動作検証。"""
+    scores_a = np.asarray([0.5, 0.5, 0.6, 0.6, 0.4, 0.4], dtype=np.float64)
+    scores_b = np.asarray([0.6, 0.6, 0.7, 0.7, 0.5, 0.5], dtype=np.float64)
+    groups = ["kidney|40|M", "kidney|40|M", "kidney|50|F", "kidney|50|F", "lung|60|M", "lung|60|M"]
+    organs = ["kidney", "kidney", "kidney", "kidney", "lung", "lung"]
+    res = paired_cluster_bootstrap_ci(scores_a, scores_b, groups, organs, n_resamples=200, seed=78)
+    assert abs(res["mean_diff"] - 0.1) < 1e-12
+    assert res["ci95_low"] > 0.0
+    assert res["n_clusters"] == 3

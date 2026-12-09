@@ -219,7 +219,7 @@ def _predict_logits_array(
             xb = xb.to(device, non_blocking=True)
             with torch.amp.autocast(device_type=device.type, enabled=use_amp):
                 if tta_mode == "d4":
-                    # 4 通り（元・左右反転・上下反転・90度回転）のロジット平均
+                    # 4-way geometric TTA（D4 群の部分集合: 恒等・左右反転・上下反転・90度回転）のロジット平均
                     p0 = model(xb)
                     p1 = torch.flip(model(torch.flip(xb, dims=[3])), dims=[3])
                     p2 = torch.flip(model(torch.flip(xb, dims=[2])), dims=[2])
@@ -239,6 +239,26 @@ def _predict_logits_array(
             outs.append(logits[:, 0].cpu().numpy().astype(np.float32))
 
     return np.concatenate(outs, axis=0)
+
+
+def predict_logits_array(
+    model: nn.Module,
+    images: np.ndarray,
+    *,
+    eval_size: int,
+    batch_size: int,
+    device: torch.device,
+    tta_mode: str = "none",
+) -> np.ndarray:
+    """公開入口: 画像配列に対する生ロジットを推論する。"""
+    return _predict_logits_array(
+        model,
+        images,
+        eval_size=eval_size,
+        batch_size=batch_size,
+        device=device,
+        tta_mode=tta_mode,
+    )
 
 
 def fit_predict_fold(

@@ -62,11 +62,18 @@ def per_image_dice_from_probs(
 
     n = probs_arr.shape[0]
     if np.ndim(thresholds) == 0:
-        thr_arr = np.full(n, float(thresholds), dtype=np.float32)
+        thr_val = float(thresholds)
+        if not np.isfinite(thr_val) or thr_val < 0.0 or thr_val > 1.0:
+            raise ValueError(f"threshold が非有限または範囲外 [0, 1] です: {thr_val!r}")
+        thr_arr = np.full(n, thr_val, dtype=np.float32)
     else:
         thr_arr = np.asarray(thresholds, dtype=np.float32)
         if thr_arr.shape != (n,):
             raise ValueError(f"thresholds の形状が不正です: {thr_arr.shape} != ({n},)")
+        if not np.all(np.isfinite(thr_arr)):
+            raise ValueError("thresholds に NaN/Inf が含まれています")
+        if np.any((thr_arr < 0.0) | (thr_arr > 1.0)):
+            raise ValueError("thresholds に範囲外 [0, 1] の値が含まれています")
 
     scores = np.empty(n, dtype=np.float64)
     for i in range(n):

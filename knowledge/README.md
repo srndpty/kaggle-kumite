@@ -65,7 +65,7 @@
 | [K029](K029-round-count-quantiles.md) | 仮説 | #022 の商品×店舗で分位点を丸めると WSPL が 0.30587 → 0.29824、50%区間の被覆率が 58.13% → 73.22% |
 | [K030](K030-missing-value-ablation.md) | 仮説 | #010 の数値欠損処理と #023 の気象欠測フラグで明確な改善なし |
 | [K031](K031-absolute-loss-for-mae.md) | 仮説 | #014 の時系列 CV で LightGBM の学習損失を二乗誤差から絶対誤差に変えると MAE が 0.07284 → 0.06913 |
-| [K032](K032-class-weighting-and-per-class-recall.md) | 仮説 | #059 でクラス頻度の逆平方根を損失に掛けると Accuracy +0.02383。改善への寄与は最多クラスが最大で、クラス別再現率の変化は混在 |
+| [K032](K032-class-weighting-and-per-class-recall.md) | 条件付き | #059 でクラス頻度の逆平方根を損失に掛けると Accuracy +0.02383（クラス別効果は混在）。#087 の 264 種音響認識では逆平方根サンプラーで希少種 AP +0.00759 の一方、頻出種 AP −0.00934 で全体 padded cMAP5 −0.00632 |
 | [K033](K033-shrink-probabilities-to-label-priors.md) | 仮説 | MoA で個別確率をラベルの出現率へ 10% 縮小すると、希少ラベル帯の OOF Log Loss が 0.005034 → 0.004564 |
 | [K034](K034-nms-threshold-for-dense-detection.md) | 再現 | 抑制幅を変えると誤検出と見逃しが逆方向に変わった。#062・#074 は空間、#090 は時間方向で確認 |
 | [K035](K035-staged-noisy-supervision.md) | 仮説 | #084 の弱ラベル使用量を揃えると、noisy の後に curated で学習した構成が混合学習より OOF lwlrap +0.01083 |
@@ -113,3 +113,4 @@
 | [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で同一 MLP の損失を MSE（`E04D` 1.401888）→ 行単位 MRRMSE（`E04` 1.167209）に変えると −0.2347（95% CI `[-0.2590, -0.2098]`）、Late Private 0.885（ダミー 0.902 改善） |
 | [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |
 | [K078](K078-molecular-representation-ood-generalization.md) | 仮説 | #098 BELKA の BB 分割 CV で、SMILES 1D-CNN（`E03`）は `share` `0.42344` に対し `non-share` `0.02463` へ急落した一方、分子グラフ MPNN（`E04`）は `non-share` `0.11971`（4.86 倍）を維持。4 表現統合 `P6B` は OOF `0.37045`（`+0.01761` vs `E00`）・Late Private `0.18577`→`0.19863` |
+| [K080](K080-sed-temporal-attention-weak-audio.md) | 仮説 | #087 BirdCLEF 2023 で GlobalAvgPool（`E00` 0.389962 / 通常 AP 0.180976）を SED 時間アテンションヘッド（`E07`）へ単独置換すると OOF padded cMAP5 `0.487513`（`+0.097551`）・通常 AP `0.287235`（`+0.106259`）、Late Private `0.66235`（ダミー比 `+0.06017`） |

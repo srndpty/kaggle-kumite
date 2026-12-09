@@ -1,22 +1,31 @@
 """#078 HuBMAP + HPA の P7 エラー分析・原寸 Dice 診断・同一 checkpoint TTA 診断・cluster bootstrap。
 
 主なコマンド:
-- `--write --output analysis_p7_v2.json`: 最終選定 receipt と F00 を検証した上で新規生成（既存上書き拒否）
-- `--verify --output analysis_p7_v2.json`: 既存証跡を書き換えずに読み取り専用で `analysis_reproduced` 検証
+- `--write --output analysis_p7_v3.json [--historical-export-audit]`:
+  選定 receipt (`verify_selection`)・export (`audit_export`) の意味的監査を通過した上で新規生成（既存上書き拒否）
+- `--verify --output analysis_p7_v3.json [--historical-export-audit]`:
+  既存証跡を書き換えずに読み取り専用で入力契約（`input_runs` / `parameters`）および結果の `analysis_reproduced` 検証
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 import torch
-from data import CacheConfig, load_or_build_dataset
+from data import CacheConfig, HubmapDatasetBundle, load_or_build_dataset
+from experiment import (
+    build_export_contract,
+    build_holdout_reconciler,
+    load_plan_bundle,
+    make_oof_assessor,
+    parse_recipe_and_attempt,
+)
 from metric import (
     ORGAN_NAMES,
     decode_mask_rle,
@@ -24,8 +33,9 @@ from metric import (
     encode_mask_rle,
     organ_breakdown_dice,
     per_image_dice_from_probs,
+    thresholds_for_organs,
 )
-from models import EncoderUNet, logits_to_probs, predict_logits_array
+from models import EncoderUNet, logits_to_probs, predict_logits_array, reload_and_predict_probs
 from PIL import Image
 from split import make_donor_group_keys
 
@@ -35,35 +45,62 @@ from kumite.contracts import (
     audit_analysis_bundle,
     write_analysis_bundle,
 )
-from kumite.provenance import file_sha256
+from kumite.provenance import array_sha256, file_sha256
+from kumite.quality_gates import audit_export, verify_selection
 from kumite.runs import RunStore
 
 COMPETITION_DIR = Path(__file__).resolve().parents[1]
 ALL_RUNS: tuple[str, ...] = ("E00", "E01", "E02", "E03", "E04", "E05", "P6A", "P6B", "P6C")
 BOOTSTRAP_RESAMPLES = 2000
 BOOTSTRAP_SEED = 78
+DEFAULT_PLAN_FILE = "selection-p6.toml"
 DEFAULT_RECEIPT_REL = "outputs/selection-p6.json"
 DEFAULT_EXPORT_ID = "F00"
-DEFAULT_OUTPUT_REL = "analysis_p7_v2.json"
+DEFAULT_OUTPUT_REL = "analysis_p7_v3.json"
 
 
 def verify_holdout_analysis_gate(
     comp_dir: Path,
     *,
+    plan_file: str = DEFAULT_PLAN_FILE,
     receipt_rel: str = DEFAULT_RECEIPT_REL,
     export_id: str = DEFAULT_EXPORT_ID,
-) -> dict[str, str]:
-    """隔離ホールドアウト採点の前提として、最終選定 receipt と検証済み export の存在・整合性を強制する。"""
+    audit_mode: Literal["published_contract", "custom_audit"] = "published_contract",
+    dataset: HubmapDatasetBundle | None = None,
+) -> dict[str, object]:
+    """隔離ホールドアウト採点の前提として、選定 receipt と export を Quality Gate v3 監査 API で意味的に検証する。"""
     receipt_path = comp_dir / receipt_rel
     if not receipt_path.is_file():
         raise ValueError(
             f"最終選定 receipt が未確定のためホールドアウト分析を拒否しました: {receipt_path}"
         )
-    receipt_doc = json.loads(receipt_path.read_text(encoding="utf-8"))
-    winner = receipt_doc.get("winner")
-    if not isinstance(winner, str) or not winner:
-        raise ValueError(f"最終選定 receipt に有効な winner がありません: {receipt_path}")
 
+    bundle = load_plan_bundle(comp_dir, plan_file)
+    base_recipe = bundle.recipes[bundle.candidates[0]]
+    ds = (
+        dataset
+        if dataset is not None
+        else load_or_build_dataset(
+            comp_dir,
+            CacheConfig(
+                name=base_recipe.cache_name,
+                image_size=base_recipe.image_size,
+                eval_size=bundle.common.eval_size,
+            ),
+            n_folds=bundle.common.n_folds,
+            seed=bundle.common.seed,
+            split_version=bundle.split_version,
+        )
+    )
+
+    cv_store = RunStore(comp_dir)
+    plan = bundle.to_selection_plan()
+    assess = make_oof_assessor(ds)
+
+    # 1. Selection receipt を事前計画・全候補 run の再採点結果と完全照合
+    selected = verify_selection(cv_store, plan, receipt_path, assess)
+
+    # 2. Export の存在と全成果物・スキーマ・holdout_evidence 再構築照合を監査
     export_store = RunStore(comp_dir / "outputs" / "exports")
     try:
         export_record = export_store.record(export_id)
@@ -72,24 +109,73 @@ def verify_holdout_analysis_gate(
             f"最終 export {export_id!r} が未公開のためホールドアウト分析を拒否しました"
         ) from exc
 
-    ev_path = export_store.artifact_path(export_id, "holdout_evidence.json")
-    if not ev_path.is_file():
-        raise ValueError(f"export {export_id!r} に holdout_evidence.json がありません")
-    ev_doc = json.loads(ev_path.read_text(encoding="utf-8"))
-    if ev_doc.get("winner_run_id") != winner:
+    winner_recipe_id, _ = parse_recipe_and_attempt(selected.winner, bundle.recipes)
+    winner_recipe = bundle.recipes[winner_recipe_id]
+    export_contract = build_export_contract(comp_dir, ds, winner_recipe)
+    reconciler = build_holdout_reconciler(comp_dir, ds, winner_run_id=selected.winner)
+
+    audit_report = audit_export(
+        export_store,
+        export_id,
+        artifact_contract=export_contract,
+        reconcilers={"holdout_evidence.json": reconciler},
+        audit_mode=audit_mode,
+    )
+    expected_level = (
+        "semantic_reverified" if audit_mode == "published_contract" else "custom_audited"
+    )
+    if audit_report.level != expected_level:
         raise ValueError(
-            f"選定 receipt の winner ({winner!r}) と export {export_id!r} の winner "
-            f"({ev_doc.get('winner_run_id')!r}) が一致しません"
+            f"export {export_id!r} の監査レベルが要件を満たしません: "
+            f"{audit_report.level!r} != {expected_level!r}"
         )
-    if file_sha256(ev_path) != export_record.artifacts.get("holdout_evidence.json"):
-        raise ValueError(f"export {export_id!r} の holdout_evidence.json ハッシュが不一致です")
+
+    # 3. Receipt と Export が同一の選定結果（全候補 cv_evidence.json ハッシュ集合）に由来することを照合
+    export_ev_path = (
+        export_store.artifact_path(export_id, "holdout_evidence.json").parent
+        / "export_evidence.json"
+    )
+    if not export_ev_path.is_file():
+        raise ValueError(f"export {export_id!r} に export_evidence.json がありません")
+    export_ev_doc = json.loads(export_ev_path.read_text(encoding="utf-8"))
+    export_inputs: dict[str, str] = dict(export_ev_doc["record"]["inputs"])
+    export_candidate_ev = {
+        k[len("cv:") : -len("/cv_evidence.json")]: v
+        for k, v in export_inputs.items()
+        if k.startswith("cv:") and k.endswith("/cv_evidence.json")
+    }
+    if export_candidate_ev != dict(selected.evidence):
+        raise ValueError(
+            f"選定 receipt ({receipt_rel}) と export {export_id!r} の候補証跡が一致しません: "
+            f"receipt={sorted(selected.evidence)}, export={sorted(export_candidate_ev)}"
+        )
+
+    # 4. holdout_evidence.json とデータ・分割・勝者 run の対応を確認
+    ho_ev_path = export_store.artifact_path(export_id, "holdout_evidence.json")
+    ho_ev_doc = json.loads(ho_ev_path.read_text(encoding="utf-8"))
+    if ho_ev_doc.get("winner_run_id") != selected.winner:
+        raise ValueError(
+            f"holdout_evidence.json の winner ({ho_ev_doc.get('winner_run_id')!r}) と "
+            f"選定勝者 ({selected.winner!r}) が一致しません"
+        )
+    if ho_ev_doc.get("holdout_hash") != ds.split.holdout_hash:
+        raise ValueError("holdout_evidence.json の holdout_hash が現在の分割と一致しません")
+    if int(ho_ev_doc.get("n_holdout", -1)) != int(ds.split.holdout_indices.size):
+        raise ValueError("holdout_evidence.json の n_holdout が現在の分割と一致しません")
+    if export_record.data_hash != ds.data_hash:
+        raise ValueError("export レコードの data_hash が現在の正本と一致しません")
 
     return {
-        "winner": winner,
+        "winner": selected.winner,
+        "plan_file": plan_file,
         "receipt_rel": receipt_rel,
         "receipt_sha256": file_sha256(receipt_path),
         "export_id": export_id,
-        "export_holdout_evidence_sha256": file_sha256(ev_path),
+        "export_audit_mode": audit_mode,
+        "export_audit_level": audit_report.level,
+        "export_evidence_sha256": file_sha256(export_ev_path),
+        "export_holdout_evidence_sha256": file_sha256(ho_ev_path),
+        "verified_candidate_evidence": dict(sorted(selected.evidence.items())),
     }
 
 
@@ -130,7 +216,6 @@ def paired_cluster_bootstrap_ci(
     if diff.size != len(groups) or diff.size != len(organs):
         raise ValueError("scores・groups・organs の長さが一致しません")
 
-    # 臓器ごとのグループ -> 画像インデックス配列
     organ_to_clusters: dict[str, list[np.ndarray]] = {}
     grp_arr = np.asarray(list(groups), dtype=object)
     org_arr = np.asarray(list(organs), dtype=object)
@@ -186,7 +271,6 @@ def _evaluate_orig_res_rle_dice(
         resized = Image.fromarray(prob_map).resize((w, h), resample=Image.Resampling.BILINEAR)
         prob_orig = np.asarray(resized, dtype=np.float32)
         pred_mask = prob_orig >= float(thresholds[idx])
-        # 提出 CSV と同一の RLE 往復を経由
         pred_rle = encode_mask_rle(pred_mask)
         pred_decoded = decode_mask_rle(pred_rle, (h, w))
         true_str = "" if pd.isna(rle_val) else str(rle_val)
@@ -195,14 +279,24 @@ def _evaluate_orig_res_rle_dice(
     return scores
 
 
-def _compare_p6a_p6b_state_dicts(store: RunStore) -> dict[str, object]:
-    """P6A と P6B の各 fold state_dict テンソル一致を検査する。"""
-    b_a: dict[str, Any] = torch.load(
-        store.artifact_path("P6A", "model_bundle.pt"), map_location="cpu", weights_only=False
-    )
-    b_b: dict[str, Any] = torch.load(
-        store.artifact_path("P6B", "model_bundle.pt"), map_location="cpu", weights_only=False
-    )
+def _verified_model_bundle_path(store: RunStore, run_id: str, filename: str) -> tuple[Path, str]:
+    """モデルバンドルの実ファイル SHA-256 を experiments.jsonl 登録ハッシュと照合してから返す。"""
+    rec = store.record(run_id)
+    path = store.artifact_path(run_id, filename)
+    actual_sha = file_sha256(path)
+    expected_sha = rec.artifacts.get(filename)
+    if actual_sha != expected_sha:
+        raise ValueError(
+            f"{run_id}/{filename} のハッシュが experiments.jsonl と不一致です: "
+            f"{actual_sha} != {expected_sha}"
+        )
+    return path, actual_sha
+
+
+def _compare_p6a_p6b_state_dicts(p6a_bundle_path: Path, p6b_bundle_path: Path) -> dict[str, object]:
+    """ハッシュ照合済みの P6A と P6B の各 fold state_dict テンソル一致を検査する。"""
+    b_a: dict[str, Any] = torch.load(p6a_bundle_path, map_location="cpu", weights_only=False)
+    b_b: dict[str, Any] = torch.load(p6b_bundle_path, map_location="cpu", weights_only=False)
     fold_reports: list[dict[str, object]] = []
     all_exact = True
     for fold_i, (sa, sb) in enumerate(zip(b_a["folds"], b_b["folds"], strict=True)):
@@ -221,20 +315,27 @@ def _compare_p6a_p6b_state_dicts(store: RunStore) -> dict[str, object]:
 
 
 def _evaluate_same_checkpoint_tta_on_p6a(
-    comp_dir: Path,
-    store: RunStore,
+    ds512: HubmapDatasetBundle,
+    ds768: HubmapDatasetBundle,
+    p6a_bundle_path: Path,
+    p6a_bundle_sha: str,
     p6a_saved_oof: np.ndarray,
     cv_targets: np.ndarray,
     cv_organs: list[str],
     cv_groups: list[str],
 ) -> dict[str, object]:
-    """P6A の保存済みモデル単体で 4-way geometric TTA なし vs ありを比較する（再学習なし）。"""
-    ds768 = load_or_build_dataset(
-        comp_dir,
-        CacheConfig(name="hubmap_cache_768_v1", image_size=768, eval_size=512),
-    )
-    bundle_path = store.artifact_path("P6A", "model_bundle.pt")
-    payload: dict[str, Any] = torch.load(bundle_path, map_location="cpu", weights_only=False)
+    """512px/768px キャッシュの同一性を確認した上で、P6A 保存済みモデル単体の 4-way geometric TTA 効果を計測する。"""
+    if ds768.data_hash != ds512.data_hash:
+        raise ValueError("768px キャッシュと 512px キャッシュの data_hash が一致しません")
+    if ds768.split.cv_split_hash != ds512.split.cv_split_hash:
+        raise ValueError("768px キャッシュと 512px キャッシュの cv_split_hash が一致しません")
+    if not np.array_equal(
+        ds768.train_df["id"].astype(np.int64).to_numpy(),
+        ds512.train_df["id"].astype(np.int64).to_numpy(),
+    ):
+        raise ValueError("768px キャッシュと 512px キャッシュの画像 ID 順序が一致しません")
+
+    payload: dict[str, Any] = torch.load(p6a_bundle_path, map_location="cpu", weights_only=False)
     encoder_name = str(payload["encoder_name"])
     eval_size = int(payload["eval_size"])
     folds: list[dict[str, torch.Tensor]] = payload["folds"]
@@ -269,7 +370,8 @@ def _evaluate_same_checkpoint_tta_on_p6a(
 
     return {
         "checkpoint_run_id": "P6A",
-        "checkpoint_sha256": file_sha256(bundle_path),
+        "checkpoint_sha256": p6a_bundle_sha,
+        "cache_768_manifest_sha256": str(ds768.cache_receipt["manifest_sha256"]),
         "no_tta": bd_no,
         "with_4way_tta": bd_with,
         "fold_diffs": fold_diffs,
@@ -281,23 +383,109 @@ def _evaluate_same_checkpoint_tta_on_p6a(
     }
 
 
+def _evaluate_existing_export_rle_parity(
+    comp_dir: Path,
+    export_id: str,
+    ds_infer: HubmapDatasetBundle,
+) -> dict[str, object]:
+    """保存済み export のモデル＋臓器別閾値からローカル test.csv を再推論し、submission.csv の復号マスクと厳密照合する。"""
+    export_store = RunStore(comp_dir / "outputs" / "exports")
+    cv_store = RunStore(comp_dir)
+    sub_path = export_store.artifact_path(export_id, "submission.csv")
+    export_dir = sub_path.parent
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    if (export_dir / "model_bundle.pt").is_file():
+        bundle_pt = export_dir / "model_bundle.pt"
+        pt_payload: dict[str, Any] = torch.load(bundle_pt, map_location="cpu", weights_only=False)
+        org_thr = {str(k): float(v) for k, v in pt_payload.get("organ_thresholds", {}).items()}
+        reloaded_probs = reload_and_predict_probs(bundle_pt, ds_infer.test_images, device=device)
+    else:
+        bundle_json = json.loads((export_dir / "model_bundle.json").read_text(encoding="utf-8"))
+        parent_run_id = str(bundle_json["parents"][0])
+        p_bundle_pt, _ = _verified_model_bundle_path(cv_store, parent_run_id, "model_bundle.pt")
+        org_thr = {
+            str(k): float(v) for k, v in bundle_json.get("mean_organ_thresholds", {}).items()
+        }
+        reloaded_probs = reload_and_predict_probs(p_bundle_pt, ds_infer.test_images, device=device)
+
+    test_thrs = thresholds_for_organs(
+        ds_infer.test_df["organ"].astype(str).tolist(), org_thr, default=0.5
+    )
+    sub_df = pd.read_csv(sub_path, dtype={"id": str, "rle": str}, keep_default_na=False)
+
+    per_image: list[dict[str, object]] = []
+    all_exact = True
+    for t_idx, (img_id, h, w, sub_rle) in enumerate(
+        zip(
+            ds_infer.test_df["id"].astype(int).tolist(),
+            ds_infer.test_df["img_height"].astype(int).tolist(),
+            ds_infer.test_df["img_width"].astype(int).tolist(),
+            sub_df["rle"].tolist(),
+            strict=True,
+        )
+    ):
+        sub_mask = decode_mask_rle(str(sub_rle), (h, w))
+        prob_orig = np.asarray(
+            Image.fromarray(np.clip(reloaded_probs[t_idx], 0.0, 1.0).astype(np.float32)).resize(
+                (w, h), resample=Image.Resampling.BILINEAR
+            ),
+            dtype=np.float32,
+        )
+        reloaded_rle = encode_mask_rle(prob_orig >= float(test_thrs[t_idx]))
+        reloaded_mask = decode_mask_rle(reloaded_rle, (h, w))
+        exact = bool(np.array_equal(sub_mask, reloaded_mask))
+        mask_dice = dice_coefficient(sub_mask, reloaded_mask)
+        if not exact:
+            all_exact = False
+        per_image.append(
+            {
+                "id": img_id,
+                "exact_mask_equal": exact,
+                "mask_dice": mask_dice,
+                "sub_fg_pixels": int(sub_mask.sum()),
+                "reloaded_fg_pixels": int(reloaded_mask.sum()),
+                "sub_mask_sha256": array_sha256(sub_mask),
+                "reloaded_mask_sha256": array_sha256(reloaded_mask),
+            }
+        )
+
+    return {
+        "export_id": export_id,
+        "submission_csv_sha256": file_sha256(sub_path),
+        "all_exact_mask_equal": all_exact,
+        "images": per_image,
+    }
+
+
 def _compute_analysis_v2(
     comp_dir: Path,
     *,
+    plan_file: str = DEFAULT_PLAN_FILE,
     receipt_rel: str = DEFAULT_RECEIPT_REL,
     export_id: str = DEFAULT_EXPORT_ID,
+    audit_mode: Literal["published_contract", "custom_audit"] = "published_contract",
     runs: Sequence[str] = ALL_RUNS,
     cache_name: str = "hubmap_cache_512_v1",
     image_size: int = 512,
     eval_size: int = 512,
     include_same_checkpoint_tta: bool = True,
+    include_export_rle_parity: bool = True,
 ) -> tuple[dict[str, dict[str, str]], dict[str, object], dict[str, object]]:
-    """P1-2 ガード通過後に全定量集計・原寸 Dice・cluster bootstrap・同一 checkpoint TTA 診断を計算する。"""
-    gate_info = verify_holdout_analysis_gate(comp_dir, receipt_rel=receipt_rel, export_id=export_id)
+    """意味的ホールドアウトガード通過後に全定量集計・原寸 Dice・cluster bootstrap・TTA・エラー分析を計算する。"""
     dataset = load_or_build_dataset(
         comp_dir,
         CacheConfig(name=cache_name, image_size=image_size, eval_size=eval_size),
     )
+    gate_info = verify_holdout_analysis_gate(
+        comp_dir,
+        plan_file=plan_file,
+        receipt_rel=receipt_rel,
+        export_id=export_id,
+        audit_mode=audit_mode,
+        dataset=dataset if not include_same_checkpoint_tta else None,
+    )
+
     store = RunStore(comp_dir)
     cv_idx = dataset.split.cv_indices
     ho_idx = dataset.split.holdout_indices
@@ -307,6 +495,7 @@ def _compute_analysis_v2(
     ho_df = dataset.train_df.iloc[ho_idx].reset_index(drop=True)
     cv_organs = cv_df["organ"].astype(str).tolist()
     ho_organs = ho_df["organ"].astype(str).tolist()
+    cv_ids = cv_df["id"].astype(int).tolist()
     all_groups = make_donor_group_keys(dataset.train_df)
     cv_groups = [all_groups[int(i)] for i in cv_idx.tolist()]
 
@@ -317,26 +506,34 @@ def _compute_analysis_v2(
 
     for run_id in runs:
         rec = store.record(run_id)
+        # P2-1: 各 run が現在の正本データ・CV 分割に対応していることを明示照合
+        if rec.data_hash != dataset.data_hash:
+            raise ValueError(
+                f"{run_id} の data_hash が現在の正本と不一致です: {rec.data_hash} != {dataset.data_hash}"
+            )
+        if rec.split_hash != dataset.split.cv_split_hash:
+            raise ValueError(
+                f"{run_id} の split_hash が現在の CV 分割と不一致です: "
+                f"{rec.split_hash} != {dataset.split.cv_split_hash}"
+            )
+
         oof_path = store.artifact_path(run_id, "oof.npy")
         thr_path = store.artifact_path(run_id, "thresholds.npy")
         ho_path = store.artifact_path(run_id, "holdout_pred.npy")
         ho_thr_path = store.artifact_path(run_id, "holdout_thresholds.npy")
 
+        run_hashes: dict[str, str] = {}
         for art_name, art_path in (
             ("oof.npy", oof_path),
             ("thresholds.npy", thr_path),
             ("holdout_pred.npy", ho_path),
             ("holdout_thresholds.npy", ho_thr_path),
         ):
-            if file_sha256(art_path) != rec.artifacts.get(art_name):
+            actual_sha = file_sha256(art_path)
+            if actual_sha != rec.artifacts.get(art_name):
                 raise ValueError(f"{run_id}/{art_name} のハッシュが experiments.jsonl と不一致です")
-
-        input_runs[run_id] = {
-            "oof.npy": file_sha256(oof_path),
-            "thresholds.npy": file_sha256(thr_path),
-            "holdout_pred.npy": file_sha256(ho_path),
-            "holdout_thresholds.npy": file_sha256(ho_thr_path),
-        }
+            run_hashes[art_name] = actual_sha
+        input_runs[run_id] = run_hashes
 
         oof = np.load(oof_path)
         thr = np.load(thr_path)
@@ -353,7 +550,6 @@ def _compute_analysis_v2(
             if k in ho_bd:
                 bd[f"holdout_{k}"] = ho_bd[k]
 
-        # P2-1: 提出経路と同一の原寸拡大・二値化・RLE 往復による原寸 Dice
         orig_oof = _evaluate_orig_res_rle_dice(oof, thr, cv_df)
         orig_ho = _evaluate_orig_res_rle_dice(ho, ho_thr, ho_df)
         per_run_orig_oof_scores[run_id] = orig_oof
@@ -363,7 +559,6 @@ def _compute_analysis_v2(
         bd["orig_minus_512_holdout"] = float(orig_ho.mean() - bd["holdout_mean_dice"])
         run_summary[run_id] = bd
 
-    # ペア検定（画像単位 + ドナー代理グループ cluster bootstrap の両方を記録）
     pairs: tuple[tuple[str, str, str], ...] = (
         ("E01_vs_E00_res768_resnet", "E00", "E01"),
         ("E02_vs_E00_stain_aug", "E00", "E02"),
@@ -387,20 +582,100 @@ def _compute_analysis_v2(
                 per_run_orig_oof_scores[a], per_run_orig_oof_scores[b], cv_groups, cv_organs
             )
 
-    # P2-2: P6A/P6B state_dict 比較と同一 checkpoint TTA 診断
+    # P2-2: P6A/P6B モデルバンドルをロード前にハッシュ照合・input_runs へ登録し、768px キャッシュも固定
     p6a_p6b_parity: dict[str, object] = {}
     same_ckpt_tta: dict[str, object] = {}
+    ds768: HubmapDatasetBundle | None = None
     if "P6A" in runs and "P6B" in runs:
-        p6a_p6b_parity = _compare_p6a_p6b_state_dicts(store)
+        p6a_pt, p6a_sha = _verified_model_bundle_path(store, "P6A", "model_bundle.pt")
+        p6b_pt, p6b_sha = _verified_model_bundle_path(store, "P6B", "model_bundle.pt")
+        input_runs["P6A"]["model_bundle.pt"] = p6a_sha
+        input_runs["P6B"]["model_bundle.pt"] = p6b_sha
+        p6a_p6b_parity = _compare_p6a_p6b_state_dicts(p6a_pt, p6b_pt)
         if include_same_checkpoint_tta:
+            ds768 = load_or_build_dataset(
+                comp_dir,
+                CacheConfig(name="hubmap_cache_768_v1", image_size=768, eval_size=512),
+            )
             p6a_oof = np.load(store.artifact_path("P6A", "oof.npy"))
             same_ckpt_tta = _evaluate_same_checkpoint_tta_on_p6a(
-                comp_dir, store, p6a_oof, cv_targets, cv_organs, cv_groups
+                dataset, ds768, p6a_pt, p6a_sha, p6a_oof, cv_targets, cv_organs, cv_groups
             )
+
+    # P3-1: 旧 v1 のエラー分析項目（臓器別 P/R・面積帯別 Dice・ワースト 10）も完全収録
+    winner_id = str(gate_info["winner"])
+    winner_organ_error: dict[str, dict[str, float]] = {}
+    area_band_dice: dict[str, dict[str, float]] = {}
+    winner_worst10: list[dict[str, Any]] = []
+    if winner_id in per_run_oof_scores:
+        w_oof = np.load(store.artifact_path(winner_id, "oof.npy"))
+        w_thr = np.load(store.artifact_path(winner_id, "thresholds.npy"))
+        w_scores = per_run_oof_scores[winner_id]
+        true_ratios = cv_targets.mean(axis=(1, 2)).astype(np.float64)
+        pred_masks = w_oof >= w_thr[:, None, None]
+        pred_ratios = pred_masks.mean(axis=(1, 2)).astype(np.float64)
+        org_arr = np.asarray(cv_organs, dtype=object)
+
+        for organ in ORGAN_NAMES:
+            m = org_arr == organ
+            t_sub = cv_targets[m].astype(bool)
+            p_sub = pred_masks[m]
+            tp = int(np.logical_and(t_sub, p_sub).sum())
+            fp = int(np.logical_and(~t_sub, p_sub).sum())
+            fn = int(np.logical_and(t_sub, ~p_sub).sum())
+            prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+            rec_v = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+            winner_organ_error[organ] = {
+                "n_images": int(m.sum()),
+                "mean_dice": float(w_scores[m].mean()),
+                "pixel_precision": float(prec),
+                "pixel_recall": float(rec_v),
+                "mean_true_fg_ratio": float(true_ratios[m].mean()),
+                "mean_pred_fg_ratio": float(pred_ratios[m].mean()),
+                "empty_pred_count": int(np.sum(pred_ratios[m] == 0.0)),
+            }
+
+        q1, q2 = np.quantile(true_ratios, [1.0 / 3.0, 2.0 / 3.0])
+        for band_name, mask_b in (
+            ("small_fg", true_ratios <= q1),
+            ("medium_fg", (true_ratios > q1) & (true_ratios <= q2)),
+            ("large_fg", true_ratios > q2),
+        ):
+            band_entry: dict[str, float] = {
+                "n_images": int(mask_b.sum()),
+                f"{winner_id}_mean_dice": float(w_scores[mask_b].mean()),
+            }
+            if "E00" in per_run_oof_scores:
+                band_entry["E00_mean_dice"] = float(per_run_oof_scores["E00"][mask_b].mean())
+            if "E01" in per_run_oof_scores:
+                band_entry["E01_mean_dice"] = float(per_run_oof_scores["E01"][mask_b].mean())
+            area_band_dice[band_name] = band_entry
+
+        worst_order = np.argsort(w_scores)[:10]
+        winner_worst10 = [
+            {
+                "id": int(cv_ids[int(i)]),
+                "organ": str(cv_organs[int(i)]),
+                "dice": float(w_scores[int(i)]),
+                "true_fg_ratio": float(true_ratios[int(i)]),
+                "pred_fg_ratio": float(pred_ratios[int(i)]),
+            }
+            for i in worst_order.tolist()
+        ]
+
+    # 補足: 既存 export の実データ最終 RLE マスクパリティ診断（読み取り専用）
+    export_rle_parity: dict[str, object] = {}
+    if include_export_rle_parity:
+        infer_ds = ds768 if ds768 is not None else dataset
+        export_rle_parity = _evaluate_existing_export_rle_parity(comp_dir, export_id, infer_ds)
 
     eval_masks_path = dataset.cache_files_dir / "eval_masks.npy"
     provenance_params: dict[str, object] = {
         "runs": list(runs),
+        "plan_file": plan_file,
+        "receipt_rel": receipt_rel,
+        "export_id": export_id,
+        "audit_mode": audit_mode,
         "bootstrap_resamples": BOOTSTRAP_RESAMPLES,
         "bootstrap_seed": BOOTSTRAP_SEED,
         "data_hash": dataset.data_hash,
@@ -413,6 +688,8 @@ def _compute_analysis_v2(
         "eval_masks_sha256": file_sha256(eval_masks_path),
         "holdout_gate": gate_info,
     }
+    if ds768 is not None:
+        provenance_params["cache_768_manifest_sha256"] = str(ds768.cache_receipt["manifest_sha256"])
 
     results: dict[str, object] = {
         "holdout_gate": gate_info,
@@ -422,6 +699,10 @@ def _compute_analysis_v2(
         "paired_orig_res_cluster_bootstrap": paired_orig_cluster,
         "p6a_p6b_state_dict_parity": p6a_p6b_parity,
         "p6a_same_checkpoint_4way_tta": same_ckpt_tta,
+        "winner_organ_error": winner_organ_error,
+        "area_band_dice": area_band_dice,
+        "winner_worst10": winner_worst10,
+        "export_rle_mask_parity": export_rle_parity,
     }
     return input_runs, provenance_params, results
 
@@ -430,13 +711,16 @@ def write_analysis_v2(
     comp_dir: Path = COMPETITION_DIR,
     *,
     output_rel: str = DEFAULT_OUTPUT_REL,
+    plan_file: str = DEFAULT_PLAN_FILE,
     receipt_rel: str = DEFAULT_RECEIPT_REL,
     export_id: str = DEFAULT_EXPORT_ID,
+    audit_mode: Literal["published_contract", "custom_audit"] = "published_contract",
     runs: Sequence[str] = ALL_RUNS,
     cache_name: str = "hubmap_cache_512_v1",
     image_size: int = 512,
     eval_size: int = 512,
     include_same_checkpoint_tta: bool = True,
+    include_export_rle_parity: bool = True,
 ) -> Path:
     """分析証跡を新規書き出しする（既存ファイルの上書きは拒否する）。"""
     out_path = comp_dir / output_rel
@@ -447,23 +731,27 @@ def write_analysis_v2(
 
     input_runs, params, results = _compute_analysis_v2(
         comp_dir,
+        plan_file=plan_file,
         receipt_rel=receipt_rel,
         export_id=export_id,
+        audit_mode=audit_mode,
         runs=runs,
         cache_name=cache_name,
         image_size=image_size,
         eval_size=eval_size,
         include_same_checkpoint_tta=include_same_checkpoint_tta,
+        include_export_rle_parity=include_export_rle_parity,
     )
     code_files = {
         "src/analyze.py": file_sha256(comp_dir / "src" / "analyze.py"),
         "src/data.py": file_sha256(comp_dir / "src" / "data.py"),
+        "src/experiment.py": file_sha256(comp_dir / "src" / "experiment.py"),
         "src/metric.py": file_sha256(comp_dir / "src" / "metric.py"),
         "src/models.py": file_sha256(comp_dir / "src" / "models.py"),
         "src/split.py": file_sha256(comp_dir / "src" / "split.py"),
     }
     manifest = AnalysisManifest(
-        analysis_id="p7_error_analysis_v2",
+        analysis_id="p7_error_analysis_v3",
         competition_id=comp_dir.name,
         input_runs=input_runs,
         code_files=code_files,
@@ -475,26 +763,75 @@ def write_analysis_v2(
     return out_path
 
 
+def _recompute_and_verify_provenance(
+    manifest: AnalysisManifest,
+    *,
+    comp_dir: Path,
+    plan_file: str,
+    receipt_rel: str,
+    export_id: str,
+    audit_mode: Literal["published_contract", "custom_audit"],
+    runs: Sequence[str],
+    cache_name: str,
+    image_size: int,
+    eval_size: int,
+    include_same_checkpoint_tta: bool,
+    include_export_rle_parity: bool,
+) -> Mapping[str, object]:
+    """P2-1: 再計算した input_runs と parameters が保存済み manifest と完全一致することを検証してから結果を返す。"""
+    actual_inputs, actual_params, actual_results = _compute_analysis_v2(
+        comp_dir,
+        plan_file=plan_file,
+        receipt_rel=receipt_rel,
+        export_id=export_id,
+        audit_mode=audit_mode,
+        runs=runs,
+        cache_name=cache_name,
+        image_size=image_size,
+        eval_size=eval_size,
+        include_same_checkpoint_tta=include_same_checkpoint_tta,
+        include_export_rle_parity=include_export_rle_parity,
+    )
+    saved_inputs = {k: dict(v) for k, v in manifest.input_runs.items()}
+    if actual_inputs != saved_inputs:
+        raise ValueError("AnalysisManifest の input_runs 契約が現在の成果物と一致しません")
+    if actual_params != dict(manifest.parameters):
+        raise ValueError(
+            "AnalysisManifest の parameters（入力 provenance 契約）が現在と一致しません"
+        )
+    return actual_results
+
+
 def verify_analysis_v2(
     comp_dir: Path = COMPETITION_DIR,
     *,
     output_rel: str = DEFAULT_OUTPUT_REL,
-    receipt_rel: str = DEFAULT_RECEIPT_REL,
-    export_id: str = DEFAULT_EXPORT_ID,
+    plan_file: str | None = None,
+    receipt_rel: str | None = None,
+    export_id: str | None = None,
+    audit_mode: Literal["published_contract", "custom_audit"] | None = None,
     include_same_checkpoint_tta: bool = True,
+    include_export_rle_parity: bool = True,
 ) -> dict[str, object]:
-    """既存の分析証跡を書き換えずに読み取り専用で `analysis_reproduced` 検証する。"""
+    """既存の分析証跡を書き換えずに読み取り専用で入力契約および `analysis_reproduced` を検証する。"""
     out_path = comp_dir / output_rel
     if not out_path.is_file():
         raise FileNotFoundError(f"検証対象の分析証跡が存在しません: {out_path}")
 
     doc = json.loads(out_path.read_text(encoding="utf-8"))
-    runs = tuple(str(r) for r in doc["parameters"]["runs"])
-    cache_name = str(doc["parameters"].get("cache_name", "hubmap_cache_512_v1"))
-    image_size = int(doc["parameters"].get("image_size", 512))
-    eval_size = int(doc["parameters"].get("eval_size", 512))
+    params = doc["parameters"]
+    runs = tuple(str(r) for r in params["runs"])
+    eff_plan = plan_file or str(params.get("plan_file", DEFAULT_PLAN_FILE))
+    eff_receipt = receipt_rel or str(params.get("receipt_rel", DEFAULT_RECEIPT_REL))
+    eff_export = export_id or str(params.get("export_id", DEFAULT_EXPORT_ID))
+    eff_mode_raw = audit_mode or str(params.get("audit_mode", "published_contract"))
+    eff_mode: Literal["published_contract", "custom_audit"] = (
+        "custom_audit" if eff_mode_raw == "custom_audit" else "published_contract"
+    )
+    cache_name = str(params.get("cache_name", "hubmap_cache_512_v1"))
+    image_size = int(params.get("image_size", 512))
+    eval_size = int(params.get("eval_size", 512))
 
-    # 同一 checkpoint TTA は GPU 浮動小数点の微小誤差（1e-5 程度）を許容する
     tolerances: dict[str, float] = {}
     if include_same_checkpoint_tta:
         for key in (
@@ -518,26 +855,34 @@ def verify_analysis_v2(
             ):
                 tolerances[f"p6a_same_checkpoint_4way_tta.{bkey}.{mkey}"] = 1e-4
 
-    report = audit_analysis_bundle(
-        out_path,
-        cv_store=RunStore(comp_dir),
-        repo_root=comp_dir,
-        recompute=lambda _m: _compute_analysis_v2(
-            comp_dir,
-            receipt_rel=receipt_rel,
-            export_id=export_id,
+    def _recompute(manifest: AnalysisManifest) -> Mapping[str, object]:
+        return _recompute_and_verify_provenance(
+            manifest,
+            comp_dir=comp_dir,
+            plan_file=eff_plan,
+            receipt_rel=eff_receipt,
+            export_id=eff_export,
+            audit_mode=eff_mode,
             runs=runs,
             cache_name=cache_name,
             image_size=image_size,
             eval_size=eval_size,
             include_same_checkpoint_tta=include_same_checkpoint_tta,
-        )[2],
+            include_export_rle_parity=include_export_rle_parity,
+        )
+
+    report = audit_analysis_bundle(
+        out_path,
+        cv_store=RunStore(comp_dir),
+        repo_root=comp_dir,
+        recompute=_recompute,
         policy=ReconciliationPolicy(tolerances=tolerances),
         require_level="analysis_reproduced",
     )
     return {
         "output": str(out_path),
         "level": report.level,
+        "audit_mode": eff_mode,
     }
 
 
@@ -547,25 +892,38 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true", help="新規に分析証跡を生成（既存上書き拒否）")
     mode.add_argument("--verify", action="store_true", help="既存証跡を読み取り専用で再構築検証")
     parser.add_argument("--output", type=str, default=DEFAULT_OUTPUT_REL)
+    parser.add_argument("--plan", type=str, default=DEFAULT_PLAN_FILE)
     parser.add_argument("--receipt", type=str, default=DEFAULT_RECEIPT_REL)
     parser.add_argument("--export-id", type=str, default=DEFAULT_EXPORT_ID)
+    parser.add_argument(
+        "--historical-export-audit",
+        action="store_true",
+        help="過去ソース時点で公開済みの historical export を custom_audit（全成果物ハッシュ・スキーマ・再構築照合）で監査する",
+    )
     args = parser.parse_args(argv)
+    audit_mode: Literal["published_contract", "custom_audit"] = (
+        "custom_audit" if args.historical_export_audit else "published_contract"
+    )
 
     if args.write:
         out_path = write_analysis_v2(
             COMPETITION_DIR,
             output_rel=args.output,
+            plan_file=args.plan,
             receipt_rel=args.receipt,
             export_id=args.export_id,
+            audit_mode=audit_mode,
         )
-        print(json.dumps({"written": str(out_path)}, indent=2))
+        print(json.dumps({"written": str(out_path), "audit_mode": audit_mode}, indent=2))
         return 0
 
     res = verify_analysis_v2(
         COMPETITION_DIR,
         output_rel=args.output,
+        plan_file=args.plan,
         receipt_rel=args.receipt,
         export_id=args.export_id,
+        audit_mode=audit_mode,
     )
     print(json.dumps(res, indent=2))
     return 0

@@ -18,12 +18,12 @@ P0〜P1 の確認で判明した重要特性は以下の 3 点である。
   - P6: [selection-p6.toml](selection-p6.toml)（比較開始前に `a3d2666` で commit、勝者 `P6C`、選定記録 `outputs/selection-p6.json`）。
 - **最終 export・監査**:
   - Export ID: `F00`（勝者 `P6C`、CV OOF 512px **0.738703** / 原寸 RLE **0.738361** → 隔離ホールドアウト 512px **0.747087** / 原寸 RLE **0.746570**）。
-  - `audit_cv_run(P6C)` および `audit_export(F00)` はともに `semantic_reverified` を達成。さらにレビュー対応として `src/experiment.py` の `run_export` に、保存モデル＋臓器別閾値からローカル `test.csv` を再推論・原寸拡大・二値化・RLE 復号して `submission.csv` とマスク一致を検証するパリティ検査を追加した。
-  - エラー分析・原寸 Dice 診断・同一 checkpoint 4-way geometric TTA 診断・ドナー代理グループ単位 cluster bootstrap は [analysis_p7_v2.json](analysis_p7_v2.json) に保存し、`src/analyze.py --verify`（書き換えなし）で `analysis_reproduced` を達成した（旧 [analysis_p7.json](analysis_p7.json) も履歴証跡として保持）。ホールドアウト採点には最終選定 receipt と `F00` の存在・整合性ガードを強制している。
+  - `audit_cv_run(P6C)` および `audit_export(F00)` はともに `semantic_reverified` を達成。さらにレビュー対応として `src/experiment.py` の `run_export` に、保存モデル＋臓器別閾値からローカル `test.csv` を再推論・原寸拡大・二値化・RLE 復号して `submission.csv` とマスク一致を検証するパリティ検査を追加し、既存 `F00` に対する読み取り専用の実データ RLE パリティ診断（`id=10078`、`exact_mask_equal: true`, `mask_dice = 1.0`, 前景 1,118 画素・SHA-256 完全一致）も実施・記録した。
+  - エラー分析・原寸 Dice 診断・同一 checkpoint 4-way geometric TTA 診断・ドナー代理グループ単位 cluster bootstrap・既存 `F00` 実データ RLE パリティ診断は [analysis_p7_v3.json](analysis_p7_v3.json) に統合保存し、`src/analyze.py --verify --output analysis_p7_v3.json --historical-export-audit`（書き換えなし・`input_runs` および `parameters` 入力契約の完全再照合付き）で `analysis_reproduced` を達成した（旧 [analysis_p7.json](analysis_p7.json)・[analysis_p7_v2.json](analysis_p7_v2.json) も履歴証跡として保持）。ホールドアウト採点には `verify_selection` + `audit_export` + 候補証跡一致による意味的ガードを強制している。
 
 ## 3. 実験結果と段階的アブレーション
 
-全 9 実験の OOF Mean Dice（512px 評価グリッドおよび提出経路と同一の原寸拡大→二値化→RLE 往復評価、275 枚）と、ドナー代理グループ単位 paired cluster bootstrap 95% CI（臓器内グループ復元抽出・2,000 回）は以下の通り（数値は [analysis_p7_v2.json](analysis_p7_v2.json) から再現可能）。
+全 9 実験の OOF Mean Dice（512px 評価グリッドおよび提出経路と同一の原寸拡大→二値化→RLE 往復評価、275 枚）と、ドナー代理グループ単位 paired cluster bootstrap 95% CI（臓器内グループ復元抽出・2,000 回）は以下の通り（数値は [analysis_p7_v3.json](analysis_p7_v3.json) から再現可能）。
 
 | run | 変更点（学習条件差を含む） | OOF 512px | OOF 原寸 RLE | Cluster 95% CI (512px) | kidney | largeint. | lung | prostate | spleen |
 |---|---|---:|---:|---|---:|---:|---:|---:|---:|

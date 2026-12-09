@@ -37,7 +37,7 @@
 - [x] P4. 自力の仮説検証（`E01`〜`E05` 実施、P4 選定勝者 `E04`: 0.709505）
 - [x] P5. 上位解法の調査（Nature Communications Biology 総括論文および 1st/2nd/上位の Kaggle writeup・公開コード）
 - [x] P6. 上位解法の着眼点の再現（`P6A`〜`P6C` 3 段階アブレーション、最終勝者 `P6C`: 0.738703）
-- [x] P7. 最終評価・エラー分析（`F00` export・`semantic_reverified`・隔離ホールドアウト 0.747087・[analysis_p7_v2.json](analysis_p7_v2.json) `analysis_reproduced`）
+- [x] P7. 最終評価・エラー分析（`F00` export・`semantic_reverified`・隔離ホールドアウト 0.747087・[analysis_p7_v3.json](analysis_p7_v3.json) `analysis_reproduced`）
 - [x] P8. 知見の保存（`report.md`、`K023`・`K063` 追記、`K079` 新規作成）
 
 ## 仮説と検証結果
@@ -52,7 +52,7 @@
 
 ## 実験ログ（抜粋）
 
-詳細は `experiments.jsonl` および [analysis_p7_v2.json](analysis_p7_v2.json)（原寸 RLE Dice・cluster bootstrap・同一 checkpoint TTA 診断を含む）を参照。旧 [analysis_p7.json](analysis_p7.json) は履歴証跡として保持している。全 9 run のホールドアウト値は `experiments.jsonl` の成果物ハッシュ照合および実ファイルからの再計算で正本一致を確認済み。
+詳細は `experiments.jsonl` および [analysis_p7_v3.json](analysis_p7_v3.json)（原寸 RLE Dice・cluster bootstrap・同一 checkpoint TTA 診断・既存 `F00` 実データ RLE パリティ・臓器別/面積帯別エラー分析を統合収録）を参照。旧 [analysis_p7.json](analysis_p7.json)・[analysis_p7_v2.json](analysis_p7_v2.json) は履歴証跡として保持している。全 9 run のホールドアウト値は `experiments.jsonl` の成果物ハッシュ照合および実ファイルからの再計算で正本一致を確認済み。
 
 | run | 変更点（学習条件差を含む） | OOF 512px | OOF 原寸 RLE | Holdout 512px (参考) | Holdout 原寸 RLE (参考) | 判定 |
 |---|---|---:|---:|---:|---:|---|

@@ -81,7 +81,8 @@ def _make_synthetic_comp_dir(tmp_path: Path) -> Path:
                 mask = np.zeros((64, 64), dtype=bool)
                 r0 = 8 + (organ_idx * 5 + rep * 3) % 32
                 c0 = 10 + (donor_idx * 4) % 30
-                mask[r0 : r0 + 14, c0 : c0 + 14] = True
+                side = 10 + ((organ_idx * 3 + donor_idx + rep) % 10)
+                mask[r0 : r0 + side, c0 : c0 + side] = True
                 # 前景領域を少し明るくして学習可能にする
                 img[mask] = np.clip(img[mask].astype(np.int32) + 40, 0, 255).astype(np.uint8)
                 Image.fromarray(img, mode="RGB").save(
@@ -313,64 +314,136 @@ def test_quality_gate_v3_end_to_end_and_tamper_detection(tmp_path: Path) -> None
 
 
 def test_p1_2_holdout_gate_and_p2_5_write_verify_separation(tmp_path: Path) -> None:
-    """P1-2（選定前ホールドアウト採点拒否）と P2-5（write/verify 分離・上書き拒否）の検証。"""
+    """P1-1（意味的 receipt/export 監査）・P2-1（入力契約再照合）・P2-5（write/verify 分離・上書き拒否）。"""
     comp = _make_synthetic_comp_dir(tmp_path)
     # 選定・export 未完了時はホールドアウト分析を拒否
     with pytest.raises(ValueError, match="未確定"):
         verify_holdout_analysis_gate(
-            comp, receipt_rel="outputs/selection-test.json", export_id="F00"
+            comp,
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-test.json",
+            export_id="F00",
         )
 
     run_cv_recipe(comp, "E00")
     run_cv_recipe(comp, "E03")
     run_cv_recipe(comp, "E05")
     receipt = comp / "outputs" / "selection-test.json"
-    run_select(comp, receipt_path=receipt)
+    sel = run_select(comp, receipt_path=receipt)
 
     # receipt はあるが F00 export が未公開の場合も拒否
     with pytest.raises(ValueError, match="未公開"):
         verify_holdout_analysis_gate(
-            comp, receipt_rel="outputs/selection-test.json", export_id="F00"
+            comp,
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-test.json",
+            export_id="F00",
         )
 
-    run_export(comp, "F00", receipt_path=receipt)
-    # 完了後は --write が成功し、既存ファイルへの再書き出しは FileExistsError で拒否される
+    export_dir = run_export(comp, "F00", receipt_path=receipt)
+
+    # P1-1 negative test (a): winner だけの不完全な receipt は verify_selection で拒否
+    fake_receipt = comp / "outputs" / "selection-fake.json"
+    fake_receipt.write_text(json.dumps({"winner": sel.winner}), encoding="utf-8")
+    with pytest.raises((ValueError, KeyError)):
+        verify_holdout_analysis_gate(
+            comp,
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-fake.json",
+            export_id="F00",
+        )
+
+    # P1-1 negative test (c): 正常だが異なる選定（別 attempt r2 の正常 receipt）を F00 に指定すると拒否
+    run_cv_recipe(comp, "E00", attempt="r2")
+    run_cv_recipe(comp, "E03", attempt="r2")
+    run_cv_recipe(comp, "E05", attempt="r2")
+    alt_receipt = comp / "outputs" / "selection-r2.json"
+    run_select(comp, receipt_path=alt_receipt, attempt="r2")
+    with pytest.raises(ValueError):
+        verify_holdout_analysis_gate(
+            comp,
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-r2.json",
+            export_id="F00",
+        )
+
+    # 正常系: --write が published_contract (semantic_reverified) で成功し、既存上書きは拒否される
     out_path = write_analysis_v2(
         comp,
-        output_rel="analysis_synth_v2.json",
+        output_rel="analysis_synth_v3.json",
+        plan_file="selection.toml",
         receipt_rel="outputs/selection-test.json",
         export_id="F00",
+        audit_mode="published_contract",
         runs=("E00", "E03", "E05"),
         cache_name="synth_cache_64_v1",
         image_size=64,
         eval_size=64,
         include_same_checkpoint_tta=False,
+        include_export_rle_parity=True,
     )
     assert out_path.is_file()
     before_bytes = out_path.read_bytes()
+    doc = json.loads(before_bytes.decode("utf-8"))
+    assert doc["results"]["export_rle_mask_parity"]["all_exact_mask_equal"] is True
+
     with pytest.raises(FileExistsError):
         write_analysis_v2(
             comp,
-            output_rel="analysis_synth_v2.json",
+            output_rel="analysis_synth_v3.json",
+            plan_file="selection.toml",
             receipt_rel="outputs/selection-test.json",
             export_id="F00",
+            audit_mode="published_contract",
             runs=("E00", "E03", "E05"),
             cache_name="synth_cache_64_v1",
             image_size=64,
             eval_size=64,
             include_same_checkpoint_tta=False,
+            include_export_rle_parity=True,
         )
 
     # --verify はファイルを変更せずに analysis_reproduced を返す
     res = verify_analysis_v2(
         comp,
-        output_rel="analysis_synth_v2.json",
+        output_rel="analysis_synth_v3.json",
+        plan_file="selection.toml",
         receipt_rel="outputs/selection-test.json",
         export_id="F00",
+        audit_mode="published_contract",
         include_same_checkpoint_tta=False,
+        include_export_rle_parity=True,
     )
     assert res["level"] == "analysis_reproduced"
     assert out_path.read_bytes() == before_bytes
+
+    # P2-1 negative test: 集計結果は同一のまま manifest の parameters 入力契約ハッシュだけ改変すると --verify が失敗
+    tampered_path = comp / "analysis_synth_tampered.json"
+    tampered_doc = json.loads(before_bytes.decode("utf-8"))
+    tampered_doc["parameters"]["cache_manifest_sha256"] = "0" * 64
+    tampered_path.write_text(json.dumps(tampered_doc, indent=2), encoding="utf-8")
+    with pytest.raises(ValueError, match="parameters"):
+        verify_analysis_v2(
+            comp,
+            output_rel="analysis_synth_tampered.json",
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-test.json",
+            export_id="F00",
+            audit_mode="published_contract",
+            include_same_checkpoint_tta=False,
+            include_export_rle_parity=True,
+        )
+
+    # P1-1 negative test (b): F00 の登録済み成果物 (submission.csv) を改変するとホールドアウト分析ガードが拒否
+    sub_path = export_dir / "submission.csv"
+    sub_path.write_text(sub_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        verify_holdout_analysis_gate(
+            comp,
+            plan_file="selection.toml",
+            receipt_rel="outputs/selection-test.json",
+            export_id="F00",
+        )
 
 
 def test_p3_3_invalid_submission_id_and_thresholds_rejected(tmp_path: Path) -> None:

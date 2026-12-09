@@ -31,4 +31,4 @@ Fold 2 でも境界誤分類率は18.58%から15.32%に下がった。境界外�
 
 [#080 のレポート](../competitions/080-uw-madison-gi-tract-image-segmentation/report.md) の E00 と E03。
 
-[#078 のレポート](../competitions/078-hubmap-organ-segmentation/report.md) の E00 → E01、E04 → P6A、および [analysis_p7_v2.json](../competitions/078-hubmap-organ-segmentation/analysis_p7_v2.json)。
+[#078 のレポート](../competitions/078-hubmap-organ-segmentation/report.md) の E00 → E01、E04 → P6A、および [analysis_p7_v3.json](../competitions/078-hubmap-organ-segmentation/analysis_p7_v3.json)。

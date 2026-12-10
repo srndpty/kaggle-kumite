@@ -19,6 +19,8 @@ Fold 2 でも境界誤分類率は18.58%から15.32%に下がった。境界外�
 
 ## 適用条件
 
+#079 の腎組織の微小血管では、スライド単位の 2-fold と更新回数を固定し、Mask R-CNN の入力を 384 px から 512 px に上げると、プール AP@0.60 が 0.08777 から 0.11415 に上がり、両スライドで改善した。100 px² 未満の正解 27 件では見逃しが 27 件から 26 件に減った一方、この面積帯の過検出は 911 件から 3,051 件に増えた。局所の境界誤差と血管幅は計測していない。高解像度化の全体改善と、最小面積帯の改善は分けて評価する必要がある。
+
 通常版画像を使用し、車両単位３ fold の小型 U-Net を同じ更新回数で学習した。評価は元解像度で行い、全体 Dice と境界周辺の画素誤分類率を測った。
 
 ## 未検証
@@ -32,3 +34,5 @@ Fold 2 でも境界誤分類率は18.58%から15.32%に下がった。境界外�
 [#080 のレポート](../competitions/080-uw-madison-gi-tract-image-segmentation/report.md) の E00 と E03。
 
 [#078 のレポート](../competitions/078-hubmap-organ-segmentation/report.md) の E00 → E01、E04 → P6A、および [analysis_p7_v3.json](../competitions/078-hubmap-organ-segmentation/analysis_p7_v3.json)。
+
+[#079 のレポート](../competitions/079-hubmap-hacking-the-human-vasculature/report.md) の E00-r3 → E01、および [解像度比較の集計証跡](../competitions/079-hubmap-hacking-the-human-vasculature/analysis-resolution.json)。

@@ -12,6 +12,13 @@
 
 公式メタデータ上の Dataset 1 はスライド 1 の 270 タイルとスライド 2 の 152 タイルから成る。片方のスライド全体を検証にする 2-fold を使う。Dataset 2 を加える場合も、同じ検証スライドに由来するタイルは学習に含めない。採点対象は検証側 Dataset 1 の `blood_vessel` インスタンス。
 
+| 検証スライド | 血管 | unsure | 血管面積の中央値 |
+| --- | ---: | ---: | ---: |
+| 1 | 1,182 | 489 | 2,403.5 px² |
+| 2 | 2,316 | 383 | 694 px² |
+
+アノテーションのある 1,633 タイルで、同一スライド・同一座標の重複は 0 件、RGB にデコードした画素配列の完全一致は 0 件だった。近接タイルの情報が混ざらないように元スライド全体で分ける。スライド 2 では血管が小さく密なため、全体 AP とスライド別 AP の両方を見る。
+
 | レシピ | 基準からの変更 | 事前仮説 |
 | --- | --- | --- |
 | E00 | COCO 初期化 Mask R-CNN、384 px、Dataset 1 | 比較基準 |
@@ -21,12 +28,31 @@
 
 全候補で seed 42、同一分割と更新ステップ数を使う。候補順は `selection.toml` に固定し、AP が完全に同点ならその順を優先する。
 
+初回 `E00` はバッチ正規化の epsilon を 0 にした実装で非有限損失を検出した。Torchvision の既定 epsilon に統一した `E00-r2` は分割検査の証跡と入力ハッシュの結び付けが不足し、公開時に拒否された。証跡を修正した `E00-r3` から CV を公開した。各 fold はバッチ 2 で 300 ステップ学習する。
+
+## 再現手順
+
+CUDA 環境と Torchvision の COCO 初期重みを使う。初期重みは Torch のチェックポイントディレクトリに置く。実行前にコード内の固定 SHA-256 と照合される。[初期重み](https://download.pytorch.org/models/maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth)
+
+```powershell
+dev download 79
+$s = "competitions/079-hubmap-hacking-the-human-vasculature/src"
+$env:OMP_NUM_THREADS = "4"
+$env:MKL_NUM_THREADS = "4"
+uv run python "$s/experiment.py" audit
+uv run python "$s/experiment.py" cv --recipe E00 --attempt r3
+uv run python "$s/experiment.py" cv --recipe E01
+uv run python "$s/experiment.py" cv --recipe E02
+uv run python "$s/experiment.py" cv --recipe E03
+uv run python "$s/experiment.py" select
+```
+
 ## 進捗
 
 - [x] P0. ダミー提出の採点
-- [ ] P1. 全学習画像での EDA、重複・座標監査
-- [ ] P2. 分割の証跡と Quality Gate v3 の確定
-- [ ] P3. Baseline CV
+- [x] P1. ラベル付きタイルでの EDA、重複・座標監査
+- [x] P2. スライド分割と Quality Gate v3 の事前確定
+- [x] P3. Baseline CV
 - [ ] P4. 事前仮説の比較実験
 - [ ] P5–P6. 上位解法の調査と追加検証
 - [ ] P7–P8. 最終提出、エラー分析、報告書と知見カード

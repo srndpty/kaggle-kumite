@@ -1,0 +1,296 @@
+"""確定した選定記録から全量学習し、非公開 Kaggle 提出の成果物を作る。"""
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+import torch
+from experiment import (
+    DATA,
+    REPO,
+    ROOT,
+    WEIGHTS,
+    WEIGHTS_SHA,
+    assessor,
+    audit_input,
+    selection_plan,
+    source_spec,
+)
+from submit_tiles import (
+    COLUMNS,
+    load_checkpoint,
+    test_images,
+    validate_submission,
+    write_submission,
+)
+from tiles import VALID_SLIDES, split_tiles
+from vessel_model import RECIPES, SEED, make_model, train
+
+from kumite.contracts import (
+    ArtifactContract,
+    CheckRecorder,
+    JsonSchema,
+    TableSchema,
+    ValidatorContract,
+)
+from kumite.experiments import ExperimentRecord
+from kumite.provenance import file_sha256
+from kumite.quality_gates import SourceSpec, publish_export, verify_export, verify_selection
+from kumite.runs import RunStore
+
+SLUG = "hubmap-hacking-the-human-vasculature"
+MODEL = "vessels.pt"
+SCRIPT = "submission.py"
+SUBMISSION = "submission.csv"
+MODULES = ("metric", "tiles", "vessel_model", "submit_tiles")
+
+
+def script_text(recipe: dict[str, object], digest: str) -> str:
+    modules = {
+        name: Path(__file__).with_name(f"{name}.py").read_text(encoding="utf-8") for name in MODULES
+    }
+    return f"""from pathlib import Path
+import hashlib
+import sys
+from types import ModuleType
+
+for name, source in {modules!r}.items():
+    module = ModuleType(name)
+    sys.modules[name] = module
+    exec(compile(source, name + '.py', 'exec'), module.__dict__)
+
+from submit_tiles import load_checkpoint, test_images, validate_submission, write_submission
+from vessel_model import Recipe
+
+def run(data, checkpoint, output):
+    if hashlib.sha256(checkpoint.read_bytes()).hexdigest() != {digest!r}:
+        raise ValueError('Checkpoint fingerprint differs')
+    images = test_images(data)
+    model = load_checkpoint(checkpoint, Recipe(**{recipe!r}))
+    write_submission(model, images, output)
+    validate_submission(output, images)
+
+if __name__ == '__main__':
+    sample, = (
+        path for path in Path('/kaggle/input').rglob('sample_submission.csv')
+        if (path.parent / 'test').is_dir()
+    )
+    checkpoint, = Path('/kaggle/input').rglob({MODEL!r})
+    run(sample.parent, checkpoint, Path('/kaggle/working/submission.csv'))
+"""
+
+
+def validate_state(path: Path) -> dict[str, str]:
+    state = torch.load(path, weights_only=True, map_location="cpu")
+    if (
+        not isinstance(state, dict)
+        or not state
+        or not all(
+            isinstance(key, str)
+            and isinstance(value, torch.Tensor)
+            and bool(torch.isfinite(value).all())
+            for key, value in state.items()
+        )
+    ):
+        raise ValueError("保存したモデルの状態が不正です")
+    return {"sha256": file_sha256(path)}
+
+
+def validate_script(path: Path) -> dict[str, str]:
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    return {"sha256": file_sha256(path)}
+
+
+def export(run_id: str, owner: str) -> Path:
+    tiles, data_hash, split_hash = audit_input()
+    store = RunStore(ROOT)
+    assess = assessor(tiles, data_hash, split_hash)
+    plan = selection_plan()
+    receipt = ROOT / "outputs" / "selection.json"
+    selected = verify_selection(store, plan, receipt, assess)
+    recipe = RECIPES[selected.winner.split("-")[0]]
+    base_source = source_spec(recipe, data_hash, split_hash)
+    export_files = tuple(
+        (ROOT / "src" / f"{name}.py").relative_to(REPO).as_posix()
+        for name in ("submit_tiles", "export_vessels")
+    )
+    validation_source = SourceSpec(
+        REPO,
+        (*base_source.files, *export_files),
+        {"schema": "vasculature-export-v1"},
+        import_roots=base_source.import_roots,
+    )
+    images = test_images(DATA)
+    weight_dataset = f"{owner}/kumite-079-weights-{run_id.lower()}"
+    kernel_id = f"{owner}/kumite-079-final-{run_id.lower()}"
+    training = [tile for tile in tiles if tile.dataset == 1 or recipe.include_dataset2]
+
+    def write(directory: Path, winner: ExperimentRecord) -> None:
+        if winner.run_id != selected.winner or file_sha256(WEIGHTS) != WEIGHTS_SHA:
+            raise ValueError("選定記録または COCO 重みに不一致があります")
+        torch.manual_seed(SEED)
+        model = train(make_model(recipe, pretrained=WEIGHTS), DATA, training, recipe)
+        checkpoint = directory / MODEL
+        torch.save(
+            {key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint
+        )
+        write_submission(model, images, directory / SUBMISSION)
+        (directory / SCRIPT).write_text(
+            script_text(asdict(recipe), file_sha256(checkpoint)),
+            encoding="utf-8",
+        )
+        metadata = {
+            "id": kernel_id,
+            "title": f"Kumite 079 final {run_id}",
+            "code_file": SCRIPT,
+            "language": "python",
+            "kernel_type": "script",
+            "is_private": True,
+            "enable_gpu": True,
+            "enable_internet": False,
+            "competition_sources": [SLUG],
+            "dataset_sources": [weight_dataset],
+            "kernel_sources": [],
+        }
+        (directory / "kernel-metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+        (directory / "dataset-metadata.json").write_text(
+            json.dumps(
+                {
+                    "id": weight_dataset,
+                    "title": f"Kumite 079 weights {run_id}",
+                    "licenses": [{"name": "other"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def validate(directory: Path) -> None:
+        validate_submission(directory / SUBMISSION, images)
+        kernel = json.loads((directory / "kernel-metadata.json").read_text(encoding="utf-8"))
+        if (
+            kernel["id"],
+            kernel["dataset_sources"],
+            kernel["is_private"],
+            kernel["enable_internet"],
+        ) != (kernel_id, [weight_dataset], True, False):
+            raise ValueError("Kaggle の提出メタデータが不正です")
+
+    def check_outputs(directory: Path, recorder: CheckRecorder) -> None:
+        checkpoint = directory / MODEL
+        checkpoint_sha = file_sha256(checkpoint)
+        recorder.register_asset_hashes({"checkpoint": checkpoint_sha})
+        for slide in VALID_SLIDES:
+            split_tiles(tiles, slide, include_dataset2=recipe.include_dataset2)
+        recorder.run(
+            "split_wsi_disjoint",
+            kind="invariant",
+            boundary="prepare",
+            subject_hashes={"data_hash": data_hash, "split_sha256": split_hash},
+            check=lambda: {"validation_slides": list(VALID_SLIDES)},
+        )
+        model = load_checkpoint(checkpoint, recipe)
+        recorder.run(
+            "model_load",
+            kind="invariant",
+            boundary="model_load",
+            subject_hashes={"checkpoint_sha256": checkpoint_sha},
+            check=lambda: {"model_parameters": len(model.state_dict())},
+        )
+        with TemporaryDirectory() as temp:
+            local_reload = Path(temp) / "local.csv"
+            notebook_replay = Path(temp) / "kaggle.csv"
+            write_submission(model, images, local_reload)
+            recorder.run(
+                "pre_postprocess",
+                kind="invariant",
+                boundary="pre_postprocess",
+                subject_hashes={"checkpoint_sha256": checkpoint_sha},
+                check=lambda: {"validated_tiles": len(images)},
+            )
+            # 同じスクリプトを別プロセスで読み込む代わりに、新しい名前空間から組み込み入口を呼ぶ。
+            module_names = sys.modules
+            original = {name: module_names.get(name) for name in MODULES}
+            namespace: dict[str, object] = {"__name__": "kaggle_sample_replay"}
+            try:
+                exec(compile((directory / SCRIPT).read_bytes(), SCRIPT, "exec"), namespace)
+                replay = namespace["run"]
+                if not callable(replay):
+                    raise ValueError("Kaggle スクリプトの実行入口がありません")
+                replay(DATA, checkpoint, notebook_replay)
+            finally:
+                for name, module in original.items():
+                    if module is None:
+                        module_names.pop(name, None)
+                    else:
+                        module_names[name] = module
+            reference = np.frombuffer((directory / SUBMISSION).read_bytes(), dtype=np.uint8)
+            if local_reload.read_bytes() != notebook_replay.read_bytes():
+                raise ValueError("ローカル推論と Kaggle スクリプトの出力が一致しません")
+            recorder.verify_parity(
+                "export_reload",
+                boundary="export_reload",
+                left=reference,
+                right=np.frombuffer(notebook_replay.read_bytes(), dtype=np.uint8),
+                left_label="training_model_csv",
+                right_label="reloaded_kaggle_script_csv",
+                atol=0.0,
+                rtol=0.0,
+                subject_paths={"checkpoint": checkpoint, "sample_output": directory / SUBMISSION},
+            )
+
+    contract = ArtifactContract(
+        rules={
+            MODEL: ValidatorContract("vessels_checkpoint_v1", validation_source, validate_state),
+            SCRIPT: ValidatorContract("vessels_script_v1", validation_source, validate_script),
+            SUBMISSION: TableSchema(
+                columns=tuple(COLUMNS),
+                id_column="id",
+                expected_ids=[image.stem for image in images],
+                expected_rows=len(images),
+            ),
+            "kernel-metadata.json": JsonSchema(
+                required_keys=("id", "code_file", "dataset_sources")
+            ),
+            "dataset-metadata.json": JsonSchema(required_keys=("id", "licenses")),
+        },
+        roles={MODEL: "model"},
+    )
+    path = publish_export(
+        store,
+        run_id,
+        plan=plan,
+        receipt=receipt,
+        assess=assess,
+        source=base_source,
+        write=write,
+        required_outputs=(
+            MODEL,
+            SCRIPT,
+            SUBMISSION,
+            "kernel-metadata.json",
+            "dataset-metadata.json",
+        ),
+        validate_outputs=validate,
+        export_files=export_files,
+        check_outputs=check_outputs,
+        artifact_contract=contract,
+    )
+    verify_export(
+        RunStore(ROOT / "outputs" / "exports"),
+        run_id,
+        artifact_contract=contract,
+        require_level="semantic_reverified",
+    )
+    return path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("owner")
+    parser.add_argument("--run-id", default="F00")
+    args = parser.parse_args()
+    print(export(args.run_id, args.owner))

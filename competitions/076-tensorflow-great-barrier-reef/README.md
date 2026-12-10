@@ -29,9 +29,17 @@
 
 ## 再現
 
-CUDA 環境で実行する。公式アーカイブ、個別の `train.csv`、公式サンプルと COCO 初期重みを `data/` に置く。初期重みの SHA-256 はコードに固定している。[初期重み](https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth)
+CUDA 環境で実行する。画像は公式 ZIP から読み込む。ZIP を展開後に削除する `dev download` の代わりに Kaggle CLI でアーカイブを取得し、別途取得した 4 ファイルを入力に使う。初期重みの SHA-256 はコードに固定している。[初期重み](https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth)
 
 ```powershell
+$d = "competitions/076-tensorflow-great-barrier-reef/data"
+kaggle competitions download -c tensorflow-great-barrier-reef -p $d
+foreach ($file in @("train.csv", "test.csv", "example_test.npy", "example_sample_submission.csv")) {
+    kaggle competitions download -c tensorflow-great-barrier-reef -f $file -p $d
+    if ($LASTEXITCODE) { throw "Failed to download $file" }
+}
+curl.exe -fL https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth -o "$d/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth"
+
 $s = "competitions/076-tensorflow-great-barrier-reef/src"
 uv run python "$s/audit.py" --holdout
 uv run python "$s/experiment.py" cv --recipe E00 --attempt r2

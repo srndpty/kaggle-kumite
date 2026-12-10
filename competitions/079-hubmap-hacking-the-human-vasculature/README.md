@@ -61,9 +61,23 @@ uv run python "$s/experiment.py" select --phase p6
 
 ## 最終提出の再現
 
+P6 の選定後、`uv run python "$s/export_vessels.py" <Kaggleユーザー名> --run-id F01 --kaggle-cpu` で最終モデルを書き出す。CV では比較のため各 fold の更新回数を 300 に固定した。最終学習では選定された Dataset 1・2 の 1,633 タイルを少なくとも一巡するよう、バッチ 2 で 817 回更新する。学習は CUDA、提出時の推論は CPU で行う。学習条件と重みのハッシュは `training.json` に記録する。
+
+F01 の出力先は `outputs/exports/outputs/runs/F01/`。重みを非公開 Dataset に登録してから、同じ出力先のスクリプトとメタデータで非公開 Notebook を実行する。公開サンプルを検査し、実行完了した版を `Kumite 079 F01 final` として提出する。
+
+F01 の版 1 は採点完了。Public AP は **0.316**、Private AP は **0.248**。比較結果とサイズ別エラーは [レポート](report.md) にまとめた。
+
+```powershell
+uv run python "$s/analyze_vessels.py" S00 --export-id F01 --late-csv "competitions/079-hubmap-hacking-the-human-vasculature/outputs/late-F01.csv"
+```
+
+### 予備提出の経緯
+
 P6 の保存 OOF から選定を確定してから `uv run python "$s/export_vessels.py" <Kaggleユーザー名> --run-id F00-r2` を実行する。出力先は `outputs/exports/outputs/runs/F00-r2/`。初回 `F00` は再読込検査の対象に提出スクリプトのハッシュを含めていなかったため公開時に拒否され、証跡を修正して `F00-r2` を公開した。
 
 `vessels.pt` と `dataset-metadata.json` をまとめて非公開 Kaggle Dataset に登録する。続いて `submission.py` と `kernel-metadata.json` をまとめて非公開 Kaggle Notebook として登録する。公開サンプル CSV を検査し、実行が完了した版を指定して `kaggle competitions submit hubmap-hacking-the-human-vasculature -k <Notebook ID> -v <版> -f submission.csv -m 'Kumite 079 F00-r2 final'` で採点する。
+
+GPU 実行が待機列にとどまる場合は、`uv run python "$s/export_vessels.py" <Kaggleユーザー名> --run-id F00-cpu --cpu-from F00-r2` で CPU 版を別に検証できる。この操作は選定と元 export を再照合し、同じ SHA-256 の重みを再利用する。CPU 版の Notebook は元の非公開 Dataset に接続する。
 
 ## 進捗
 
@@ -74,4 +88,4 @@ P6 の保存 OOF から選定を確定してから `uv run python "$s/export_ves
 - [x] P4. 事前仮説の比較実験
 - [x] P5. 上位解法を2件調査
 - [x] P6. 回転拡張の追加検証
-- [ ] P7–P8. 最終提出、エラー分析、報告書と知見カード
+- [x] P7–P8. 最終提出、エラー分析、報告書と知見カード

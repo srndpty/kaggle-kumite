@@ -81,6 +81,8 @@ def analyze(
             name: exported.artifacts[name]
             for name in ("export_evidence.json", "submission.py", "vessels.pt")
         }
+        if "training.json" in exported.artifacts:
+            inputs[f"export:{export_id}"]["training.json"] = exported.artifacts["training.json"]
         with late_csv.open(newline="", encoding="utf-8") as stream:
             (row,) = csv.DictReader(stream)
         public, private = float(row["publicScore"]), float(row["privateScore"])

@@ -2,13 +2,16 @@
 
 import argparse
 import json
+import shutil
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import submit_tiles
 import torch
+import vessel_model
 from experiment import (
     DATA,
     REPO,
@@ -51,10 +54,19 @@ SUBMISSION = "submission.csv"
 MODULES = ("metric", "tiles", "vessel_model", "submit_tiles")
 
 
-def script_text(recipe: dict[str, object], digest: str) -> str:
+def script_text(recipe: dict[str, object], digest: str, *, cpu: bool) -> str:
     modules = {
         name: Path(__file__).with_name(f"{name}.py").read_text(encoding="utf-8") for name in MODULES
     }
+    device_setup = ""
+    if cpu:
+        device_setup = """
+import torch
+import submit_tiles
+import vessel_model
+
+vessel_model.DEVICE = submit_tiles.DEVICE = torch.device('cpu')
+"""
     return f"""from pathlib import Path
 import hashlib
 import sys
@@ -67,7 +79,7 @@ for name, source in {modules!r}.items():
 
 from submit_tiles import load_checkpoint, test_images, validate_submission, write_submission
 from vessel_model import Recipe
-
+{device_setup}
 def run(data, checkpoint, output):
     if hashlib.sha256(checkpoint.read_bytes()).hexdigest() != {digest!r}:
         raise ValueError('Checkpoint fingerprint differs')
@@ -107,7 +119,9 @@ def validate_script(path: Path) -> dict[str, str]:
     return {"sha256": file_sha256(path)}
 
 
-def export(run_id: str, owner: str) -> Path:
+def export(
+    run_id: str, owner: str, *, cpu_from: str | None = None, kaggle_cpu: bool = False
+) -> Path:
     tiles, data_hash, split_hash = audit_input()
     store = RunStore(ROOT)
     assess = assessor(tiles, data_hash, split_hash)
@@ -118,6 +132,7 @@ def export(run_id: str, owner: str) -> Path:
         raise ValueError("選定候補にない run ID です")
     recipe = recipe_config(expected_winner.split("-")[0], "p6")
     base_source = source_spec(recipe, data_hash, split_hash, phase="p6")
+    export_store = RunStore(ROOT / "outputs" / "exports")
     export_files = tuple(
         (ROOT / "src" / f"{name}.py").relative_to(REPO).as_posix()
         for name in ("submit_tiles", "export_vessels")
@@ -132,19 +147,70 @@ def export(run_id: str, owner: str) -> Path:
     weight_dataset = f"{owner}/kumite-079-weights-{run_id.lower()}"
     kernel_id = f"{owner}/kumite-079-final-{run_id.lower()}"
     training = [tile for tile in tiles if tile.dataset == 1 or recipe.include_dataset2]
+    cpu = kaggle_cpu or cpu_from is not None
+    full_steps = max(vessel_model.STEPS, (len(training) + 1) // 2)
+    original: Path | None = None
+    original_sha = ""
+    if cpu_from is not None:
+        prior = verify_export(export_store, cpu_from)
+        original = export_store.artifact_path(cpu_from, MODEL)
+        original_sha = prior.artifacts[MODEL]
+        original_selection = json.loads(
+            original.with_name("selection.json").read_text(encoding="utf-8")
+        )
+        if (
+            prior.data_hash != data_hash
+            or prior.split_hash != split_hash
+            or prior.params != dict(base_source.settings)
+            or original_selection["winner"] != expected_winner
+        ):
+            raise ValueError("CPU 用に再利用する export と現在の選定・学習契約が一致しません")
+        dataset = json.loads(
+            original.with_name("dataset-metadata.json").read_text(encoding="utf-8")
+        )
+        weight_dataset = dataset["id"]
+        vessel_model.DEVICE = submit_tiles.DEVICE = torch.device("cpu")
 
     def write(directory: Path, winner: ExperimentRecord) -> None:
-        if winner.run_id != expected_winner or file_sha256(WEIGHTS) != WEIGHTS_SHA:
-            raise ValueError("選定記録または COCO 重みに不一致があります")
-        torch.manual_seed(SEED)
-        model = train(make_model(recipe, pretrained=WEIGHTS), DATA, training, recipe)
+        if winner.run_id != expected_winner:
+            raise ValueError("選定記録に不一致があります")
         checkpoint = directory / MODEL
-        torch.save(
-            {key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint
+        if original is None:
+            if file_sha256(WEIGHTS) != WEIGHTS_SHA:
+                raise ValueError("COCO 初期重みに不一致があります")
+            torch.manual_seed(SEED)
+            cv_steps = vessel_model.STEPS
+            try:
+                vessel_model.STEPS = full_steps
+                model = train(make_model(recipe, pretrained=WEIGHTS), DATA, training, recipe)
+            finally:
+                vessel_model.STEPS = cv_steps
+            torch.save(
+                {key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint
+            )
+        else:
+            shutil.copyfile(original, checkpoint)
+            if file_sha256(checkpoint) != original_sha:
+                raise ValueError("CPU 用に再利用したチェックポイントのハッシュが一致しません")
+        if cpu:
+            vessel_model.DEVICE = submit_tiles.DEVICE = torch.device("cpu")
+        model = load_checkpoint(checkpoint, recipe)
+        if original is None:
+            print(f"全量学習: {len(training)} タイル、{full_steps} 更新", flush=True)
+        (directory / "training.json").write_text(
+            json.dumps(
+                {
+                    "eligible_tiles": len(training),
+                    "optimizer_steps": full_steps if original is None else None,
+                    "checkpoint_sha256": file_sha256(checkpoint),
+                    "reused_export": cpu_from,
+                }
+            ),
+            encoding="utf-8",
         )
         write_submission(model, images, directory / SUBMISSION)
         (directory / SCRIPT).write_text(
-            script_text(asdict(recipe), file_sha256(checkpoint)),
+            script_text(asdict(recipe), file_sha256(checkpoint), cpu=cpu),
             encoding="utf-8",
         )
         metadata = {
@@ -154,7 +220,7 @@ def export(run_id: str, owner: str) -> Path:
             "language": "python",
             "kernel_type": "script",
             "is_private": True,
-            "enable_gpu": True,
+            "enable_gpu": not cpu,
             "enable_internet": False,
             "competition_sources": [SLUG],
             "dataset_sources": [weight_dataset],
@@ -264,6 +330,14 @@ def export(run_id: str, owner: str) -> Path:
                 required_keys=("id", "code_file", "dataset_sources")
             ),
             "dataset-metadata.json": JsonSchema(required_keys=("id", "licenses")),
+            "training.json": JsonSchema(
+                required_keys=(
+                    "eligible_tiles",
+                    "optimizer_steps",
+                    "checkpoint_sha256",
+                    "reused_export",
+                )
+            ),
         },
         roles={MODEL: "model"},
     )
@@ -281,6 +355,7 @@ def export(run_id: str, owner: str) -> Path:
             SUBMISSION,
             "kernel-metadata.json",
             "dataset-metadata.json",
+            "training.json",
         ),
         validate_outputs=validate,
         export_files=export_files,
@@ -288,7 +363,7 @@ def export(run_id: str, owner: str) -> Path:
         artifact_contract=contract,
     )
     verify_export(
-        RunStore(ROOT / "outputs" / "exports"),
+        export_store,
         run_id,
         artifact_contract=contract,
         require_level="semantic_reverified",
@@ -300,5 +375,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("owner")
     parser.add_argument("--run-id", default="F00")
+    parser.add_argument(
+        "--cpu-from", help="同じ選定済みチェックポイントを使う CPU 版の元 export ID"
+    )
+    parser.add_argument("--kaggle-cpu", action="store_true", help="学習後の推論を CPU で実行する")
     args = parser.parse_args()
-    print(export(args.run_id, args.owner))
+    print(export(args.run_id, args.owner, cpu_from=args.cpu_from, kaggle_cpu=args.kaggle_cpu))

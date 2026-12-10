@@ -1,0 +1,3 @@
+candidates = ["S00", "S01"]
+tolerance = 0.0
+p4_winner = "E02"

@@ -17,6 +17,8 @@ Fold 2 でも境界誤分類率は18.58%から15.32%に下がった。境界外�
 
 #078 の病理組織切片（主に 3000×3000、ドナー代理グループ 5-fold、512px 評価グリッドおよび原寸 RLE 評価）では、事前学習エンコーダ U-Net の入力を 512×512 から 768×768 に引き上げると、`resnet34`（E00 → E01）で OOF Mean Dice が 0.66517 → 0.69072（+0.02555、5/5 fold 改善、cluster 95% CI `[+0.01158, +0.04106]`、原寸 RLE も +0.02557）、`convnext_small`（E04 → P6A）でも 0.70950 → 0.73079（+0.02128、5/5 fold 改善、cluster 95% CI `[+0.00833, +0.03295]`、原寸 RLE も +0.02128）と大幅に改善した。面積帯別では小面積帯（`small_fg`）の改善が最大（`E00` 0.5216 → `E01` 0.5647、+0.0431）。臓器別では、`resnet34` の 768px 化で `spleen` が −0.0571 低下した一方、`convnext_small` の 768px 化では `spleen` が +0.0119 改善し逆に `lung` が −0.0113 低下しており、高解像度化の効果はバックボーンと対象臓器の組み合わせに依存する。なお、#078 の 768px 化では GPU メモリ制約のため `batch_size` を 8 → 4 へ半減しており（更新ステップ数約 2 倍・BN 統計変化）、解像度単独の純粋な因果効果ではなく学習条件変更との交絡を含む（受容野差による説明は仮説に留まる）。
 
+#079 の腎組織の微小血管では、スライド単位の 2-fold と更新回数を固定し、Mask R-CNN の入力を 384 px から 512 px に上げると、プール AP@0.60 が 0.08777 から 0.11415 に上がり、両スライドで改善した。100 px² 未満の正解 27 件では見逃しが 27 件から 26 件に減った一方、この面積帯の過検出は 911 件から 3,051 件に増えた。局所の境界誤差と血管幅は計測していない。高解像度化の全体改善と、最小面積帯の改善は分けて評価する必要がある。
+
 ## 適用条件
 
 通常版画像を使用し、車両単位３ fold の小型 U-Net を同じ更新回数で学習した。評価は元解像度で行い、全体 Dice と境界周辺の画素誤分類率を測った。
@@ -32,3 +34,5 @@ Fold 2 でも境界誤分類率は18.58%から15.32%に下がった。境界外�
 [#080 のレポート](../competitions/080-uw-madison-gi-tract-image-segmentation/report.md) の E00 と E03。
 
 [#078 のレポート](../competitions/078-hubmap-organ-segmentation/report.md) の E00 → E01、E04 → P6A、および [analysis_p7_v3.json](../competitions/078-hubmap-organ-segmentation/analysis_p7_v3.json)。
+
+[#079 のレポート](../competitions/079-hubmap-hacking-the-human-vasculature/report.md) の E00-r3 → E01、および [解像度比較の集計証跡](../competitions/079-hubmap-hacking-the-human-vasculature/analysis-resolution.json)。

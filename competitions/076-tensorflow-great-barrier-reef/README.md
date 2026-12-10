@@ -27,6 +27,10 @@
 | E02 | 1 バッチに陽性と空フレームを 1 枚ずつ入れる | 空フレームの誤検出が減る |
 | E03 | 直前の実検出を 1 フレーム補完に使う | 単発の見逃しが減る |
 
+## 最終結果
+
+E01-final を選定した。全 OOF F2 は 0.284087、隔離動画 0 のローカル F2 は 0.308859。結果の詳細と証跡は [実験報告](report.md) と [AnalysisManifest](analysis-final.json) にまとめた。
+
 ## 再現
 
 CUDA 環境で実行する。画像は公式 ZIP から読み込む。ZIP を展開後に削除する `dev download` の代わりに Kaggle CLI でアーカイブを取得し、別途取得した 4 ファイルを入力に使う。初期重みの SHA-256 はコードに固定している。[初期重み](https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth)
@@ -48,4 +52,17 @@ uv run python "$s/experiment.py" cv --recipe E02
 uv run python "$s/experiment.py" cv --recipe E03
 uv run python "$s/experiment.py" verify
 uv run python "$s/experiment.py" select
+```
+
+P6 の再学習と最終評価は、同じ作業ツリーで続ける。
+
+```powershell
+uv run python "$s/experiment.py" cv --phase p6 --recipe E00 --attempt final
+uv run python "$s/experiment.py" cv --phase p6 --recipe E01 --attempt final
+uv run python "$s/experiment.py" cv --phase p6 --recipe E04 --attempt final
+uv run python "$s/experiment.py" verify --phase p6
+uv run python "$s/experiment.py" select --phase p6
+uv run python "$s/export_reef.py" export --run-id final
+uv run python "$s/export_reef.py" verify --run-id final
+uv run python "$s/analyze_reef.py" E00-r2 E01 E02 E03 E00-final E01-final E04-final --export-id final --output "competitions/076-tensorflow-great-barrier-reef/analysis-final.json"
 ```

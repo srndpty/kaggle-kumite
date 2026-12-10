@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from audit import COMP, Annotation
-from evaluation import Detection, detection_counts, f2_score, iou, matched_labels
+from evaluation import Detection, PreviousFrame, detection_counts, f2_score, iou, matched_labels
 from experiment import (
     ANNOTATIONS,
     ARCHIVE,
@@ -61,6 +61,30 @@ def diagnostics(
     }
 
 
+def compare_carry(
+    annotations: Sequence[Annotation],
+    predictions: list[tuple[str, list[Detection]]],
+) -> dict[str, object]:
+    frames = {row.image_id: row.frame for row in annotations}
+    continuation = PreviousFrame()
+    replayed = [
+        (key, list(continuation.update(frames[key], observed))) for key, observed in predictions
+    ]
+    groups = {
+        str(video): [row for row in annotations if row.frame.video == video]
+        for video in sorted({row.frame.video for row in annotations})
+    }
+    groups["all"] = list(annotations)
+    by_video: dict[str, object] = {}
+    for group, rows in groups.items():
+        ids = {row.image_id for row in rows}
+        by_video[group] = {
+            "base": diagnostics(rows, [item for item in predictions if item[0] in ids]),
+            "carry": diagnostics(rows, [item for item in replayed if item[0] in ids]),
+        }
+    return by_video
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_ids", nargs="+")
@@ -94,6 +118,11 @@ def main() -> None:
             "fold_f2": record.fold_scores,
             **diagnostics(valid_rows, read_predictions(store.artifact_path(run_id, OOF))),
         }
+    if "E00-r2" not in inputs:
+        raise ValueError("E00-r2 is required for the fixed-detection carry replay")
+    results["carry_only_replay"] = compare_carry(
+        valid_rows, read_predictions(store.artifact_path("E00-r2", OOF))
+    )
     export(args.export_id, verify_only=True)
     exports = RunStore(OUT / "exports")
     exported = exports.record(args.export_id)

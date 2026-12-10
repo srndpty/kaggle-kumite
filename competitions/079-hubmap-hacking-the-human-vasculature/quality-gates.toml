@@ -1,0 +1,13 @@
+version = 3
+
+[v3]
+task_family = "vision"
+uses_external_assets = false
+uses_pretrained_model = true
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = ["split_wsi_disjoint"]

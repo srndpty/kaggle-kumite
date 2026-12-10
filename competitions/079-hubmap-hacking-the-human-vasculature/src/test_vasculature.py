@@ -3,10 +3,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from experiment import read_oof
 from metric import Detection, average_precision, decode_bitmap, encode_bitmap, rank_matches
+from PIL import Image
 from submit_tiles import validate_submission
 from tiles import Tile, split_tiles, validate_split
+from vessel_model import check_raw_head, sample
 
 SAMPLE = "eNoLTDAwyrM3yI/PMwcAE94DZA=="
 
@@ -71,3 +74,22 @@ def test_oof_rejects_duplicate_or_dropped_tile(tmp_path: Path) -> None:
     path.write_text(json.dumps([row, row]), encoding="utf-8")
     with pytest.raises(ValueError, match="ID"):
         read_oof(path, [first, second])
+
+
+def test_quarter_turn_keeps_annotations_aligned(tmp_path: Path) -> None:
+    array = np.zeros((512, 512), dtype=np.uint8)
+    array[20:30, 10:20] = 255
+    path = tmp_path / "tile.tif"
+    Image.fromarray(array).save(path)
+    polygon = (((10.0, 20.0), (19.0, 20.0), (19.0, 29.0), (10.0, 29.0)),)
+    tile = Tile("a", 1, 1, 0, 0, (polygon,))
+    image, target = sample(path, tile, flip=False, turns=1)
+    assert target["boxes"].tolist() == [[20.0, 492.0, 30.0, 502.0]]
+    assert torch.equal(target["masks"][0].bool(), image[0].bool())
+
+
+def test_raw_model_head_rejects_nan_before_filtering() -> None:
+    module = torch.nn.Identity()
+    check_raw_head(module, (), torch.tensor([0.0]))
+    with pytest.raises(ValueError, match="非有限"):
+        check_raw_head(module, (), torch.tensor([float("nan")]))

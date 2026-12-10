@@ -17,6 +17,8 @@ from experiment import (
     WEIGHTS_SHA,
     assessor,
     audit_input,
+    receipt_file,
+    recipe_config,
     selection_plan,
     source_spec,
 )
@@ -28,7 +30,7 @@ from submit_tiles import (
     write_submission,
 )
 from tiles import VALID_SLIDES, split_tiles
-from vessel_model import RECIPES, SEED, make_model, train
+from vessel_model import SEED, make_model, train
 
 from kumite.contracts import (
     ArtifactContract,
@@ -39,7 +41,7 @@ from kumite.contracts import (
 )
 from kumite.experiments import ExperimentRecord
 from kumite.provenance import file_sha256
-from kumite.quality_gates import SourceSpec, publish_export, verify_export, verify_selection
+from kumite.quality_gates import SourceSpec, publish_export, verify_export
 from kumite.runs import RunStore
 
 SLUG = "hubmap-hacking-the-human-vasculature"
@@ -109,11 +111,13 @@ def export(run_id: str, owner: str) -> Path:
     tiles, data_hash, split_hash = audit_input()
     store = RunStore(ROOT)
     assess = assessor(tiles, data_hash, split_hash)
-    plan = selection_plan()
-    receipt = ROOT / "outputs" / "selection.json"
-    selected = verify_selection(store, plan, receipt, assess)
-    recipe = RECIPES[selected.winner.split("-")[0]]
-    base_source = source_spec(recipe, data_hash, split_hash)
+    plan = selection_plan("p6")
+    receipt = receipt_file("p6")
+    expected_winner = json.loads(receipt.read_text(encoding="utf-8"))["winner"]
+    if expected_winner not in plan.candidates:
+        raise ValueError("選定候補にない run ID です")
+    recipe = recipe_config(expected_winner.split("-")[0], "p6")
+    base_source = source_spec(recipe, data_hash, split_hash, phase="p6")
     export_files = tuple(
         (ROOT / "src" / f"{name}.py").relative_to(REPO).as_posix()
         for name in ("submit_tiles", "export_vessels")
@@ -130,7 +134,7 @@ def export(run_id: str, owner: str) -> Path:
     training = [tile for tile in tiles if tile.dataset == 1 or recipe.include_dataset2]
 
     def write(directory: Path, winner: ExperimentRecord) -> None:
-        if winner.run_id != selected.winner or file_sha256(WEIGHTS) != WEIGHTS_SHA:
+        if winner.run_id != expected_winner or file_sha256(WEIGHTS) != WEIGHTS_SHA:
             raise ValueError("選定記録または COCO 重みに不一致があります")
         torch.manual_seed(SEED)
         model = train(make_model(recipe, pretrained=WEIGHTS), DATA, training, recipe)
@@ -239,7 +243,11 @@ def export(run_id: str, owner: str) -> Path:
                 right_label="reloaded_kaggle_script_csv",
                 atol=0.0,
                 rtol=0.0,
-                subject_paths={"checkpoint": checkpoint, "sample_output": directory / SUBMISSION},
+                subject_paths={
+                    "checkpoint": checkpoint,
+                    "sample_output": directory / SUBMISSION,
+                    "submission_script": directory / SCRIPT,
+                },
             )
 
     contract = ArtifactContract(

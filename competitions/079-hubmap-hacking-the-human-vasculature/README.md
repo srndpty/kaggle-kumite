@@ -47,12 +47,31 @@ uv run python "$s/experiment.py" cv --recipe E03
 uv run python "$s/experiment.py" select
 ```
 
+## P5–P6 上位解法と比較
+
+1 位は RTMDet を使い、学習時にマスクを回転させてから外接矩形を計算し直した。2 位は複数モデルの予測を統合し、画素とインスタンスの支持数を使って候補を絞った。今回は 1 位の回転拡張を既存の Mask R-CNN に移す。[1 位本人の writeup](https://www.kaggle.com/competitions/hubmap-hacking-the-human-vasculature/writeups/tascj-1st-place-solution) · [2 位チームの writeup](https://www.kaggle.com/competitions/hubmap-hacking-the-human-vasculature/writeups/ql-2nd-place-solution)
+
+`S00` は P4 のプール AP 最大だった `E02` を再学習する。`S01` は学習時の 0・90・180・270 度回転だけを加え、画像とマスクを同じ角度で回し、外接矩形を再計算する。回転用の乱数を別にして、タイルを抽出する順序は共通にする。
+
+```powershell
+uv run python "$s/experiment.py" cv --phase p6 --recipe S00
+uv run python "$s/experiment.py" cv --phase p6 --recipe S01
+uv run python "$s/experiment.py" select --phase p6
+```
+
+## 最終提出の再現
+
+P6 の保存 OOF から選定を確定してから `uv run python "$s/export_vessels.py" <Kaggleユーザー名> --run-id F00-r2` を実行する。出力先は `outputs/exports/outputs/runs/F00-r2/`。初回 `F00` は再読込検査の対象に提出スクリプトのハッシュを含めていなかったため公開時に拒否され、証跡を修正して `F00-r2` を公開した。
+
+`vessels.pt` と `dataset-metadata.json` をまとめて非公開 Kaggle Dataset に登録する。続いて `submission.py` と `kernel-metadata.json` をまとめて非公開 Kaggle Notebook として登録する。公開サンプル CSV を検査し、実行が完了した版を指定して `kaggle competitions submit hubmap-hacking-the-human-vasculature -k <Notebook ID> -v <版> -f submission.csv -m 'Kumite 079 F00-r2 final'` で採点する。
+
 ## 進捗
 
 - [x] P0. ダミー提出の採点
 - [x] P1. ラベル付きタイルでの EDA、重複・座標監査
 - [x] P2. スライド分割と Quality Gate v3 の事前確定
 - [x] P3. Baseline CV
-- [ ] P4. 事前仮説の比較実験
-- [ ] P5–P6. 上位解法の調査と追加検証
+- [x] P4. 事前仮説の比較実験
+- [x] P5. 上位解法を2件調査
+- [x] P6. 回転拡張の追加検証
 - [ ] P7–P8. 最終提出、エラー分析、報告書と知見カード

@@ -24,6 +24,7 @@ class Recipe:
     size: int = 384
     include_dataset2: bool = False
     horizontal_flip: bool = False
+    quarter_turn: bool = False
 
 
 RECIPES = {
@@ -32,6 +33,16 @@ RECIPES = {
     "E02": Recipe(include_dataset2=True),
     "E03": Recipe(horizontal_flip=True),
 }
+
+
+def check_raw_head(
+    _module: torch.nn.Module,
+    _inputs: tuple[torch.Tensor, ...],
+    outputs: torch.Tensor | tuple[torch.Tensor, ...],
+) -> None:
+    tensors = (outputs,) if isinstance(outputs, torch.Tensor) else outputs
+    if not all(bool(torch.isfinite(tensor).all()) for tensor in tensors):
+        raise ValueError("候補の選別前に非有限のモデル出力を検出しました")
 
 
 def make_model(recipe: Recipe, *, pretrained: Path | None = None) -> MaskRCNN:
@@ -48,6 +59,8 @@ def make_model(recipe: Recipe, *, pretrained: Path | None = None) -> MaskRCNN:
         model.load_state_dict(state, strict=True)
     model.roi_heads.box_predictor = FastRCNNPredictor(1024, 2)
     model.roi_heads.mask_predictor = MaskRCNNPredictor(256, 256, 2)
+    model.roi_heads.box_predictor.register_forward_hook(check_raw_head)
+    model.roi_heads.mask_predictor.register_forward_hook(check_raw_head)
     return model
 
 
@@ -59,11 +72,16 @@ def read_image(path: Path) -> torch.Tensor:
     return torch.from_numpy(rgb).permute(2, 0, 1).to(dtype=torch.float32) / 255
 
 
-def sample(path: Path, tile: Tile, *, flip: bool) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+def sample(
+    path: Path, tile: Tile, *, flip: bool, turns: int = 0
+) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
     image = read_image(path)
     masks = [mask[:, ::-1] if flip else mask for mask in rasterize(tile)]
     if flip:
         image = image.flip(-1)
+    if turns:
+        image = torch.rot90(image, turns, (-2, -1))
+        masks = [np.rot90(mask, turns) for mask in masks]
     boxes = []
     for mask in masks:
         y, x = np.where(mask)
@@ -83,6 +101,7 @@ def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> Mas
             module.eval()
     optimizer = torch.optim.SGD(model.parameters(), lr=0.0025, momentum=0.9, weight_decay=0.0005)
     rng = random.Random(SEED)
+    rotation_rng = random.Random(SEED + 1)
     order: list[Tile] = []
     for step in range(STEPS):
         images = []
@@ -93,7 +112,10 @@ def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> Mas
             tile = order.pop()
             flip_draw = rng.random() < 0.5
             image, target = sample(
-                data / "train" / f"{tile.id}.tif", tile, flip=recipe.horizontal_flip and flip_draw
+                data / "train" / f"{tile.id}.tif",
+                tile,
+                flip=recipe.horizontal_flip and flip_draw,
+                turns=rotation_rng.randrange(4) if recipe.quarter_turn else 0,
             )
             images.append(image.to(DEVICE))
             targets.append({key: value.to(DEVICE) for key, value in target.items()})

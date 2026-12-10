@@ -5,7 +5,7 @@ import hashlib
 import json
 import tomllib
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from time import perf_counter
 
@@ -41,7 +41,28 @@ HYPOTHESES = {
     "E01": "512 px で細い血管の見逃しが減る",
     "E02": "学習側 Dataset 2 の追加で AP が上がる",
     "E03": "水平反転でスライド間の AP の差が縮まる",
+    "S00": "P4 勝者を同じ設定で再学習する",
+    "S01": "直角回転を追加するとスライドをまたぐ AP が改善する",
 }
+
+
+def plan_file(phase: str) -> Path:
+    return ROOT / ("selection-p6.toml" if phase == "p6" else "selection.toml")
+
+
+def receipt_file(phase: str) -> Path:
+    return ROOT / "outputs" / ("selection-p6.json" if phase == "p6" else "selection.json")
+
+
+def recipe_config(recipe_name: str, phase: str) -> Recipe:
+    if phase == "p4":
+        return RECIPES[recipe_name]
+    plan = tomllib.loads(plan_file(phase).read_text(encoding="utf-8"))
+    p4_receipt = json.loads(receipt_file("p4").read_text(encoding="utf-8"))
+    if plan["p4_winner"] != p4_receipt["winner"] or recipe_name not in ("S00", "S01"):
+        raise ValueError("P6 の比較元が P4 の選定記録と一致しません")
+    baseline = RECIPES[plan["p4_winner"].split("-")[0]]
+    return replace(baseline, quarter_turn=recipe_name == "S01")
 
 
 def fingerprint(value: object) -> str:
@@ -69,9 +90,11 @@ def audit_input() -> tuple[list[Tile], str, str]:
     return tiles, data_hash, split_hash
 
 
-def source_spec(recipe: Recipe, data_hash: str, split_hash: str) -> SourceSpec:
+def source_spec(
+    recipe: Recipe, data_hash: str, split_hash: str, *, phase: str = "p4"
+) -> SourceSpec:
     relative = ROOT.relative_to(REPO).as_posix()
-    files = ["uv.lock", f"{relative}/quality-gates.toml", f"{relative}/selection.toml"]
+    files = ["uv.lock", f"{relative}/quality-gates.toml", f"{relative}/{plan_file(phase).name}"]
     files.extend(
         f"{relative}/src/{module}.py"
         for module in ("tiles", "metric", "vessel_model", "experiment")
@@ -93,12 +116,15 @@ def source_spec(recipe: Recipe, data_hash: str, split_hash: str) -> SourceSpec:
     )
 
 
-def selection_plan() -> SelectionPlan:
-    plan = tomllib.loads((ROOT / "selection.toml").read_text(encoding="utf-8"))
+def selection_plan(phase: str = "p4") -> SelectionPlan:
+    plan = tomllib.loads(plan_file(phase).read_text(encoding="utf-8"))
+    configuration = {"metric": METRIC, "split": SPLIT, "seed": SEED, "steps": STEPS}
+    if phase == "p6":
+        configuration["p4_winner"] = plan["p4_winner"]
     return SelectionPlan(
         tuple(plan["candidates"]),
         float(plan["tolerance"]),
-        configuration={"metric": METRIC, "split": SPLIT, "seed": SEED, "steps": STEPS},
+        configuration=configuration,
     )
 
 
@@ -153,15 +179,15 @@ def assessor(
     return assess
 
 
-def run(recipe_name: str, attempt: str) -> Path:
+def run(recipe_name: str, attempt: str, phase: str) -> Path:
     begun = perf_counter()
-    recipe = RECIPES[recipe_name]
+    recipe = recipe_config(recipe_name, phase)
     run_id = recipe_name if not attempt else f"{recipe_name}-{attempt}"
     tiles, data_hash, split_hash = audit_input()
     valid = [tile for tile in tiles if tile.dataset == 1]
-    source = source_spec(recipe, data_hash, split_hash)
+    source = source_spec(recipe, data_hash, split_hash, phase=phase)
     store = RunStore(ROOT)
-    plan = selection_plan()
+    plan = selection_plan(phase)
     if run_id not in plan.candidates:
         raise ValueError(f"事前の選定計画にない run ID: {run_id}")
     with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
@@ -268,11 +294,12 @@ def run(recipe_name: str, attempt: str) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("audit", "cv", "select"))
-    parser.add_argument("--recipe", choices=tuple(RECIPES), default="E00")
+    parser.add_argument("--recipe", choices=tuple(HYPOTHESES), default="E00")
     parser.add_argument("--attempt", default="")
+    parser.add_argument("--phase", choices=("p4", "p6"), default="p4")
     args = parser.parse_args()
     if args.command == "cv":
-        print(run(args.recipe, args.attempt))
+        print(run(args.recipe, args.attempt, args.phase))
         return
     tiles, data_hash, split_hash = audit_input()
     if args.command == "audit":
@@ -281,8 +308,10 @@ def main() -> None:
             print(slide, len(train_rows), len(valid_rows))
         print(data_hash, split_hash)
         return
-    receipt = select_runs(RunStore(ROOT), selection_plan(), assessor(tiles, data_hash, split_hash))
-    write_selection(ROOT / "outputs" / "selection.json", receipt)
+    receipt = select_runs(
+        RunStore(ROOT), selection_plan(args.phase), assessor(tiles, data_hash, split_hash)
+    )
+    write_selection(receipt_file(args.phase), receipt)
 
 
 if __name__ == "__main__":

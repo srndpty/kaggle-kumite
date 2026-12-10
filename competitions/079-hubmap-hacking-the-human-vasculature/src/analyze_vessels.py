@@ -84,8 +84,11 @@ def analyze(
         with late_csv.open(newline="", encoding="utf-8") as stream:
             (row,) = csv.DictReader(stream)
         public, private = float(row["publicScore"]), float(row["privateScore"])
-        if row["status"] != "SubmissionStatus.COMPLETE" or not all(
-            math.isfinite(score) and 0 <= score <= 1 for score in (public, private)
+        if (
+            row["status"] != "SubmissionStatus.COMPLETE"
+            or row["description"] != f"Kumite 079 {export_id} final"
+            or row["fileName"] != "submission.csv"
+            or not all(math.isfinite(score) and 0 <= score <= 1 for score in (public, private))
         ):
             raise ValueError("Late Submission の採点結果が不正です")
         results["late_submission"] = {
@@ -101,7 +104,7 @@ def analyze(
         for module in ("analyze_vessels", "experiment", "tiles", "metric")
     ]
     manifest = AnalysisManifest(
-        analysis_id="079-vessel-size",
+        analysis_id="079-final" if export_id is not None else "079-vessel-size",
         competition_id="079",
         input_runs=inputs,
         code_files={path.relative_to(ROOT).as_posix(): file_sha256(path) for path in paths},

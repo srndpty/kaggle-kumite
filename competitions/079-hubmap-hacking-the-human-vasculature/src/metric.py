@@ -70,9 +70,15 @@ class Detection:
     mask: np.ndarray
 
 
+@dataclass(frozen=True)
+class Match:
+    detection: Detection
+    target: int | None
+
+
 def rank_matches(
     truth: dict[str, list[np.ndarray]], predictions: dict[str, list[Detection]]
-) -> list[tuple[float, bool]]:
+) -> list[Match]:
     if truth.keys() != predictions.keys():
         raise ValueError("評価タイル ID が一致しません")
     matches = []
@@ -99,16 +105,17 @@ def rank_matches(
                 hit = ious[best] >= IOU_THRESHOLD and best not in matched
             if hit:
                 matched.add(best)
-            matches.append((score, bool(hit)))
+            matches.append(Match(detection, best if hit else None))
     return matches
 
 
-def average_precision(matches: list[tuple[float, bool]], positives: int) -> float:
+def average_precision(matches: list[Match], positives: int) -> float:
     if positives <= 0:
         raise ValueError("評価集合に正解インスタンスが必要です")
     if not matches:
         return 0.0
-    hits = np.asarray([hit for _, hit in sorted(matches, key=lambda row: -row[0])], dtype=bool)
+    ordered = sorted(matches, key=lambda match: -match.detection.confidence)
+    hits = np.asarray([match.target is not None for match in ordered], dtype=bool)
     true_positives = np.cumsum(hits)
     precision = true_positives / np.arange(1, len(hits) + 1)
     interpolated = np.maximum.accumulate(precision[::-1])[::-1]

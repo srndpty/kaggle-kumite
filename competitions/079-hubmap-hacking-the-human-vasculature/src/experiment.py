@@ -10,9 +10,19 @@ from pathlib import Path
 from time import perf_counter
 
 import torch
-from metric import Detection, average_precision, decode_bitmap, encode_bitmap, rank_matches
-from tiles import SIZE, VALID_SLIDES, Tile, rasterize, read_tiles, split_tiles
-from vessel_model import RECIPES, SEED, STEPS, WEIGHTS_NAME, Recipe, make_model, predict, train
+from metric import Detection, Match, average_precision, decode_bitmap, encode_bitmap, rank_matches
+from tiles import SIZE, VALID_SLIDES, Tile, audit_tile_images, rasterize, read_tiles, split_tiles
+from vessel_model import (
+    RECIPES,
+    SEED,
+    STEPS,
+    WEIGHTS_NAME,
+    InferenceCounts,
+    Recipe,
+    make_model,
+    predict,
+    train,
+)
 
 from kumite.contracts import ArtifactContract, JsonSchema
 from kumite.experiments import ExperimentRecord
@@ -24,6 +34,7 @@ from kumite.quality_gates import (
     publish_gated_cv,
     reserve_cv,
     select_runs,
+    verify_selection,
     write_selection,
 )
 from kumite.runs import RunStore
@@ -67,6 +78,20 @@ def recipe_config(recipe_name: str, phase: str) -> Recipe:
 
 def fingerprint(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def verified_p4_parent(
+    store: RunStore, tiles: list[Tile], data_hash: str, split_hash: str
+) -> tuple[str, str]:
+    receipt = receipt_file("p4")
+    digest = file_sha256(receipt)
+    winner = verify_selection(
+        store, selection_plan("p4"), receipt, assessor(tiles, data_hash, split_hash)
+    ).winner
+    configured = tomllib.loads(plan_file("p6").read_text(encoding="utf-8"))["p4_winner"]
+    if configured != winner or file_sha256(receipt) != digest:
+        raise ValueError("P4 の選定記録が P6 計画と一致しません")
+    return winner, digest
 
 
 def audit_input() -> tuple[list[Tile], str, str]:
@@ -128,6 +153,22 @@ def selection_plan(phase: str = "p4") -> SelectionPlan:
     )
 
 
+def p6_source(source: SourceSpec, parent: str, receipt_sha: str, data_hash: str) -> SourceSpec:
+    assert source.execution is not None
+    return replace(
+        source,
+        execution=ExecutionContract(
+            data_hash,
+            {
+                **source.execution.training,
+                "p4_receipt_sha256": receipt_sha,
+                "p4_parent": parent,
+                "p4_recipe": asdict(RECIPES[parent.split("-")[0]]),
+            },
+        ),
+    )
+
+
 def read_oof(path: Path, tiles: list[Tile]) -> dict[str, list[Detection]]:
     saved = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(saved, list) or len(saved) != len(tiles):
@@ -148,7 +189,7 @@ def score_oof(
 ) -> tuple[list[float], float]:
     if predictions.keys() != {tile.id for tile in tiles}:
         raise ValueError("OOF のタイル集合が一致しません")
-    all_matches: list[tuple[float, bool]] = []
+    all_matches: list[Match] = []
     positives = 0
     fold_scores = []
     for slide in VALID_SLIDES:
@@ -190,9 +231,31 @@ def run(recipe_name: str, attempt: str, phase: str) -> Path:
     plan = selection_plan(phase)
     if run_id not in plan.candidates:
         raise ValueError(f"事前の選定計画にない run ID: {run_id}")
-    with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
+    inputs = {}
+    parents = {}
+    if phase == "p6":
+        parent, receipt_sha = verified_p4_parent(store, tiles, data_hash, split_hash)
+        parent_recipe = RECIPES[parent.split("-")[0]]
+        inputs = store.input_hashes(parent, "cv_evidence.json")
+        parents[parent] = source_spec(parent_recipe, data_hash, split_hash).execution
+        source = p6_source(source, parent, receipt_sha, data_hash)
+    with reserve_cv(
+        store,
+        run_id,
+        source,
+        inputs,
+        plan,
+        dependency_contracts={key: value for key, value in parents.items() if value is not None},
+    ) as (reservation, start):
         recorder = start.recorder
         assert recorder is not None
+        recorder.run(
+            "tile_image_uniqueness",
+            kind="invariant",
+            boundary="prepare",
+            subject_hashes={"data_hash": data_hash},
+            check=lambda: audit_tile_images(DATA, tiles),
+        )
         if file_sha256(WEIGHTS) != WEIGHTS_SHA:
             raise ValueError("COCO 初期重みの SHA-256 が不一致です")
         recorder.register_asset_hashes({"torchvision_coco": WEIGHTS_SHA})
@@ -213,6 +276,7 @@ def run(recipe_name: str, attempt: str, phase: str) -> Path:
             },
         )
         predictions = {}
+        counts = InferenceCounts()
         for slide, (training, validation) in zip(VALID_SLIDES, splits, strict=True):
             torch.manual_seed(SEED)
             print(
@@ -220,9 +284,10 @@ def run(recipe_name: str, attempt: str, phase: str) -> Path:
                 flush=True,
             )
             model = make_model(recipe, pretrained=WEIGHTS)
-            model = train(model, DATA, training, recipe)
+            train(model, DATA, training, recipe, steps=STEPS)
             fold_predictions = {
-                tile.id: predict(model, DATA / "train" / f"{tile.id}.tif") for tile in validation
+                tile.id: predict(model, DATA / "train" / f"{tile.id}.tif", counts)
+                for tile in validation
             }
             predictions.update(fold_predictions)
             del model
@@ -238,7 +303,7 @@ def run(recipe_name: str, attempt: str, phase: str) -> Path:
             kind="invariant",
             boundary="pre_postprocess",
             subject_hashes={"split_sha256": split_hash, "data_hash": data_hash},
-            check=lambda: {"validated_tiles": len(predictions)},
+            check=lambda: asdict(counts),
         )
         fold_scores, overall = score_oof(valid, predictions)
         record = ExperimentRecord(
@@ -255,6 +320,7 @@ def run(recipe_name: str, attempt: str, phase: str) -> Path:
             changed_one_thing=HYPOTHESES[recipe_name],
             model="Mask R-CNN ResNet-50 FPN",
             params=dict(source.settings),
+            inputs=inputs,
             fold_scores=fold_scores,
             oof_score=overall,
             runtime_sec=perf_counter() - begun,
@@ -303,6 +369,7 @@ def main() -> None:
         return
     tiles, data_hash, split_hash = audit_input()
     if args.command == "audit":
+        print(json.dumps(audit_tile_images(DATA, tiles)))
         for slide in VALID_SLIDES:
             train_rows, valid_rows = split_tiles(tiles, slide, include_dataset2=True)
             print(slide, len(train_rows), len(valid_rows))

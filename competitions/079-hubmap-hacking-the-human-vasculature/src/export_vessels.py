@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import subprocess
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -20,10 +21,12 @@ from experiment import (
     WEIGHTS_SHA,
     assessor,
     audit_input,
+    p6_source,
     receipt_file,
     recipe_config,
     selection_plan,
     source_spec,
+    verified_p4_parent,
 )
 from submit_tiles import (
     COLUMNS,
@@ -33,7 +36,7 @@ from submit_tiles import (
     write_submission,
 )
 from tiles import VALID_SLIDES, split_tiles
-from vessel_model import SEED, make_model, train
+from vessel_model import BATCH_SIZE, SEED, InferenceCounts, make_model, train
 
 from kumite.contracts import (
     ArtifactContract,
@@ -89,6 +92,11 @@ def run(data, checkpoint, output):
     validate_submission(output, images)
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4:
+        run(*map(Path, sys.argv[1:]))
+        sys.exit(0)
+    if len(sys.argv) != 1:
+        raise ValueError('Expected either zero arguments or data, checkpoint and output')
     sample, = (
         path for path in Path('/kaggle/input').rglob('sample_submission.csv')
         if (path.parent / 'test').is_dir()
@@ -119,6 +127,23 @@ def validate_script(path: Path) -> dict[str, str]:
     return {"sha256": file_sha256(path)}
 
 
+def validate_training(
+    document: dict[str, object], *, winner: str, tiles: int, steps: int, checkpoint_sha: str
+) -> None:
+    expected = {
+        "selected_cv_run": winner,
+        "cv_optimizer_steps": vessel_model.STEPS,
+        "final_optimizer_steps": steps,
+        "batch_size": BATCH_SIZE,
+        "eligible_tiles": tiles,
+        "unique_seen_tiles": tiles,
+        "sample_draws": steps * BATCH_SIZE,
+        "checkpoint_sha256": checkpoint_sha,
+    }
+    if document != expected:
+        raise ValueError("最終学習契約と学習ループの証跡が一致しません")
+
+
 def export(
     run_id: str, owner: str, *, cpu_from: str | None = None, kaggle_cpu: bool = False
 ) -> Path:
@@ -131,7 +156,10 @@ def export(
     if expected_winner not in plan.candidates:
         raise ValueError("選定候補にない run ID です")
     recipe = recipe_config(expected_winner.split("-")[0], "p6")
-    base_source = source_spec(recipe, data_hash, split_hash, phase="p6")
+    parent, parent_sha = verified_p4_parent(store, tiles, data_hash, split_hash)
+    base_source = p6_source(
+        source_spec(recipe, data_hash, split_hash, phase="p6"), parent, parent_sha, data_hash
+    )
     export_store = RunStore(ROOT / "outputs" / "exports")
     export_files = tuple(
         (ROOT / "src" / f"{name}.py").relative_to(REPO).as_posix()
@@ -148,9 +176,10 @@ def export(
     kernel_id = f"{owner}/kumite-079-final-{run_id.lower()}"
     training = [tile for tile in tiles if tile.dataset == 1 or recipe.include_dataset2]
     cpu = kaggle_cpu or cpu_from is not None
-    full_steps = max(vessel_model.STEPS, (len(training) + 1) // 2)
+    full_steps = max(vessel_model.STEPS, (len(training) + BATCH_SIZE - 1) // BATCH_SIZE)
     original: Path | None = None
     original_sha = ""
+    inherited_training: dict[str, object] = {}
     if cpu_from is not None:
         prior = verify_export(export_store, cpu_from)
         original = export_store.artifact_path(cpu_from, MODEL)
@@ -169,22 +198,27 @@ def export(
             original.with_name("dataset-metadata.json").read_text(encoding="utf-8")
         )
         weight_dataset = dataset["id"]
-        vessel_model.DEVICE = submit_tiles.DEVICE = torch.device("cpu")
+        training_path = export_store.artifact_path(cpu_from, "training.json")
+        inherited_training = json.loads(training_path.read_text(encoding="utf-8"))
+        validate_training(
+            inherited_training,
+            winner=expected_winner,
+            tiles=len(training),
+            steps=full_steps,
+            checkpoint_sha=original_sha,
+        )
 
     def write(directory: Path, winner: ExperimentRecord) -> None:
         if winner.run_id != expected_winner:
             raise ValueError("選定記録に不一致があります")
         checkpoint = directory / MODEL
+        counts = None
         if original is None:
             if file_sha256(WEIGHTS) != WEIGHTS_SHA:
                 raise ValueError("COCO 初期重みに不一致があります")
             torch.manual_seed(SEED)
-            cv_steps = vessel_model.STEPS
-            try:
-                vessel_model.STEPS = full_steps
-                model = train(make_model(recipe, pretrained=WEIGHTS), DATA, training, recipe)
-            finally:
-                vessel_model.STEPS = cv_steps
+            model = make_model(recipe, pretrained=WEIGHTS)
+            counts = train(model, DATA, training, recipe, steps=full_steps)
             torch.save(
                 {key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint
             )
@@ -195,17 +229,22 @@ def export(
         if cpu:
             vessel_model.DEVICE = submit_tiles.DEVICE = torch.device("cpu")
         model = load_checkpoint(checkpoint, recipe)
-        if original is None:
+        if counts is not None:
             print(f"全量学習: {len(training)} タイル、{full_steps} 更新", flush=True)
+            training_document = {
+                "selected_cv_run": expected_winner,
+                "cv_optimizer_steps": vessel_model.STEPS,
+                "final_optimizer_steps": counts.optimizer_steps,
+                "batch_size": BATCH_SIZE,
+                "eligible_tiles": len(training),
+                "unique_seen_tiles": counts.unique_seen_tiles,
+                "sample_draws": counts.sample_draws,
+                "checkpoint_sha256": file_sha256(checkpoint),
+            }
+        else:
+            training_document = inherited_training
         (directory / "training.json").write_text(
-            json.dumps(
-                {
-                    "eligible_tiles": len(training),
-                    "optimizer_steps": full_steps if original is None else None,
-                    "checkpoint_sha256": file_sha256(checkpoint),
-                    "reused_export": cpu_from,
-                }
-            ),
+            json.dumps(training_document),
             encoding="utf-8",
         )
         write_submission(model, images, directory / SUBMISSION)
@@ -240,6 +279,13 @@ def export(
 
     def validate(directory: Path) -> None:
         validate_submission(directory / SUBMISSION, images)
+        validate_training(
+            json.loads((directory / "training.json").read_text(encoding="utf-8")),
+            winner=expected_winner,
+            tiles=len(training),
+            steps=full_steps,
+            checkpoint_sha=file_sha256(directory / MODEL),
+        )
         kernel = json.loads((directory / "kernel-metadata.json").read_text(encoding="utf-8"))
         if (
             kernel["id"],
@@ -253,6 +299,19 @@ def export(
         checkpoint = directory / MODEL
         checkpoint_sha = file_sha256(checkpoint)
         recorder.register_asset_hashes({"checkpoint": checkpoint_sha})
+        recorder.run(
+            "final_training_execution",
+            kind="invariant",
+            boundary="export_reload",
+            subject_paths={"training": directory / "training.json", "checkpoint": checkpoint},
+            check=lambda: {
+                "selected_cv_run": expected_winner,
+                "final_optimizer_steps": full_steps,
+                "eligible_tiles": len(training),
+                "reused_export": cpu_from,
+                "parent_checkpoint_sha256": original_sha if cpu_from is not None else None,
+            },
+        )
         for slide in VALID_SLIDES:
             split_tiles(tiles, slide, include_dataset2=recipe.include_dataset2)
         recorder.run(
@@ -273,30 +332,26 @@ def export(
         with TemporaryDirectory() as temp:
             local_reload = Path(temp) / "local.csv"
             notebook_replay = Path(temp) / "kaggle.csv"
-            write_submission(model, images, local_reload)
+            counts = InferenceCounts()
+            write_submission(model, images, local_reload, counts)
             recorder.run(
                 "pre_postprocess",
                 kind="invariant",
                 boundary="pre_postprocess",
                 subject_hashes={"checkpoint_sha256": checkpoint_sha},
-                check=lambda: {"validated_tiles": len(images)},
+                check=lambda: asdict(counts),
             )
-            # 同じスクリプトを別プロセスで読み込む代わりに、新しい名前空間から組み込み入口を呼ぶ。
-            module_names = sys.modules
-            original = {name: module_names.get(name) for name in MODULES}
-            namespace: dict[str, object] = {"__name__": "kaggle_sample_replay"}
-            try:
-                exec(compile((directory / SCRIPT).read_bytes(), SCRIPT, "exec"), namespace)
-                replay = namespace["run"]
-                if not callable(replay):
-                    raise ValueError("Kaggle スクリプトの実行入口がありません")
-                replay(DATA, checkpoint, notebook_replay)
-            finally:
-                for name, module in original.items():
-                    if module is None:
-                        module_names.pop(name, None)
-                    else:
-                        module_names[name] = module
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    str(directory / SCRIPT),
+                    str(DATA),
+                    str(checkpoint),
+                    str(notebook_replay),
+                ],
+                check=True,
+            )
             reference = np.frombuffer((directory / SUBMISSION).read_bytes(), dtype=np.uint8)
             if local_reload.read_bytes() != notebook_replay.read_bytes():
                 raise ValueError("ローカル推論と Kaggle スクリプトの出力が一致しません")
@@ -333,9 +388,10 @@ def export(
             "training.json": JsonSchema(
                 required_keys=(
                     "eligible_tiles",
-                    "optimizer_steps",
+                    "final_optimizer_steps",
+                    "unique_seen_tiles",
+                    "sample_draws",
                     "checkpoint_sha256",
-                    "reused_export",
                 )
             ),
         },

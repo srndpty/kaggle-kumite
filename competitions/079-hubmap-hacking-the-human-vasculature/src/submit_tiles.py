@@ -8,7 +8,7 @@ import torch
 from metric import decode_bitmap, encode_bitmap
 from tiles import SIZE
 from torchvision.models.detection import MaskRCNN
-from vessel_model import DEVICE, Recipe, make_model, predict
+from vessel_model import DEVICE, InferenceCounts, Recipe, make_model, predict
 
 COLUMNS = ["id", "height", "width", "prediction_string"]
 
@@ -26,12 +26,14 @@ def load_checkpoint(path: Path, recipe: Recipe) -> MaskRCNN:
     return model.to(DEVICE).eval()
 
 
-def write_submission(model: MaskRCNN, images: list[Path], output: Path) -> None:
+def write_submission(
+    model: MaskRCNN, images: list[Path], output: Path, counts: InferenceCounts | None = None
+) -> None:
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow(COLUMNS)
         for image in images:
-            detections = predict(model, image)
+            detections = predict(model, image, counts)
             writer.writerow(
                 [
                     image.stem,

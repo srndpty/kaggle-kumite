@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 import math
 from pathlib import Path
 
@@ -34,20 +35,11 @@ def summarize(
         truth = rasterize(tile)
         for target in truth:
             truth_counts[area_bin(target)] += 1
-        detections = sorted(predictions[tile.id], key=lambda detection: -detection.confidence)
-        matches = rank_matches({tile.id: truth}, {tile.id: detections})
-        for detection, (_, hit) in zip(detections, matches, strict=True):
-            if hit:
-                target = max(
-                    truth,
-                    key=lambda mask: (
-                        np.count_nonzero(mask & detection.mask)
-                        / np.count_nonzero(mask | detection.mask)
-                    ),
-                )
-                true_positives[area_bin(target)] += 1
+        for match in rank_matches({tile.id: truth}, {tile.id: predictions[tile.id]}):
+            if match.target is not None:
+                true_positives[area_bin(truth[match.target])] += 1
             else:
-                false_positives[area_bin(detection.mask)] += 1
+                false_positives[area_bin(match.detection.mask)] += 1
     return {
         "positives": truth_counts,
         "true_positives": true_positives,
@@ -76,7 +68,13 @@ def analyze(
         }
     external_outputs: dict[str, str] = {}
     if export_id is not None and late_csv is not None:
-        exported = verify_export(RunStore(ROOT / "outputs" / "exports"), export_id)
+        export_store = RunStore(ROOT / "outputs" / "exports")
+        exported = verify_export(export_store, export_id)
+        selected = json.loads(
+            export_store.artifact_path(export_id, "selection.json").read_text(encoding="utf-8")
+        )["winner"]
+        if selected not in run_ids:
+            raise ValueError("分析対象に export の選定勝者が含まれていません")
         inputs[f"export:{export_id}"] = {
             name: exported.artifacts[name]
             for name in ("export_evidence.json", "submission.py", "vessels.pt")
@@ -124,10 +122,12 @@ def analyze(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_ids", nargs="+")
-    parser.add_argument("--output", type=Path, default=ROOT / "analysis.json")
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--export-id")
     parser.add_argument("--late-csv", type=Path)
     args = parser.parse_args()
     if (args.export_id is None) != (args.late_csv is None):
         parser.error("--export-id と --late-csv を両方指定してください")
+    if args.output.exists():
+        parser.error("既存の分析を保全するため新しい出力先を指定してください")
     analyze(args.run_ids, args.output, export_id=args.export_id, late_csv=args.late_csv)

@@ -9,7 +9,8 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 53 |
+| 完了 | 52 |
+| 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
@@ -120,7 +121,7 @@
 | 076 | TensorFlow - Help Protect the Great Barrier Reef | 未着手 | — |
 | 077 | [Sartorius - Cell Instance Segmentation](competitions/077-sartorius-cell-instance-segmentation/README.md) | 完了 | S00 の OOF AP 0.23359、F00 の Late Private AP 0.268。 |
 | 078 | HuBMAP + HPA - Hacking the Human Body | 未着手 | — |
-| 079 | [HuBMAP - Hacking the Human Vasculature](competitions/079-hubmap-hacking-the-human-vasculature/README.md) | 完了 | S00 の OOF AP 0.11445、F01 の Late Private AP 0.248。 |
+| 079 | [HuBMAP - Hacking the Human Vasculature](competitions/079-hubmap-hacking-the-human-vasculature/README.md) | 実装・学習完了、品質ゲート保留 | F01 の Late Private AP 0.248。全体の `dev check` は #092 の既存テストで停止。 |
 | 080 | UW-Madison GI Tract Image Segmentation | 未着手 | — |
 | 081 | [Happywhale - Whale and Dolphin Identification](competitions/081-happy-whale-and-dolphin/README.md) | 完了 | E00 の OOF MAP@5 0.01131、F00 の Late Private 0.04969。P6 診断の P6AB は Private 0.07625。 |
 | 082 | Google Research - Identify Contrails to Reduce Global Warming | 未着手 | — |

@@ -1,14 +1,19 @@
 import json
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
 import torch
+import vessel_model
 from experiment import read_oof
+from export_vessels import validate_training
 from metric import Detection, average_precision, decode_bitmap, encode_bitmap, rank_matches
 from PIL import Image
+from review_metric import reference_ap
 from submit_tiles import validate_submission
-from tiles import Tile, split_tiles, validate_split
+from tiles import Tile, audit_tile_images, rasterize, read_tiles, split_tiles, validate_split
+from torchvision.models.detection import MaskRCNN
 from vessel_model import check_raw_head, sample
 
 SAMPLE = "eNoLTDAwyrM3yI/PMwcAE94DZA=="
@@ -93,3 +98,122 @@ def test_raw_model_head_rejects_nan_before_filtering() -> None:
     check_raw_head(module, (), torch.tensor([0.0]))
     with pytest.raises(ValueError, match="非有限"):
         check_raw_head(module, (), torch.tensor([float("nan")]))
+
+
+def test_reference_metric_boundaries_and_competing_targets() -> None:
+    first = np.array([[1, 1, 1, 1, 1, 0]], dtype=bool)
+    second = np.array([[1, 1, 1, 0, 0, 1]], dtype=bool)
+    boundary = np.array([[1, 1, 1, 0, 0, 0]], dtype=bool)
+    truth = {"pair": [first, second], "negative": [], "missed": [first]}
+    predictions = {
+        "pair": [
+            Detection(0.9, first),
+            Detection(0.8, first),
+            Detection(0.7, boundary),
+            Detection(0.6, second),
+        ],
+        "negative": [Detection(0.95, boundary)],
+        "missed": [],
+    }
+    matches = rank_matches(truth, predictions)
+    assert [match.target for match in matches] == [0, None, 1, None, None]
+    assert reference_ap(truth, predictions) == pytest.approx(1 / 3)
+    assert average_precision(matches, 3) == pytest.approx(1 / 3)
+    boundary_truth = {"one": [first]}
+    boundary_predictions = {"one": [Detection(0.5, boundary)]}
+    assert reference_ap(boundary_truth, boundary_predictions) == 1
+    assert average_precision(rank_matches(boundary_truth, boundary_predictions), 1) == 1
+
+
+def test_equal_confidences_distinguish_historical_and_reference_order() -> None:
+    target = np.array([[True, False]])
+    truth = {"one": [target], "negative": []}
+    predictions = {"one": [Detection(0.5, target)], "negative": [Detection(0.5, ~target)]}
+    assert average_precision(rank_matches(truth, predictions), 1) == 1
+    assert reference_ap(truth, predictions) == 0.5
+
+
+def test_training_rejects_recorded_counts_that_miss_tiles() -> None:
+    evidence: dict[str, object] = {
+        "selected_cv_run": "S00",
+        "cv_optimizer_steps": 300,
+        "final_optimizer_steps": 817,
+        "batch_size": 2,
+        "eligible_tiles": 1633,
+        "unique_seen_tiles": 1633,
+        "sample_draws": 1634,
+        "checkpoint_sha256": "0" * 64,
+    }
+    validate_training(evidence, winner="S00", tiles=1633, steps=817, checkpoint_sha="0" * 64)
+    for field in ("unique_seen_tiles", "sample_draws", "final_optimizer_steps"):
+        with pytest.raises(ValueError, match="最終学習契約"):
+            validate_training(
+                {**evidence, field: 1},
+                winner="S00",
+                tiles=1633,
+                steps=817,
+                checkpoint_sha="0" * 64,
+            )
+
+
+def test_training_counts_odd_tile_pool_from_actual_draws(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class TinyModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.tensor(1.0))
+
+        def forward(self, images: list[torch.Tensor], _targets: object) -> dict[str, torch.Tensor]:
+            return {"loss": self.weight.square() * len(images)}
+
+    seen: list[str] = []
+
+    def sample_tile(_path: Path, tile: Tile, **_augmentation: object):
+        seen.append(tile.id)
+        return torch.zeros(1), {}
+
+    monkeypatch.setattr(vessel_model, "DEVICE", torch.device("cpu"))
+    monkeypatch.setattr(vessel_model, "sample", sample_tile)
+    rows = [Tile(str(i), 1, 1, i, 0, ()) for i in range(3)]
+    observed = vessel_model.train(
+        cast(MaskRCNN, TinyModel()), tmp_path, rows, vessel_model.RECIPES["E00"], steps=2
+    )
+    assert len(set(seen[:3])) == 3
+    assert observed == vessel_model.TrainingCounts(2, 3, 4)
+
+
+def test_unsure_is_excluded_and_polygon_holes_are_preserved(tmp_path: Path) -> None:
+    (tmp_path / "tile_meta.csv").write_text("id,source_wsi,dataset,i,j\na,1,1,0,0\n")
+    outer = [[0, 0], [6, 0], [6, 6], [0, 6]]
+    hole = [[2, 2], [4, 2], [4, 4], [2, 4]]
+    (tmp_path / "polygons.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "a",
+                "annotations": [
+                    {"type": "blood_vessel", "coordinates": [outer, hole]},
+                    {"type": "unsure", "coordinates": [outer]},
+                ],
+            }
+        )
+        + "\n"
+    )
+    (tile,) = read_tiles(tmp_path)
+    (mask,) = rasterize(tile)
+    assert mask[0, 0] and mask[6, 6] and not mask[3, 3]
+
+
+def test_rgb_duplicates_are_detected_across_tiff_encodings(tmp_path: Path) -> None:
+    folder = tmp_path / "train"
+    folder.mkdir()
+    image = Image.new("RGB", (512, 512))
+    image.save(folder / "a.tif")
+    image.save(folder / "b.tif", compression="tiff_lzw")
+    assert (folder / "a.tif").read_bytes() != (folder / "b.tif").read_bytes()
+    first = Tile("a", 1, 1, 0, 0, ())
+    assert audit_tile_images(tmp_path, [first])["tiles"] == 1
+    with pytest.raises(ValueError, match="座標"):
+        audit_tile_images(tmp_path, [first, Tile("b", 1, 1, 0, 0, ())])
+    with pytest.raises(ValueError, match="RGB"):
+        audit_tile_images(tmp_path, [first, Tile("b", 2, 1, 0, 0, ())])

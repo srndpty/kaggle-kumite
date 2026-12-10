@@ -1,6 +1,7 @@
 """公式タイルとアノテーションを読み込み、スライド単位で分割する。"""
 
 import csv
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,24 @@ from PIL import Image, ImageDraw
 
 SIZE = 512
 VALID_SLIDES = (1, 2)
+
+
+def audit_tile_images(data: Path, tiles: list["Tile"]) -> dict[str, int]:
+    coordinates: set[tuple[int, int, int]] = set()
+    images: set[str] = set()
+    for tile in tiles:
+        position = (tile.slide, tile.x, tile.y)
+        if position in coordinates:
+            raise ValueError(f"同一 WSI 内の座標が重複しています: {tile.id}")
+        coordinates.add(position)
+        with Image.open(data / "train" / f"{tile.id}.tif") as image:
+            if image.size != (SIZE, SIZE):
+                raise ValueError(f"タイルの寸法が不正です: {tile.id}")
+            digest = hashlib.sha256(image.convert("RGB").tobytes()).hexdigest()
+        if digest in images:
+            raise ValueError(f"RGB 画素が重複しています: {tile.id}")
+        images.add(digest)
+    return {"tiles": len(tiles), "duplicate_coordinates": 0, "duplicate_rgb": 0}
 
 
 @dataclass(frozen=True)

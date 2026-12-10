@@ -94,7 +94,21 @@ def sample(
     return image, target
 
 
-def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> MaskRCNN:
+@dataclass(frozen=True)
+class TrainingCounts:
+    optimizer_steps: int
+    unique_seen_tiles: int
+    sample_draws: int
+
+
+BATCH_SIZE = 2
+
+
+def train(
+    model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe, *, steps: int
+) -> TrainingCounts:
+    if not tiles or steps <= 0:
+        raise ValueError("学習対象と正の更新回数が必要です")
     model.to(DEVICE).train()
     for module in model.modules():
         if isinstance(module, torch.nn.BatchNorm2d):
@@ -103,10 +117,12 @@ def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> Mas
     rng = random.Random(SEED)
     rotation_rng = random.Random(SEED + 1)
     order: list[Tile] = []
-    for step in range(STEPS):
+    seen: set[str] = set()
+    draws = 0
+    for step in range(steps):
         images = []
         targets = []
-        for _ in range(2):
+        for _ in range(BATCH_SIZE):
             if not order:
                 order = rng.sample(tiles, len(tiles))
             tile = order.pop()
@@ -119,6 +135,8 @@ def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> Mas
             )
             images.append(image.to(DEVICE))
             targets.append({key: value.to(DEVICE) for key, value in target.items()})
+            seen.add(tile.id)
+            draws += 1
         optimizer.zero_grad(set_to_none=True)
         values = model(images, targets)
         loss = torch.stack(list(values.values())).sum()
@@ -127,13 +145,56 @@ def train(model: MaskRCNN, data: Path, tiles: list[Tile], recipe: Recipe) -> Mas
         loss.backward()
         optimizer.step()
         if (step + 1) % 50 == 0:
-            print(f"step {step + 1}/{STEPS}: {loss.item():.5f}", flush=True)
-    return model.eval()
+            print(f"step {step + 1}/{steps}: {loss.item():.5f}", flush=True)
+    model.eval()
+    return TrainingCounts(steps, len(seen), draws)
+
+
+@dataclass
+class InferenceCounts:
+    box_head_checks: int = 0
+    mask_head_checks: int = 0
+    raw_tensors: int = 0
+    validated_tiles: int = 0
+    empty_tiles: int = 0
+    excluded_empty_masks: int = 0
+    excluded_class: int = 0
+    foreground_scores_at_or_below_threshold: int = 0
 
 
 @torch.inference_mode()
-def predict(model: MaskRCNN, path: Path) -> list[Detection]:
-    (output,) = model([read_image(path).to(DEVICE)])
+def predict(model: MaskRCNN, path: Path, counts: InferenceCounts | None = None) -> list[Detection]:
+    def count_box(_module: object, _inputs: object, outputs: tuple[torch.Tensor, ...]) -> None:
+        assert counts is not None
+        counts.box_head_checks += 1
+        counts.raw_tensors += len(outputs)
+        probabilities = outputs[0].softmax(dim=-1)
+        threshold = model.roi_heads.score_thresh
+        if not isinstance(threshold, (int, float)):
+            raise ValueError("ROI の信頼度閾値が数値ではありません")
+        counts.foreground_scores_at_or_below_threshold += int(
+            (probabilities[:, 1] <= threshold).sum().item()
+        )
+
+    def count_mask(_module: object, _inputs: object, _outputs: torch.Tensor) -> None:
+        assert counts is not None
+        counts.mask_head_checks += 1
+        counts.raw_tensors += 1
+
+    handles = []
+    if counts is not None:
+        box_head = model.roi_heads.box_predictor
+        mask_head = model.roi_heads.mask_predictor
+        assert isinstance(box_head, torch.nn.Module) and isinstance(mask_head, torch.nn.Module)
+        handles = [
+            box_head.register_forward_hook(count_box),
+            mask_head.register_forward_hook(count_mask),
+        ]
+    try:
+        (output,) = model([read_image(path).to(DEVICE)])
+    finally:
+        for handle in handles:
+            handle.remove()
     labels = output["labels"].cpu().numpy()
     scores = output["scores"].cpu().numpy()
     masks = output["masks"].cpu().numpy()
@@ -151,4 +212,12 @@ def predict(model: MaskRCNN, path: Path) -> list[Detection]:
         mask = probability >= 0.5
         if label == 1 and mask.any():
             result.append(Detection(float(confidence), mask))
+        elif counts is not None:
+            if label == 1:
+                counts.excluded_empty_masks += 1
+            else:
+                counts.excluded_class += 1
+    if counts is not None:
+        counts.validated_tiles += 1
+        counts.empty_tiles += int(not result)
     return result

@@ -61,6 +61,8 @@ uv run python "$s/experiment.py" select --phase p6
 
 ## 最終提出の再現
 
+以下は歴史的実行 `F01` の手順。対応するソースはコミット `f8e01bf` に保存している。
+
 P6 の選定後、`uv run python "$s/export_vessels.py" <Kaggleユーザー名> --run-id F01 --kaggle-cpu` で最終モデルを書き出す。CV では比較のため各 fold の更新回数を 300 に固定した。最終学習では選定された Dataset 1・2 の 1,633 タイルを少なくとも一巡するよう、バッチ 2 で 817 回更新する。学習は CUDA、提出時の推論は CPU で行う。学習条件と重みのハッシュは `training.json` に記録する。
 
 F01 の出力先は `outputs/exports/outputs/runs/F01/`。重みを非公開 Dataset に登録してから、同じ出力先のスクリプトとメタデータで非公開 Notebook を実行する。公開サンプルを検査し、実行完了した版を `Kumite 079 F01 final` として提出する。
@@ -68,7 +70,7 @@ F01 の出力先は `outputs/exports/outputs/runs/F01/`。重みを非公開 Dat
 F01 の版 1 は採点完了。Public AP は **0.316**、Private AP は **0.248**。比較結果とサイズ別エラーは [レポート](report.md) にまとめた。
 
 ```powershell
-uv run python "$s/analyze_vessels.py" S00 --export-id F01 --late-csv "competitions/079-hubmap-hacking-the-human-vasculature/outputs/late-F01.csv"
+uv run python "$s/analyze_vessels.py" S00 --export-id F01 --late-csv "competitions/079-hubmap-hacking-the-human-vasculature/outputs/late-F01.csv" --output "competitions/079-hubmap-hacking-the-human-vasculature/outputs/analysis-recheck.json"
 ```
 
 ### 予備提出の経緯
@@ -89,3 +91,10 @@ GPU 実行が待機列にとどまる場合は、`uv run python "$s/export_vesse
 - [x] P5. 上位解法を2件調査
 - [x] P6. 回転拡張の追加検証
 - [x] P7–P8. 最終提出、エラー分析、報告書と知見カード
+- [ ] 全リポジトリの `dev check`。WSL の #092 既存テストの失敗が残っているため完了保留。
+
+## 歴史的実行の再現
+
+保存済みの CV・選定・F01 はコミット `f8e01bf` 時点のレシピとソース指紋に対応する。正規の Quality Gate は export 時に新しい CV 証跡と実行ソースの一致を要求する。レビュー後のソースで新たに学習や export を行う場合は、事前計画と run ID を更新してそのソースで CV を確定する。旧証跡の再採点・監査には保存済みデータと成果物を使う。
+
+レビュー後のデータ・独立採点の監査は `uv run python "$s/review_audit.py" <新規 JSON 出力先>` で再実行できる。Kaggle の提出照合は `review_submission.py <取得済みの Notebook・Dataset・SDK 応答のディレクトリ> <新規 JSON 出力先>` で行う。取得ファイルに加え、独立プロセスで再生した `isolated.csv` が必要。

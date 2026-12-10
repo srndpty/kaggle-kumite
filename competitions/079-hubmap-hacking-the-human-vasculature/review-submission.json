@@ -1,0 +1,22 @@
+{
+  "export_id": "F01",
+  "export_evidence_sha256": "7b3ceb6ece60816386b924105500b5207c2a90b4284ba482bb600f5cdde52474",
+  "weights_sha256": "962c693615fd274bd32c38c7e7d02bf5638287017878feec8045566358011a4c",
+  "submission_script_sha256": "23c7bab9f31417596e09853f537253279acfe4ac1010052328bbbd0fb6fc1b83",
+  "isolated_sample_sha256": "d9d2b8477903c5aa6c19450d77f664fc5ad7cfba13b7cc8ec212668aa64e137a",
+  "score_receipt_sha256": "6887f894cceda830205d42d028f245f0381ce498dfc5fff1b64c2e4f9dc4bf17",
+  "sdk_response_sha256": "9cf1fcad4ffe3a8a4c7c096f6ad2bb5656b4f5549d84d78c377f95355e52569f",
+  "verifier_sha256": "14c0f9eb8956cfb5609fb200e7a5fa493d33ac98025e8d51ea81b231ba9ec267",
+  "submission_id": 59660540,
+  "scores": {
+    "public": 0.316,
+    "private": 0.248
+  },
+  "kernel_id": "shion5/kumite-079-final-f01",
+  "kernel_numeric_id": 151059814,
+  "version_from_submission_command": 1,
+  "kernel_version_returned_by_scoring_api": null,
+  "dataset_id": 14243230,
+  "dataset_current_version": 1,
+  "dataset_version_returned_by_scoring_api": null
+}

@@ -114,3 +114,4 @@
 | [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |
 | [K078](K078-molecular-representation-ood-generalization.md) | 仮説 | #098 BELKA の BB 分割 CV で、SMILES 1D-CNN（`E03`）は `share` `0.42344` に対し `non-share` `0.02463` へ急落した一方、分子グラフ MPNN（`E04`）は `non-share` `0.11971`（4.86 倍）を維持。4 表現統合 `P6B` は OOF `0.37045`（`+0.01761` vs `E00`）・Late Private `0.18577`→`0.19863` |
 | [K080](K080-sed-temporal-attention-weak-audio.md) | 仮説 | #087 BirdCLEF 2023 で GlobalAvgPool（`E00` 0.389962 / 通常 AP 0.180976）を SED 時間アテンションヘッド（`E07`）へ単独置換すると OOF padded cMAP5 `0.487513`（`+0.097551`）・通常 AP `0.287235`（`+0.106259`）、Late Private `0.66235`（ダミー比 `+0.06017`） |
+| [K081](K081-one-frame-carry-false-positives.md) | 仮説 | 同じ検出への 1 フレーム補完で FN は 203 件減ったが FP は 6,372 件増え、プールした F2 は 0.013355 低下。動画別では効果の方向が分かれた |

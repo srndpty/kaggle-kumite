@@ -1,0 +1,4 @@
+candidates = ["E00-final", "E01-final", "E04-final"]
+tolerance = 0.0
+p4_winner = "E01"
+p4_selection_sha256 = "7296fdb711d5058a357cff2707c13d73fb96f3d8f23f76b75ae9d49cebc68741"

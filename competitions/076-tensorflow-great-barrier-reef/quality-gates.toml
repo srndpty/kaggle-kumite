@@ -1,0 +1,13 @@
+version = 3
+
+[v3]
+task_family = "vision"
+uses_external_assets = true
+uses_pretrained_model = true
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = true
+external_evaluation = "unavailable"
+external_evaluation_reason = "Kaggle の Python 3.13 ランタイムで配布の CPython 3.7 用 greatbarrierreef 拡張を import できず、ダミー版 1 の Notebook 提出は HTTP 400。"
+required_invariants = ["video_disjoint"]

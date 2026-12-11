@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
@@ -38,6 +39,7 @@ from kumite.quality_gates import (
     reserve_cv,
     select_runs,
     verify_cv_run,
+    verify_selection,
     write_selection,
 )
 from kumite.runs import RunStore
@@ -68,10 +70,75 @@ def load_design(
     return annotations, holdout, folds
 
 
-def load_plan(phase: str) -> SelectionPlan:
-    raw = tomllib.loads((COMP / f"selection-{phase}.toml").read_text(encoding="utf-8"))
+def reproduction_dir(reproduction: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", reproduction):
+        raise ValueError("Invalid reproduction ID")
+    return OUT / "reproductions" / reproduction
+
+
+def plan_path(phase: str, reproduction: str | None) -> Path:
+    if reproduction is None:
+        return COMP / f"selection-{phase}.toml"
+    return COMP / "reproductions" / reproduction_dir(reproduction).name / f"plan-{phase}.json"
+
+
+def receipt_path(phase: str, reproduction: str | None) -> Path:
+    directory = OUT if reproduction is None else reproduction_dir(reproduction)
+    return directory / f"selection-{phase}.json"
+
+
+def register_reproduction(
+    phase: str,
+    reproduction: str,
+    store: RunStore,
+    assess: Callable[[Callable[[str], Path], ExperimentRecord], tuple[list[float], float]] | None,
+) -> Path:
+    path = plan_path(phase, reproduction)
+    if path.exists():
+        raise FileExistsError(f"Reproduction plan already exists: {path}")
+    raw: dict[str, object] = {"reproduction": reproduction, "tolerance": 0.0}
+    recipes = list(RECIPES)
     if phase == "p6":
-        parent = OUT / "selection-p4.json"
+        if assess is None:
+            raise ValueError("P6 registration requires the P4 OOF assessor")
+        parent = receipt_path("p4", reproduction)
+        parent_hash = file_sha256(parent)
+        selected = verify_selection(store, load_plan("p4", reproduction), parent, assess)
+        if file_sha256(parent) != parent_hash:
+            raise ValueError("P4 selection receipt changed during verification")
+        raw.update(p4_winner=selected.winner, p4_selection_sha256=parent_hash)
+        recipes = list(dict.fromkeys(("E00", selected.winner.split("-")[0], "E04")))
+    candidates = [f"{recipe}-{reproduction}-{phase}" for recipe in recipes]
+    for candidate in candidates:
+        store.ensure_new(candidate)
+    raw["candidates"] = candidates
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(raw, indent=2) + "\n")
+    return path
+
+
+def load_plan(phase: str, reproduction: str | None = None) -> SelectionPlan:
+    path = plan_path(phase, reproduction)
+    raw = (
+        tomllib.loads(path.read_text(encoding="utf-8"))
+        if reproduction is None
+        else json.loads(path.read_bytes())
+    )
+    if reproduction is not None:
+        recipes = (
+            list(RECIPES)
+            if phase == "p4"
+            else list(dict.fromkeys(("E00", raw["p4_winner"].split("-")[0], "E04")))
+        )
+        if (
+            raw["reproduction"] != reproduction
+            or raw["candidates"] != [f"{recipe}-{reproduction}-{phase}" for recipe in recipes]
+            or raw["tolerance"] != 0.0
+        ):
+            raise ValueError("Candidates do not match the registered reproduction")
+    if phase == "p6":
+        parent = receipt_path("p4", reproduction)
         if (
             file_sha256(parent) != raw["p4_selection_sha256"]
             or json.loads(parent.read_bytes())["winner"] != raw["p4_winner"]
@@ -90,13 +157,15 @@ def recipe_for(name: str) -> Recipe:
     return RECIPES[name]
 
 
-def source_spec(recipe: Recipe, phase: str, data_hash: str, split_hash: str) -> SourceSpec:
+def source_spec(
+    recipe: Recipe, phase: str, data_hash: str, split_hash: str, reproduction: str | None = None
+) -> SourceSpec:
     relative = COMP.relative_to(REPO).as_posix()
     files = [
         "uv.lock",
         f"{relative}/quality-gates.toml",
         f"{relative}/pixel-audit.sha256",
-        f"{relative}/selection-{phase}.toml",
+        plan_path(phase, reproduction).relative_to(REPO).as_posix(),
         *(
             f"{relative}/src/{name}.py"
             for name in ("audit", "evaluation", "experiment", "reef_model")
@@ -187,11 +256,16 @@ def make_assessor(
     return assess
 
 
-def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
+def run_cv(phase: str, recipe_name: str, attempt: str, reproduction: str | None = None) -> Path:
     began = perf_counter()
     recipe = recipe_for(recipe_name)
+    if reproduction is not None:
+        registered_attempt = f"{reproduction}-{phase}"
+        if attempt and attempt != registered_attempt:
+            raise ValueError("Attempt differs from the registered reproduction")
+        attempt = registered_attempt
     run_id = f"{recipe_name}-{attempt}" if attempt else recipe_name
-    plan = load_plan(phase)
+    plan = load_plan(phase, reproduction)
     if run_id not in plan.candidates:
         raise ValueError(f"Run {run_id} is not in the predeclared selection plan")
     archive_hash = file_sha256(ARCHIVE)
@@ -204,7 +278,7 @@ def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
     data_hash = sha256(f"{archive_hash}:{annotation_hash}".encode("ascii")).hexdigest()
     assess = make_assessor(by_id, validations, data_hash, split_hash)
     contract = oof_contract(validations)
-    source = source_spec(recipe, phase, data_hash, split_hash)
+    source = source_spec(recipe, phase, data_hash, split_hash, reproduction)
     store = RunStore(COMP)
     with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
         recorder = start.recorder
@@ -311,23 +385,34 @@ def oof_contract(validations: Sequence[list[str]]) -> ArtifactContract:
 def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("cv", "select", "verify"))
+    parser.add_argument("action", choices=("register", "cv", "select", "verify"))
     parser.add_argument("--phase", choices=("p4", "p6"), default="p4")
     parser.add_argument("--recipe", default="E00")
     parser.add_argument("--attempt", default="")
+    parser.add_argument("--reproduction")
     args = parser.parse_args()
+    store = RunStore(COMP)
+    if args.action == "register":
+        if args.reproduction is None:
+            parser.error("register requires --reproduction")
+        if args.phase == "p4":
+            print(register_reproduction("p4", args.reproduction, store, None))
+            return
     if args.action == "cv":
-        print(run_cv(args.phase, args.recipe, args.attempt))
+        print(run_cv(args.phase, args.recipe, args.attempt, args.reproduction))
         return
     archive_hash = file_sha256(ARCHIVE)
     annotations, _, folds = load_design(archive_hash)
-    plan = load_plan(args.phase)
     validations = [ids for _, ids in folds]
     data_hash = sha256(f"{archive_hash}:{file_sha256(ANNOTATIONS)}".encode("ascii")).hexdigest()
     assess = make_assessor(
         {row.image_id: row for row in annotations}, validations, data_hash, file_sha256(SPLITS)
     )
-    store = RunStore(COMP)
+    if args.action == "register":
+        assert args.reproduction is not None
+        print(register_reproduction("p6", args.reproduction, store, assess))
+        return
+    plan = load_plan(args.phase, args.reproduction)
     if args.action == "verify":
         for run_id in plan.candidates:
             verify_cv_run(
@@ -338,7 +423,9 @@ def main() -> None:
                 require_level="semantic_reverified",
             )
         return
-    write_selection(OUT / f"selection-{args.phase}.json", select_runs(store, plan, assess))
+    receipt = receipt_path(args.phase, args.reproduction)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    write_selection(receipt, select_runs(store, plan, assess))
 
 
 if __name__ == "__main__":

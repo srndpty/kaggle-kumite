@@ -46,25 +46,41 @@ curl.exe -fL https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-25
 
 $s = "competitions/076-tensorflow-great-barrier-reef/src"
 uv run python "$s/audit.py" --holdout
-uv run python "$s/experiment.py" cv --recipe E00 --attempt r2
-uv run python "$s/experiment.py" cv --recipe E01
-uv run python "$s/experiment.py" cv --recipe E02
-uv run python "$s/experiment.py" cv --recipe E03
-uv run python "$s/experiment.py" verify
-uv run python "$s/experiment.py" select
 ```
 
-P6 の再学習と最終評価は、同じ作業ツリーで続ける。
+### 新しい ID で再学習
+
+公開済みログと計画を残し、新しい再実行 ID を指定する。登録した P4・P6 の計画を各段階の学習前にコミットする。run ID は「レシピ-再実行 ID-段階」となる。各選定 receipt は再実行 ID ごとに outputs/reproductions 配下に新規保存する。
 
 ```powershell
-uv run python "$s/experiment.py" cv --phase p6 --recipe E00 --attempt final
-uv run python "$s/experiment.py" cv --phase p6 --recipe E01 --attempt final
-uv run python "$s/experiment.py" cv --phase p6 --recipe E04 --attempt final
-uv run python "$s/experiment.py" verify --phase p6
-uv run python "$s/experiment.py" select --phase p6
-uv run python "$s/export_reef.py" export --run-id final
-uv run python "$s/export_reef.py" verify --run-id final
-uv run python "$s/analyze_reef.py" --write E00-r2 E01 E02 E03 E00-final E01-final E04-final --export-id final --output "competitions/076-tensorflow-great-barrier-reef/outputs/analysis-reproduced.json"
+$c = "competitions/076-tensorflow-great-barrier-reef"
+$id = "repro01"
+uv run python "$s/experiment.py" register --phase p4 --reproduction $id
+git add -- "$c/reproductions/$id/plan-p4.json"
+git commit -m "docs(076): register P4 reproduction $id"
+foreach ($recipe in @("E00", "E01", "E02", "E03")) {
+    uv run python "$s/experiment.py" cv --recipe $recipe --reproduction $id
+    if ($LASTEXITCODE) { throw "CV failed: $recipe" }
+}
+uv run python "$s/experiment.py" verify --reproduction $id
+uv run python "$s/experiment.py" select --reproduction $id
+
+uv run python "$s/experiment.py" register --phase p6 --reproduction $id
+git add -- "$c/reproductions/$id/plan-p6.json"
+git commit -m "docs(076): register P6 reproduction $id"
+$p6 = Get-Content "$c/reproductions/$id/plan-p6.json" -Raw | ConvertFrom-Json
+foreach ($run in $p6.candidates) {
+    $recipe = ($run -split "-", 2)[0]
+    uv run python "$s/experiment.py" cv --phase p6 --recipe $recipe --reproduction $id
+    if ($LASTEXITCODE) { throw "CV failed: $recipe" }
+}
+uv run python "$s/experiment.py" verify --phase p6 --reproduction $id
+uv run python "$s/experiment.py" select --phase p6 --reproduction $id
+uv run python "$s/export_reef.py" export --run-id "final-$id" --reproduction $id
+uv run python "$s/export_reef.py" verify --run-id "final-$id" --reproduction $id
+$p4 = Get-Content "$c/reproductions/$id/plan-p4.json" -Raw | ConvertFrom-Json
+$runs = @($p4.candidates) + @($p6.candidates)
+uv run python "$s/analyze_reef.py" --write @runs --export-id "final-$id" --reproduction $id --output "$c/outputs/analysis-$id.json"
 ```
 
 ### 公開済み証跡の読み取り専用検証
@@ -79,4 +95,4 @@ uv run python "$s/analyze_reef.py" --verify @runs --export-id final --output "co
 uv run python "$s/analyze_reef.py" --verify --historical @runs --export-id final --output "competitions/076-tensorflow-great-barrier-reef/analysis-final.json"
 ```
 
-旧版の分析は当時のコミット `c0db684` のソース指紋を照合する。レビュー版の分析は現在のソース、画素監査、サンプル入力 3 件の指紋を記録する。
+公開済みの両分析は、同梱した [ソースアーカイブ](evidence/analysis-sources.zip) の各ファイルを manifest の SHA-256 と照合する。

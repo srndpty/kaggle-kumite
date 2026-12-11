@@ -5,8 +5,8 @@ import json
 from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
-from subprocess import check_output
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from audit import COMP, Annotation
 from evaluation import Detection, PreviousFrame, detection_counts, f2_score, iou, matched_labels
@@ -18,6 +18,7 @@ from experiment import (
     SIZE,
     SPLITS,
     load_design,
+    load_plan,
     make_assessor,
     oof_contract,
     read_predictions,
@@ -87,10 +88,12 @@ def compare_carry(
     return by_video
 
 
-HISTORICAL_COMMIT = "c0db684"
+SOURCE_BUNDLE = COMP / "evidence" / "analysis-sources.zip"
 
 
-def compute_analysis(run_ids: list[str], export_id: str, *, historical: bool) -> AnalysisManifest:
+def compute_analysis(
+    run_ids: list[str], export_id: str, *, historical: bool, reproduction: str | None = None
+) -> AnalysisManifest:
     archive_hash = file_sha256(ARCHIVE)
     annotations, holdout, folds = load_design(archive_hash)
     by_id = {row.image_id: row for row in annotations}
@@ -115,12 +118,13 @@ def compute_analysis(run_ids: list[str], export_id: str, *, historical: bool) ->
             "fold_f2": record.fold_scores,
             **diagnostics(valid_rows, read_predictions(store.artifact_path(run_id, OOF))),
         }
-    if "E00-r2" not in inputs:
-        raise ValueError("E00-r2 is required for the fixed-detection carry replay")
+    baseline = "E00-r2" if reproduction is None else load_plan("p4", reproduction).candidates[0]
+    if baseline not in inputs:
+        raise ValueError(f"{baseline} is required for the fixed-detection carry replay")
     results["carry_only_replay"] = compare_carry(
-        valid_rows, read_predictions(store.artifact_path("E00-r2", OOF))
+        valid_rows, read_predictions(store.artifact_path(baseline, OOF))
     )
-    export(export_id, verify_only=True)
+    export(export_id, verify_only=True, reproduction=reproduction)
     exports = RunStore(OUT / "exports")
     exported = exports.record(export_id)
     inputs[f"export:{export_id}"] = {
@@ -162,6 +166,8 @@ def compute_analysis(run_ids: list[str], export_id: str, *, historical: bool) ->
             sample_input_sha256=SAMPLE_DIGESTS,
         )
         paths.append(Path(__file__).with_name("reef_model.py"))
+    if reproduction is not None:
+        parameters["reproduction"] = reproduction
     return AnalysisManifest(
         analysis_id="076-final" if historical else "076-final-review",
         competition_id="076",
@@ -193,6 +199,19 @@ def verify_manifest(path: Path, current: AnalysisManifest, code_root: Path) -> N
     )
 
 
+def verify_archived_manifest(path: Path, current: AnalysisManifest, version: str) -> None:
+    saved = json.loads(path.read_bytes())
+    if saved["code_files"].keys() != current.code_files.keys():
+        raise ValueError("Archived analysis source list differs")
+    with TemporaryDirectory() as temporary, ZipFile(SOURCE_BUNDLE) as archive:
+        root = Path(temporary)
+        for name in current.code_files:
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(f"{version}/{name}"))
+        verify_manifest(path, current, root)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -203,30 +222,30 @@ def main() -> None:
     )
     parser.add_argument("run_ids", nargs="+")
     parser.add_argument("--export-id", required=True)
+    parser.add_argument("--reproduction")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.write and (args.historical or args.output.exists()):
         parser.error("Choose a new output file for the current analysis")
     if args.verify and not args.output.is_file():
         parser.error("Choose an existing manifest")
-    current = compute_analysis(args.run_ids, args.export_id, historical=args.historical)
+    if args.historical and args.reproduction is not None:
+        parser.error("--historical refers to the original experiment")
+    current = compute_analysis(
+        args.run_ids,
+        args.export_id,
+        historical=args.historical,
+        reproduction=args.reproduction,
+    )
     if args.write:
         write_analysis_bundle(args.output, current)
     elif args.historical:
-        repo = COMP.parents[1]
-        relative = COMP.relative_to(repo).as_posix()
-        with TemporaryDirectory() as temporary:
-            historical_root = Path(temporary)
-            for name in current.code_files:
-                target = historical_root / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(
-                    check_output(
-                        ["git", "show", f"{HISTORICAL_COMMIT}:{relative}/{name}"],
-                        cwd=repo,
-                    )
-                )
-            verify_manifest(args.output, current, historical_root)
+        verify_archived_manifest(args.output, current, "original")
+    elif (
+        args.reproduction is None
+        and json.loads(args.output.read_bytes())["code_files"] != current.code_files
+    ):
+        verify_archived_manifest(args.output, current, "review")
     else:
         verify_manifest(args.output, current, COMP)
     if args.verify:

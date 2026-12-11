@@ -28,6 +28,7 @@ from experiment import (
     load_plan,
     make_assessor,
     read_predictions,
+    receipt_path,
     recipe_for,
     save_predictions,
     source_spec,
@@ -222,11 +223,11 @@ def check_export_binding(
         raise ValueError("Export recipe differs from the selected CV run")
 
 
-def export(run_id: str, *, verify_only: bool) -> Path:
+def export(run_id: str, *, verify_only: bool, reproduction: str | None = None) -> Path:
     archive_hash, annotations_hash, split_hash = map(file_sha256, (ARCHIVE, ANNOTATIONS, SPLITS))
     annotations, holdout, folds = load_design(archive_hash)
     data_hash = sha256(f"{archive_hash}:{annotations_hash}".encode("ascii")).hexdigest()
-    plan = load_plan("p6")
+    plan = load_plan("p6", reproduction)
     validation = [ids for _, ids in folds]
     development_ids = {key for group in validation for key in group}
     development = [row for row in annotations if row.image_id in development_ids]
@@ -235,11 +236,11 @@ def export(run_id: str, *, verify_only: bool) -> Path:
         {row.image_id: row for row in annotations}, validation, data_hash, split_hash
     )
     store = RunStore(COMP)
-    receipt = OUT / "selection-p6.json"
+    receipt = receipt_path("p6", reproduction)
     selected = verify_selection(store, plan, receipt, assess)
     recipe_name = selected.winner.split("-")[0]
     recipe = recipe_for(recipe_name)
-    source = source_spec(recipe, "p6", data_hash, split_hash)
+    source = source_spec(recipe, "p6", data_hash, split_hash, reproduction)
     checked_sample_inputs(DATA)
     exports = RunStore(OUT / "exports")
     historical = verify_only and (
@@ -466,6 +467,7 @@ def main() -> None:
     parser.add_argument("action", choices=("export", "verify", "replay"))
     parser.add_argument("--run-id", default="final")
     parser.add_argument("--recipe")
+    parser.add_argument("--reproduction")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--sample-output", type=Path)
     args = parser.parse_args()
@@ -475,7 +477,9 @@ def main() -> None:
         recipe = recipe_for(args.recipe)
         write_sample(load_model(args.checkpoint, recipe), recipe, args.sample_output)
     else:
-        print(export(args.run_id, verify_only=args.action == "verify"))
+        print(
+            export(args.run_id, verify_only=args.action == "verify", reproduction=args.reproduction)
+        )
 
 
 if __name__ == "__main__":

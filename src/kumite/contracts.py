@@ -25,7 +25,7 @@ from fractions import Fraction
 from io import BytesIO, StringIO
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal, Protocol, cast
+from typing import Any, Literal, Protocol, TypedDict, cast
 
 import numpy as np
 
@@ -2681,6 +2681,17 @@ def write_analysis_bundle(path: Path, manifest: AnalysisManifest) -> Path:
     return path
 
 
+class AnalysisInputContract(TypedDict):
+    """実行設定と実入力から独立に解決する分析契約。全フィールドが必須。"""
+
+    analysis_id: str
+    competition_id: str
+    input_runs: Mapping[str, Mapping[str, str]]
+    code_files: Mapping[str, str]
+    parameters: Mapping[str, object]
+    external_outputs: Mapping[str, str]
+
+
 @dataclass(frozen=True)
 class AnalysisVerificationReport:
     """分析 manifest 検証で実際に確認できた水準（同一性 vs 再生成）を明示する報告。"""
@@ -2701,12 +2712,14 @@ def audit_analysis_bundle(
     recompute: Callable[[AnalysisManifest], Mapping[str, object]] | None = None,
     policy: ReconciliationPolicy = ReconciliationPolicy(),
     require_level: AnalysisVerificationLevel = "analysis_identity",
+    expected_inputs: AnalysisInputContract | None = None,
 ) -> AnalysisVerificationReport:
     """保存済み `AnalysisManifest` の同一性を照合し、`recompute` 指定時は結果全体を再生成照合する。
 
     - `recompute` 未指定: 入力・コード・保存結果ハッシュの一致を確認し `level="analysis_identity"` を返す
     - `recompute` 指定: 原始成果物から集計を再構築して `manifest.results` 全体と完全照合し、
       `level="analysis_reproduced"` を返す
+    - `expected_inputs` 指定時は独立に解決した入力契約を照合する。入力発見・外部出力再生成は行わない
     """
     raw = path.read_bytes()
     decoded = _loads_strict_json(raw, str(path))
@@ -2776,6 +2789,23 @@ def audit_analysis_bundle(
         external_outputs=external_outputs,
     )
 
+    if expected_inputs is not None:
+        contract_keys = expected_keys - {"schema_version", "results", "results_sha256"}
+        if set(expected_inputs) != contract_keys:
+            raise ValueError(f"{path}: 期待する分析入力契約の項目が不正です")
+        expected_document = {
+            **expected_inputs,
+            "input_runs": {
+                ref: dict(artifacts) for ref, artifacts in expected_inputs["input_runs"].items()
+            },
+            "code_files": dict(expected_inputs["code_files"]),
+            "parameters": dict(expected_inputs["parameters"]),
+            "external_outputs": dict(expected_inputs["external_outputs"]),
+        }
+        saved_document = {key: doc[key] for key in contract_keys}
+        if canonical_json(expected_document) != canonical_json(saved_document):
+            raise ValueError(f"{path}: 分析入力契約が期待値と一致しません")
+
     for run_ref, arts in manifest.input_runs.items():
         scope, run_id = _split_analysis_run_ref(run_ref)
         if scope == "export":
@@ -2813,6 +2843,8 @@ def audit_analysis_bundle(
                 raise ValueError(f"外部集計出力のハッシュが一致しません: {rel_path}")
 
     verified_checks: list[str] = ["manifest_schema", "results_sha256", "input_runs", "code_files"]
+    if expected_inputs is not None:
+        verified_checks.append("expected_analysis_inputs")
     if manifest.external_outputs:
         verified_checks.append("external_outputs_hash")
 

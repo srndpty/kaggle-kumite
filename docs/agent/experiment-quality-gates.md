@@ -123,72 +123,47 @@ Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契�
 
 1. 計算は読み取り専用の関数にする。運用設定、事前計画、実際に読み込むデータ・active split から期待入力を組み立てる。選定後の分析では `verify_selection(cv_store, plan, receipt, assess)` が返した勝者を使う。比較・監査対象の CLI 指定は最終勝者の決定に使わない。
 2. 対象 run ごとに `record.data_hash`・`record.split_hash` を、その run のために復元したデータ・分割と照合する。OOF、checkpoint、前処理情報など実際に読む成果物は `RunStore.input_hashes` で証跡に結合し、`artifact_path` / `load_array` で開く。run 外の原本は `PinnedAsset` や `checked_bytes`、既存キャッシュは `DerivedAssetStore.verify_cached` で照合する。世代・安定した資産キー・digest は `parameters` の一部として記録し、verify でも実入力から再解決する。`external_outputs` の期待集合は、分析設定と予定した出力パスから独立に決め、`external_root` からの相対パスと現存ファイルのハッシュで構成する。出力がなければ空マッピングとする。
-3. write は新規の出力名を求め、既存パスは `write_analysis_bundle` の呼出前に拒否する。以下の逐次例は単独 writer が前提。`exists()` と書込みの間には競合窓があり、共通 writer の原子的置換は排他的作成の保証を持たない。並行公開が必要な入口では独立した出力名・単一 writer による運用、または既存成果物を上書きできない出版方式を設計する。
-4. verify は既存 manifest を `audit_analysis_bundle` に渡す。保存済み manifest の `input_runs`、`parameters`、`external_outputs` を期待契約の唯一の出所にせず、コールバックで独立に再構成する。外部出力は期待集合とハッシュを照合する。ファイルを読み取るハッシュ照合と、出力生成処理を再実行して再現する検査は別である。results の全体再生を主張する場合は `require_level="analysis_reproduced"` とし、`unverified_aspects` も報告する。verify の成功・失敗にかかわらず manifest、run log、receipt、export、キャッシュを更新しない。欠損時は再生成や再学習を呼ばず、欠損対象と検証できない範囲を示す。訂正や追加監査には別の分析 ID・出力パスを使う。
+3. write は新規の出力名を求め、既存パスは `write_analysis_bundle` の呼出前に拒否する。この逐次手順は単独 writer が前提。`exists()` と書込みの間には競合窓があり、共通 writer の原子的置換は排他的作成の保証を持たない。並行公開が必要な入口では独立した出力名・単一 writer による運用、または既存成果物を上書きできない出版方式を設計する。
+4. verify は既存 manifest を `audit_analysis_bundle` に渡す。`expected_inputs` の `AnalysisInputContract` は、実行設定と実入力から独立に解決した `analysis_id`、`competition_id`、`input_runs`、`code_files`、`parameters`、`external_outputs` の全項目を持つ。`results` は照合後に `recompute` で一度だけ再計算する。外部出力の再生成は別の検査として扱い、`unverified_aspects` を報告する。verify の成否にかかわらず manifest、ログ、receipt、export、キャッシュを更新しない。欠損時は再生成や再学習を呼ばず、検証できない範囲を示す。既存の `expected_inputs` を指定しない監査では宣言済みのファイルと結果の同一性を確認し、期待集合の完全性は確認対象から外れる。訂正や追加監査には別の分析 ID・出力パスを使う。
 
 ```python
-# compute() は事前計画と、照合した実データ・成果物から AnalysisManifest を組み立てる。
-def write():
-    if analysis_path.exists():
-        raise FileExistsError(analysis_path)
-    write_analysis_bundle(analysis_path, compute())
-
-
-def recompute(saved):
-    expected = compute()
-    if (
-        saved.analysis_id != expected.analysis_id
-        or saved.competition_id != expected.competition_id
-        or saved.input_runs != expected.input_runs
-        or saved.code_files != expected.code_files
-        or saved.external_outputs != expected.external_outputs
-        or canonical_json(saved.parameters) != canonical_json(expected.parameters)
-    ):
-        raise ValueError("分析入力契約が違います")
-    return expected.results
-
-
+# resolve_inputs() は事前計画と照合した実データから AnalysisInputContract を組み立てる。
+inputs = resolve_inputs()
 report = audit_analysis_bundle(
     analysis_path,
     cv_store=cv_store,
     repo_root=repo_root,
     external_root=external_root,
-    recompute=recompute,
+    expected_inputs=inputs,
+    recompute=lambda _: compute_results(inputs),
     require_level="analysis_reproduced",
 )
 ```
 
-実行可能な例は [`test_reference_analysis_write_and_read_only_verify`](../../tests/test_quality_gates.py#L3321)。派生資産の既存世代を照合する API の対照は [`test_p2_2_derived_asset_store_rejects_mid_compute_mutations_and_preserves_prior_generation`](../../tests/test_contracts.py#L929)。
+実行可能な例は [`test_reference_analysis_write_and_read_only_verify`](../../tests/test_quality_gates.py#L3348)。派生資産の既存世代を照合する API の対照は [`test_p2_2_derived_asset_store_rejects_mid_compute_mutations_and_preserves_prior_generation`](../../tests/test_contracts.py#L929)。
 
 ### 選定と隔離 holdout の採点順序
 
 - **新規 export の生成**。事前に固定した `SelectionPlan` から `select_runs`、`write_selection` で完全な receipt を保存し、`publish_export` に渡す。公開 API は receipt 全体と候補の証跡・勝者ソースを確認してから `write(stage, winner)` を呼ぶ。選定済みの構成を用いた隔離 holdout の予測と採点はこの callback 内で行える。予測と採点証跡を `ArtifactContract.roles` で宣言し、予測・正解などから証跡を再構築する reconciler を渡す。この時点で公開済み export は不要。
-- **公開済み export の事後分析**。下記の順で現在の選定と封印された選定を照合する。候補 CV 証跡と勝者のデータ／分割も照合し、公開時の `ArtifactContract`、reconciler、マスク、照合ポリシーを用いて `audit_export` を通す。事後分析の scorer はこの後に呼ぶ。意味監査の reconciler による公開時スコアの照合は、現在の選定との結合確認後に実行する。別契約による追加監査は公開時の契約や verdict に上書きしない。
+- **公開済み export の事後分析**。現在の選定は `verify_selection` で一度照合し、返された未変更の値を `audit_export(expected_selection=...)` に渡す。同じ CV Store、封印 receipt 全体、各候補の CV 証跡と export 依存、勝者と export のデータ・分割を意味検査前に照合する。公開時の `ArtifactContract`、reconciler、マスク、照合ポリシーで `semantic_reverified` を要求し、成功後に事後 scorer を呼ぶ。`select_runs` の返り値や手製の `Selection` は期待選定として拒否される。このオプションは正規 API の呼出前提であり、任意コードが holdout を直接採点することを防ぐ仕組みではない。
 - **提出物の意味照合**。提出 CSV の ID・順序・値、または復号した原寸 RLE を、検証済み入力とモデル・後処理による期待予測に照合する。明示した丸め規則やマスク同値性を使う。数値範囲、列構造、モデルの reload parity はそれぞれ検査し、提出自体の値の照合も含める。重み・閾値・リプレイ入力の依存は契約に含める。
 
 ```python
 selected = verify_selection(cv_store, plan, current_receipt, assess)
-sealed = exports.artifact_path(export_id, "selection.json")
-if verify_selection(cv_store, selected.plan, sealed, assess) != selected:
-    raise ValueError("export の選定記録が違います")
-winner = cv_store.record(selected.winner)
-exported = exports.record(export_id)
-if (exported.data_hash, exported.split_hash) != (winner.data_hash, winner.split_hash):
-    raise ValueError("export のデータまたは分割が違います")
-for candidate, digest in selected.evidence.items():
-    if exported.inputs.get(f"cv:{candidate}/cv_evidence.json") != digest:
-        raise ValueError("export の候補証跡が違います")
-audit_export(
+audit = audit_export(
     exports,
     export_id,
     artifact_contract=contract,
     reconcilers=reconcilers,
+    expected_selection=selected,
     require_level="semantic_reverified",
 )
 # ここから事後分析の採点を実行する。
 ```
 
-実行可能な例は [`test_reference_export_binds_selection_before_holdout`](../../tests/test_quality_gates.py#L3464)。公開時の holdout 役割・照合契約は [`test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation`](../../tests/test_quality_gates.py#L2379) でも直接検査している。
+`expected_export_selection` と `expected_analysis_inputs` は監査時に確認した追加項目として報告する。既存証跡の書式、公開時点の保証、従来の保証水準名は維持する。旧契約などの事情で標準経路を使えない場合は、既存 AGENTS.md に従って理由、代替保証、異常対照を残す。
+
+実行可能な例は [`test_reference_export_binds_selection_before_holdout`](../../tests/test_quality_gates.py#L3573)。公開時の holdout 役割・照合契約は [`test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation`](../../tests/test_quality_gates.py#L2379) でも直接検査している。
 
 ### データ・分割・推論の境界
 
@@ -197,7 +172,13 @@ audit_export(
 - **生入力・生出力**。非整数 ID の整数化、クリップやフィルタ、確率変換で不正値が隠れる前に検査する。保存予測・提出スキーマの検査は別境界で行う。正常入力ではローカルと配布経路の parity を検査し、異常入力では両経路が同じ不変条件の違反を拒否して成果物を公開しないことを確かめる。例外の文言や型を揃える必要はない。
 - **ラベル独立性**。外側検証ラベルは採点に用いる。変更しても学習特徴、early stopping、checkpoint・温度・閾値の選択、予測が変わらないことを検査する。内側 OOF では、中心化・SVD・スケーリング・統計量作成のうちラベルに依存する fit を内側学習行で行い、内側検証ラベルの変更がその行の特徴量・対象となる判断に戻らないことを確認する。`check_label_independence` の観測値には実際の学習経路を反映させる。
 
-分割の同一性と検証済みバイトを消費する例は [`test_reference_uses_active_split_and_checked_input_bytes`](../../tests/test_quality_gates.py#L3621)。ラベル独立性や失敗時の recorder 契約は [共通テスト](../../tests/test_quality_gates_v3_pilots.py) も参照する。ここでの参照テストは v3 API の組合せを合成データ上で実行する。group/time の妥当性、同一 checkpoint 上の推論、RLE 復号、モデル選択の独立性などは各コンペの本番入口のテストで確認する。
+分割の同一性と検証済みバイトを消費する例は [`test_reference_uses_active_split_and_checked_input_bytes`](../../tests/test_quality_gates.py#L3815)。ラベル独立性や失敗時の recorder 契約は [共通テスト](../../tests/test_quality_gates_v3_pilots.py) も参照する。ここでの参照テストは v3 API の組合せを合成データ上で実行する。group/time の妥当性、同一 checkpoint 上の推論、RLE 復号、モデル選択の独立性などは各コンペの本番入口のテストで確認する。
+
+### アブレーションと段階間の採用判断
+
+- **推論だけを変更する比較**。同一の固定 checkpoint、または同一予測を入力に使う。最小対照は固定入力に対する恒等処理と候補処理。学習条件も変わった場合は別要因として扱い、サンプル数・optimizer step・計算予算の差を記録する。
+- **不確実性と指標**。グループが独立単位なら、同じグループを両モデルで組にして再標本化する。最小対照は、同じグループの複数行が必ず一緒に選ばれ、両モデルで共通の抽出になる例。順位指標と確率較正指標は別に報告する。単調変換で順位が不変でも較正指標が変わる例を指標対照にする。
+- **P4/P6 の採用**。両段階を比較する共通分割・評価集合と、事前の採用規則（改善・同点・P6 全敗の扱い）を P6 の実験開始前に明記する。最小対照として P6 が全敗なら P4 の選定済み run を維持し、比較不能な場合は採用判断を止める。既に封印された選定記録の候補は後から入れ替えない。
 
 ### 最小利用例（v3 CV）
 

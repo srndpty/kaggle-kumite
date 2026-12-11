@@ -10,7 +10,7 @@ import re
 import tomllib
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
@@ -1305,6 +1305,10 @@ class Selection:
     winner: str
     scores: dict[str, float]
     evidence: dict[str, str]
+    # 永続化しない監査用の由来。コンストラクターからは指定できない。
+    verified_receipt: tuple[Path, str] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
 
 def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Selection:
@@ -1334,7 +1338,12 @@ def select_runs(store: RunStore, plan: SelectionPlan, assess: AssessOOF) -> Sele
 
 
 def _selection_document(selection: Selection) -> dict[str, object]:
-    return {**asdict(selection), "plan": _plan_document(selection.plan)}
+    return {
+        "plan": _plan_document(selection.plan),
+        "winner": selection.winner,
+        "scores": selection.scores,
+        "evidence": selection.evidence,
+    }
 
 
 def verify_selection(
@@ -1342,10 +1351,10 @@ def verify_selection(
 ) -> Selection:
     """事前計画から再選定し、保存済み記録の候補・結果・証跡をまとめて照合する。"""
     expected = select_runs(store, plan, assess)
-    if _json(json.loads(receipt.read_text(encoding="utf-8"))) != _json(
-        _selection_document(expected)
-    ):
+    snapshot = _json(_selection_document(expected))
+    if _json(json.loads(receipt.read_text(encoding="utf-8"))) != snapshot:
         raise ValueError("選定記録が再計算結果と一致しません")
+    object.__setattr__(expected, "verified_receipt", (store.competition_dir.resolve(), snapshot))
     return expected
 
 
@@ -1374,6 +1383,24 @@ def _verify_export_dependencies(store: RunStore, inputs: Mapping[str, str]) -> N
                 dep_obj = assurance["dependency_contracts"]
                 if isinstance(dep_obj, dict):
                     _verify_sealed_dependency_contracts(cv_store, cast(dict[str, str], dep_obj))
+
+
+def _verify_export_selection(
+    store: RunStore, record: ExperimentRecord, expected: Selection
+) -> None:
+    cv_store = RunStore(store.competition_dir.parent.parent)
+    snapshot = _json(_selection_document(expected))
+    if expected.verified_receipt != (cv_store.competition_dir.resolve(), snapshot):
+        raise ValueError(f"{record.run_id}: 同じ CV Store の verify_selection による選定が必要です")
+    receipt = store.artifact_path(record.run_id, SELECTION)
+    if _json(json.loads(checked_bytes(receipt, record.artifacts[SELECTION]))) != snapshot:
+        raise ValueError(f"{record.run_id}: 封印済み選定記録が期待した選定と一致しません")
+    winner = cv_store.record(expected.winner)
+    if (record.data_hash, record.split_hash) != (winner.data_hash, winner.split_hash):
+        raise ValueError(f"{record.run_id}: export のデータまたは分割が選定勝者と一致しません")
+    for candidate, digest in expected.evidence.items():
+        if record.inputs.get(f"cv:{candidate}/{CV_EVIDENCE}") != digest:
+            raise ValueError(f"{record.run_id}: export の候補証跡が期待した選定と一致しません")
 
 
 def create_export_recorder(
@@ -1411,8 +1438,13 @@ def audit_export(
     valid_masks: Mapping[str, np.ndarray[Any, Any]] | None = None,
     audit_mode: AuditMode = "published_contract",
     require_level: Literal["sealed_identity", "semantic_reverified"] = "sealed_identity",
+    expected_selection: Selection | None = None,
 ) -> VerificationReport:
-    """公開済み export を再検証し、実際に確認できた保証レベルと未検証範囲を返す。"""
+    """公開済み export を再検証する。
+
+    expected_selection は同じ CV Store で verify_selection が返した未変更の値。
+    期待選定との結合は意味検査の前に照合し、候補 OOF の再採点は繰り返さない。
+    """
     if audit_mode not in ("published_contract", "custom_audit"):
         raise ValueError(f"未対応の audit_mode です: {audit_mode!r}")
     record = store.record(run_id)
@@ -1424,6 +1456,9 @@ def audit_export(
     _verify_export_dependencies(store, record.inputs)
 
     verified_checks: list[str] = ["sealed_evidence", "export_dependencies"]
+    if expected_selection is not None:
+        _verify_export_selection(store, record, expected_selection)
+        verified_checks.append("expected_export_selection")
     unverified: list[str] = []
 
     if ev_version == 3 and assurance is not None:
@@ -1449,6 +1484,19 @@ def audit_export(
             )
     else:
         sealed_reconciled = set[str]()
+
+    if (
+        expected_selection is not None
+        and require_level == "semantic_reverified"
+        and (
+            audit_mode != "published_contract"
+            or artifact_contract is None
+            or not sealed_reconciled <= set(reconcilers or ())
+        )
+    ):
+        raise ValueError(
+            f"{run_id}: semantic_reverified に必要な export の意味契約が不足しています"
+        )
 
     reconciler_keys_before = tuple(sorted(reconcilers)) if reconcilers else ()
 

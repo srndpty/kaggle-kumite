@@ -4,17 +4,18 @@ import importlib.util
 import json
 import math
 import sys
-from collections.abc import Callable, Mapping
-from contextlib import suppress
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import pytest
 
 from kumite.contracts import (
+    AnalysisInputContract,
     AnalysisManifest,
     AnalysisVerificationReport,
     ArraySchema,
@@ -29,7 +30,6 @@ from kumite.contracts import (
     TableSchema,
     ValidatorContract,
     audit_analysis_bundle,
-    canonical_json,
     verify_pinned_asset,
     write_analysis_bundle,
 )
@@ -3272,7 +3272,9 @@ REFERENCE_ASSESS = dense_oof(
 )
 
 
-def _reference_cv(root: Path, recipe: str) -> tuple[RunStore, SourceSpec, SelectionPlan, Path]:
+def _reference_cv(
+    root: Path, recipe: str, *, checkpoints: bool = False
+) -> tuple[RunStore, SourceSpec, SelectionPlan, Path]:
     root.mkdir()
     _write_v3_marker(root, uses_holdout=True)
     source = replace(
@@ -3281,17 +3283,33 @@ def _reference_cv(root: Path, recipe: str) -> tuple[RunStore, SourceSpec, Select
     )
     store = RunStore(root)
     plan = SelectionPlan(("E00", "E01"), configuration={"recipe": recipe})
+    cv_contract = _cv_contract()
+    if checkpoints:
+        cv_contract = ArtifactContract(
+            rules={
+                **cv_contract.rules,
+                "checkpoint.json": JsonSchema(required_keys=("scale",)),
+                "alternate.json": JsonSchema(required_keys=("scale",)),
+            }
+        )
+
+    def write_cv(path: Path) -> None:
+        np.save(path / "oof.npy", np.array([np.nan, 5.0, 5.0]))
+        if checkpoints:
+            (path / "checkpoint.json").write_text('{"scale": 1, "epoch": 1}', encoding="utf-8")
+            (path / "alternate.json").write_text('{"scale": 1, "epoch": 2}', encoding="utf-8")
+
     for run_id in plan.candidates:
         with reserve_cv(store, run_id, source, {}, plan) as (reservation, start):
             publish_gated_cv(
                 store,
                 reservation,
                 replace(_v3_record(run_id), data_hash=array_sha256(Y)),
-                lambda p: np.save(p / "oof.npy", np.array([np.nan, 5.0, 5.0])),
+                write_cv,
                 source=source,
                 before_training=start,
                 assess=REFERENCE_ASSESS,
-                artifact_contract=_cv_contract(),
+                artifact_contract=cv_contract,
                 valid_masks={"oof.npy": V3_VALID_MASK},
             )
     receipt = root / "selection.json"
@@ -3307,22 +3325,45 @@ def _protected_tree(root: Path) -> dict[Path, bytes | None]:
 
 
 @pytest.mark.parametrize(
-    "mutation",
+    ("pilot", "mutation"),
     [
-        "parameters",
-        "run",
-        "asset",
-        "missing_asset",
-        "results",
-        "omit_output",
-        "no_external_outputs",
+        ("organ", "checkpoint"),
+        ("organ", "run"),
+        ("organ", "data_hash"),
+        ("organ", "split_hash"),
+        ("organ", "omit_code"),
+        ("organ", "swap_code"),
+        ("organ", "omit_output"),
+        ("organ", "results"),
+        ("audio", "parameters"),
+        ("audio", "asset"),
+        ("audio", "missing_asset"),
+        ("audio", "swap_output"),
+        ("audio", "analysis_id"),
+        ("audio", "competition_id"),
+        ("audio", "partial_contract"),
+        ("audio", "no_external_outputs"),
     ],
 )
-def test_reference_analysis_write_and_read_only_verify(tmp_path: Path, mutation: str) -> None:
-    root = tmp_path / "competition"
-    store, _, plan, receipt = _reference_cv(root, "base")
+def test_reference_analysis_write_and_read_only_verify(
+    tmp_path: Path, pilot: str, mutation: str
+) -> None:
+    root = tmp_path / pilot
+    organ = pilot == "organ"
+    store, _, plan, receipt = _reference_cv(root, pilot, checkpoints=organ)
     analysis = root / "analysis.json"
-    source_file = root / "model.py"
+    code = root / "analysis.py"
+    code.write_text(
+        "AGGREGATE = 'count'\
+",
+        encoding="utf-8",
+    )
+    other_code = root / "other_analysis.py"
+    other_code.write_text(
+        "AGGREGATE = 'count'  # same result\
+",
+        encoding="utf-8",
+    )
     asset = root / "threshold.txt"
     asset.write_bytes(b"0.5")
     other_asset = root / "other.txt"
@@ -3332,66 +3373,78 @@ def test_reference_analysis_write_and_read_only_verify(tmp_path: Path, mutation:
     for name in output_names:
         (root / name).write_text(name, encoding="utf-8")
 
-    def compute() -> AnalysisManifest:
-        selection = verify_selection(store, plan, receipt, REFERENCE_ASSESS)
-        winner = selection.winner
+    def resolve_inputs() -> AnalysisInputContract:
+        winner = verify_selection(store, plan, receipt, REFERENCE_ASSESS).winner
         record = store.record(winner)
-        # 実行時の設定と active split から期待値を組み立てる。
         split_hash = array_sha256(split_roles(len(Y), SPLITS))
         data_hash = array_sha256(Y)
         if (record.data_hash, record.split_hash) != (data_hash, split_hash):
             raise ValueError("分析対象のデータまたは分割が違います")
-        threshold = float(checked_bytes(asset, asset_digest))
+        parameters: dict[str, object] = {"data_hash": data_hash, "split_hash": split_hash}
+        names = ("oof.npy", "checkpoint.json") if organ else ("oof.npy",)
+        if not organ:
+            parameters["threshold"] = float(checked_bytes(asset, asset_digest))
+            parameters["asset"] = {asset.name: asset_digest}
+        return {
+            "analysis_id": "p7",
+            "competition_id": pilot,
+            "input_runs": {
+                winner: {
+                    key.split("/", 1)[1]: value
+                    for key, value in store.input_hashes(winner, *names).items()
+                }
+            },
+            "code_files": {
+                "model.py": file_sha256(root / "model.py"),
+                code.name: file_sha256(code),
+            },
+            "parameters": parameters,
+            "external_outputs": {name: file_sha256(root / name) for name in output_names},
+        }
+
+    results_calls: list[str] = []
+
+    def compute_results(inputs: AnalysisInputContract) -> Mapping[str, object]:
+        results_calls.append("compute")
+        winner = next(iter(inputs["input_runs"]))
         oof = store.load_array(winner, "oof.npy")
-        return AnalysisManifest(
-            analysis_id="p7",
-            competition_id="test",
-            input_runs={
-                winner: {"oof.npy": store.input_hashes(winner, "oof.npy")[f"{winner}/oof.npy"]}
-            },
-            code_files={source_file.name: file_sha256(source_file)},
-            parameters={
-                "threshold": threshold,
-                "asset": {asset.name: asset_digest},
-                "data_hash": data_hash,
-                "split_hash": split_hash,
-            },
-            results={"positive": int(np.sum(oof[V3_VALID_MASK] >= threshold))},
-            external_outputs={name: file_sha256(root / name) for name in output_names},
-        )
+        if organ:
+            checkpoint = store.artifact_path(winner, "checkpoint.json")
+            scale = float(json.loads(checkpoint.read_bytes())["scale"])
+            return {"positive": int(np.sum(oof[V3_VALID_MASK] * scale >= 0.5))}
+        threshold = inputs["parameters"]["threshold"]
+        assert isinstance(threshold, float)
+        return {"positive": int(np.sum(oof[V3_VALID_MASK] >= threshold))}
 
     def write() -> None:
         if analysis.exists():
             raise FileExistsError(analysis)
-        write_analysis_bundle(analysis, compute())
+        inputs = resolve_inputs()
+        write_analysis_bundle(analysis, AnalysisManifest(**inputs, results=compute_results(inputs)))
 
     def verify() -> AnalysisVerificationReport:
-        def recompute(saved: AnalysisManifest) -> Mapping[str, object]:
-            expected = compute()
-            if (
-                saved.analysis_id != expected.analysis_id
-                or saved.competition_id != expected.competition_id
-                or saved.input_runs != expected.input_runs
-                or saved.code_files != expected.code_files
-                or saved.external_outputs != expected.external_outputs
-                or canonical_json(saved.parameters) != canonical_json(expected.parameters)
-            ):
-                raise ValueError("分析入力契約が違います")
-            return expected.results
-
+        inputs = resolve_inputs()
+        if mutation == "partial_contract" and results_calls == []:
+            # 型検査を通らない呼出（動的入力）も実行時に拒否する。
+            incomplete = dict(inputs)
+            incomplete.pop("external_outputs")
+            inputs = cast(AnalysisInputContract, incomplete)
         return audit_analysis_bundle(
             analysis,
             cv_store=store,
             repo_root=root,
             external_root=root,
-            recompute=recompute,
+            expected_inputs=inputs,
+            recompute=lambda _: compute_results(inputs),
             require_level="analysis_reproduced",
         )
 
     write()
     before = _protected_tree(root)
     report = verify()
+    assert results_calls == ["compute", "compute"]
     assert report.level == "analysis_reproduced"
+    assert "expected_analysis_inputs" in report.verified_checks
     assert report.manifest.results == {"positive": 2}
     assert set(report.manifest.external_outputs) == set(output_names)
     assert ("external_outputs_hash" in report.verified_checks) == bool(output_names)
@@ -3400,52 +3453,91 @@ def test_reference_analysis_write_and_read_only_verify(tmp_path: Path, mutation:
     with pytest.raises(FileExistsError):
         write()
     assert _protected_tree(root) == before
-
     if mutation == "no_external_outputs":
         return
 
-    # 保存結果を維持しても期待した契約との差を検出する。
-    manifest = report.manifest
-    if mutation == "parameters":
-        changed = replace(manifest, parameters={**manifest.parameters, "threshold": 0.4})
+    saved = report.manifest
+    winner = next(iter(saved.input_runs))
+    inputs = saved.input_runs[winner]
+    changed = saved
+    if mutation in {"parameters", "data_hash", "split_hash", "asset"}:
+        changed_parameters = dict(saved.parameters)
+        if mutation == "parameters":
+            changed_parameters["threshold"] = 0.4
+        elif mutation == "asset":
+            assert float(other_asset.read_bytes()) == float(asset.read_bytes())
+            changed_parameters["asset"] = {other_asset.name: file_sha256(other_asset)}
+        else:
+            changed_parameters[mutation] = "0" * 64
+        changed = replace(saved, parameters=changed_parameters)
     elif mutation == "run":
         assert np.array_equal(
             store.load_array("E00", "oof.npy"), store.load_array("E01", "oof.npy"), equal_nan=True
         )
-        changed = replace(
-            manifest, input_runs={"E01": {"oof.npy": store.record("E01").artifacts["oof.npy"]}}
+        changed = replace(saved, input_runs={"E01": dict(inputs)})
+    elif mutation == "checkpoint":
+        original = store.artifact_path(winner, "checkpoint.json")
+        alternate = store.artifact_path(winner, "alternate.json")
+        assert (
+            json.loads(original.read_bytes())["scale"]
+            == json.loads(alternate.read_bytes())["scale"]
         )
-    elif mutation == "asset":
-        assert float(other_asset.read_bytes()) == float(asset.read_bytes())
+        assert file_sha256(original) != file_sha256(alternate)
         changed = replace(
-            manifest,
-            parameters={
-                **manifest.parameters,
-                "asset": {other_asset.name: file_sha256(other_asset)},
+            saved,
+            input_runs={
+                winner: {"oof.npy": inputs["oof.npy"], "alternate.json": file_sha256(alternate)}
+            },
+        )
+    elif mutation == "omit_code":
+        changed = replace(saved, code_files={"model.py": saved.code_files["model.py"]})
+    elif mutation == "swap_code":
+        changed = replace(
+            saved,
+            code_files={
+                "model.py": saved.code_files["model.py"],
+                other_code.name: file_sha256(other_code),
             },
         )
     elif mutation == "omit_output":
+        changed = replace(saved, external_outputs={"rows.txt": saved.external_outputs["rows.txt"]})
+    elif mutation == "swap_output":
+        alternate = root / "alternate-summary.txt"
+        alternate.write_bytes((root / "summary.txt").read_bytes())
         changed = replace(
-            manifest, external_outputs={"rows.txt": manifest.external_outputs["rows.txt"]}
+            saved,
+            external_outputs={
+                "rows.txt": saved.external_outputs["rows.txt"],
+                alternate.name: file_sha256(alternate),
+            },
         )
-        assert changed.results == manifest.results and (root / "summary.txt").is_file()
     elif mutation == "results":
-        changed = replace(manifest, results={"positive": 1})
-    else:
+        changed = replace(saved, results={"positive": 1})
+    elif mutation == "analysis_id":
+        changed = replace(saved, analysis_id="other-p7")
+    elif mutation == "competition_id":
+        changed = replace(saved, competition_id="other")
+    elif mutation == "missing_asset":
         asset.unlink()
-        changed = manifest
-    if mutation != "missing_asset":
-        # 異常対照の準備。標準 write 経路は既存ファイルを拒否する。
+
+    if changed != saved:
+        # 合成異常対照を、整合した結果ハッシュで保存する。
         write_analysis_bundle(analysis, changed)
     before = _protected_tree(root)
+    results_calls.clear()
     if mutation == "missing_asset":
         with pytest.raises(FileNotFoundError):
             verify()
     else:
+        # 同じファイルは従来水準では読める。期待契約を指定したときだけ結合を強制する。
+        legacy = audit_analysis_bundle(analysis, cv_store=store, repo_root=root, external_root=root)
+        assert legacy.level == "analysis_identity"
+        assert "expected_analysis_inputs" not in legacy.verified_checks
         with pytest.raises(
             ValueError, match="positive" if mutation == "results" else "分析入力契約"
         ):
             verify()
+    assert results_calls == (["compute"] if mutation == "results" else [])
     assert _protected_tree(root) == before
 
 
@@ -3461,20 +3553,42 @@ def _reference_holdout_evidence(directory: Path) -> dict[str, object]:
     return {"score": float(np.abs(prediction - 1.0).mean())}
 
 
+def _reference_rle_evidence(directory: Path) -> dict[str, object]:
+    with (directory / "submission.csv").open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    start, length = (int(value) for value in row["target"].split())
+    mask = np.zeros(4, dtype=np.float64)
+    mask[start - 1 : start - 1 + length] = 1
+    prediction = np.load(directory / "holdout.npy")
+    if (
+        row["id"] != "h1"
+        or not np.array_equal(mask, [1, 0, 0, 0])
+        or not np.array_equal(mask, prediction)
+    ):
+        raise ValueError("提出予測が独立リプレイと違います")
+    return {"score": float(np.abs(mask - np.array([1, 1, 0, 0])).mean())}
+
+
+@pytest.mark.parametrize("pilot", ["reef", "organ"])
 def test_reference_export_binds_selection_before_holdout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pilot: str
 ) -> None:
-    store, source, plan, receipt = _reference_cv(tmp_path / "publish", "base")
+    store, source, plan, receipt = _reference_cv(tmp_path / "publish", pilot)
     exports = RunStore(store.competition_dir / "outputs" / "exports")
+    organ = pilot == "organ"
+    pred = np.array([1.0, 0.0, 0.0, 0.0] if organ else [0.75])
+    truth = np.array([1.0, 1.0, 0.0, 0.0] if organ else [1.0])
+    valid_csv = "1 1" if organ else "0.75"
+    wrong_csv = "2 1" if organ else "0.50"
     contract = ArtifactContract(
         rules={
             "submission.csv": TableSchema(
                 ("id", "target"),
                 id_column="id",
                 expected_ids=("h1",),
-                numeric_bounds={"target": (0.0, 1.0)},
+                numeric_bounds={} if organ else {"target": (0.0, 1.0)},
             ),
-            "holdout.npy": ArraySchema((1,), "float64", min_value=0.0, max_value=1.0),
+            "holdout.npy": ArraySchema(pred.shape, "float64", min_value=0.0, max_value=1.0),
             "holdout.json": JsonSchema(required_keys=("score",)),
         },
         roles={
@@ -3487,7 +3601,7 @@ def test_reference_export_binds_selection_before_holdout(
         "holdout.json": ReconcilerContract(
             reconciler_id="holdout_reference",
             source=_qg_contract_source(),
-            build_expected=_reference_holdout_evidence,
+            build_expected=_reference_rle_evidence if organ else _reference_holdout_evidence,
         )
     }
     events: list[str] = []
@@ -3501,13 +3615,12 @@ def test_reference_export_binds_selection_before_holdout(
     # 契約が指す関数とその指紋を維持し、実際の呼出を観測する。
     monkeypatch.setattr(ReconcilerContract, "__call__", observe_reconciler)
 
-    def publish(run_id: str, selection_path: Path, csv_value: str = "0.75") -> Path:
+    def publish(run_id: str, selection_path: Path, csv_value: str = valid_csv) -> Path:
         def write(stage: Path, winner: ExperimentRecord) -> None:
             assert winner.run_id == "E00"
             (stage / "submission.csv").write_text(f"id,target\nh1,{csv_value}\n", encoding="utf-8")
-            prediction = np.array([0.75])
-            np.save(stage / "holdout.npy", prediction)
-            score = float(np.abs(prediction - 1).mean())
+            np.save(stage / "holdout.npy", pred)
+            score = float(np.abs(pred - truth).mean())
             events.append("generate_score")
             (stage / "holdout.json").write_text(json.dumps({"score": score}), encoding="utf-8")
 
@@ -3534,65 +3647,146 @@ def test_reference_export_binds_selection_before_holdout(
     assert events == ["generate_score", "reconcile"]
     events.clear()
     with pytest.raises(ValueError, match="提出予測が独立リプレイと違います"):
-        publish("wrong-prediction", receipt, "0.50")
+        publish("wrong-prediction", receipt, wrong_csv)
     assert events == ["generate_score", "reconcile"]
     assert [record.run_id for record in exports.records()] == ["final"]
 
-    def score_published(
-        cv_store: RunStore, current_plan: SelectionPlan, current_receipt: Path
-    ) -> None:
-        selected = verify_selection(cv_store, current_plan, current_receipt, REFERENCE_ASSESS)
-        sealed = exports.artifact_path("final", "selection.json")
-        # 同じ計画・採点器で封印済みコピーも完全照合する。
-        if verify_selection(cv_store, selected.plan, sealed, REFERENCE_ASSESS) != selected:
-            raise ValueError("export の選定記録が違います")
-        winner = cv_store.record(selected.winner)
-        exported = exports.record("final")
-        if (exported.data_hash, exported.split_hash) != (winner.data_hash, winner.split_hash):
-            raise ValueError("export のデータまたは分割が違います")
-        for candidate, digest in selected.evidence.items():
-            if exported.inputs.get(f"cv:{candidate}/cv_evidence.json") != digest:
-                raise ValueError("export の候補証跡が違います")
-        audit_export(
+    assess_calls: list[str] = []
+
+    def assess_cv(artifact: Artifact, record: ExperimentRecord) -> Scores:
+        assess_calls.append(record.run_id)
+        return REFERENCE_ASSESS(artifact, record)
+
+    def score_published(current_receipt: Path) -> None:
+        selected = verify_selection(store, plan, current_receipt, assess_cv)
+        audit = audit_export(
+            exports,
+            "final",
+            artifact_contract=contract,
+            reconcilers=reconcilers,
+            expected_selection=selected,
+            require_level="semantic_reverified",
+        )
+        assert "expected_export_selection" in audit.verified_checks
+        prediction = exports.load_array("final", "holdout.npy")
+        assert float(np.abs(prediction - truth).mean()) == 0.25
+        events.append("post_score")
+
+    other, _, other_plan, other_receipt = _reference_cv(tmp_path / "other", "alternate")
+    selected = verify_selection(store, plan, receipt, REFERENCE_ASSESS)
+    alternative = verify_selection(other, other_plan, other_receipt, REFERENCE_ASSESS)
+    assert alternative.winner == selected.winner == "E00"
+    assert alternative.evidence.keys() == selected.evidence.keys()
+    assert alternative.evidence["E00"] != selected.evidence["E00"]
+
+    final = exports.runs_dir / "final"
+    log_path = exports.log_path
+    evidence_path = final / "export_evidence.json"
+
+    @contextmanager
+    def synthetic_export_variant(
+        *, sealed_receipt: bytes | None = None, record_changes: Mapping[str, object] | None = None
+    ) -> Generator[None]:
+        # 公開済みの実証跡には触れず、合成 fixture の外側封印だけを独立に組み直す。
+        files = [log_path, evidence_path, final / "selection.json"]
+        original = {path: path.read_bytes() for path in files}
+        log = json.loads(original[log_path])
+        evidence = json.loads(original[evidence_path])
+        try:
+            if record_changes is not None:
+                log.update(record_changes)
+                evidence["record"].update(record_changes)
+            if sealed_receipt is not None:
+                files[-1].write_bytes(sealed_receipt)
+                digest = hashlib.sha256(sealed_receipt).hexdigest()
+                log["artifacts"]["selection.json"] = digest
+                evidence["artifacts"]["selection.json"] = digest
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            log["artifacts"]["export_evidence.json"] = file_sha256(evidence_path)
+            log_path.write_text(
+                json.dumps(log)
+                + "\
+",
+                encoding="utf-8",
+            )
+            yield
+        finally:
+            for path, contents in original.items():
+                path.write_bytes(contents)
+
+    before = _protected_tree(tmp_path)
+    events.clear()
+    score_published(receipt)
+    assert events == ["reconcile", "post_score"]
+    assert assess_calls == list(plan.candidates)  # audit 側で OOF は再採点しない
+    assert _protected_tree(tmp_path) == before
+    events.clear()
+    with pytest.raises(ValueError, match="選定記録"):
+        score_published(incomplete)
+    assert events == []
+
+    for invalid_selection in (replace(selected), alternative):
+        with pytest.raises(ValueError, match="verify_selection"):
+            audit_export(
+                exports, "final", expected_selection=invalid_selection, reconcilers=reconcilers
+            )
+        assert events == []
+    with monkeypatch.context() as scope:
+        # dataclass の不可変性は内部の辞書に及ばない。検証時スナップショットで拒否する。
+        scope.setitem(selected.scores, "E00", 0.123)
+        with pytest.raises(ValueError, match="verify_selection"):
+            audit_export(exports, "final", expected_selection=selected, reconcilers=reconcilers)
+    assert events == []
+
+    candidate_inputs = exports.record("final").inputs
+    missing = dict(candidate_inputs)
+    missing.pop("cv:E00/cv_evidence.json")
+    different = {**candidate_inputs, "cv:E00/cv_evidence.json": alternative.evidence["E00"]}
+    with synthetic_export_variant(sealed_receipt=other_receipt.read_bytes()):
+        mutated = _protected_tree(tmp_path)
+        with pytest.raises(ValueError, match="封印済み選定記録"):
+            score_published(receipt)
+        assert events == []
+        assert _protected_tree(tmp_path) == mutated
+    variants: list[tuple[dict[str, object], str]] = [
+        ({"inputs": different}, "依存成果物"),
+        ({"inputs": missing}, "候補証跡"),
+        ({"data_hash": "0" * 64}, "データまたは分割"),
+        ({"split_hash": "0" * 64}, "データまたは分割"),
+    ]
+    for changes, message in variants:
+        with synthetic_export_variant(record_changes=changes):
+            mutated = _protected_tree(tmp_path)
+            with pytest.raises(ValueError, match=message):
+                score_published(receipt)
+            assert events == []
+            assert _protected_tree(tmp_path) == mutated
+    assert _protected_tree(tmp_path) == before
+
+    # 従来の封印監査では依存集合の欠落を発見できず、reconciler に到達する。
+    with synthetic_export_variant(record_changes={"inputs": missing}):
+        legacy = audit_export(
             exports,
             "final",
             artifact_contract=contract,
             reconcilers=reconcilers,
             require_level="semantic_reverified",
         )
-        prediction = exports.load_array("final", "holdout.npy")
-        assert float(np.abs(prediction - 1.0).mean()) == 0.25
-        events.append("post_score")
-
-    other, _, other_plan, other_receipt = _reference_cv(tmp_path / "other", "alternate")
-    assert verify_selection(other, other_plan, other_receipt, REFERENCE_ASSESS).winner == "E00"
-    before = _protected_tree(tmp_path)
+        assert "expected_export_selection" not in legacy.verified_checks
+        assert events == ["reconcile"]
     events.clear()
-    score_published(store, plan, receipt)
-    assert events == ["reconcile", "post_score"]
-    assert _protected_tree(tmp_path) == before
-    events.clear()
-    with pytest.raises(ValueError, match="選定記録"):
-        score_published(store, plan, incomplete)
-    assert events == []
-    with pytest.raises(ValueError, match="選定記録"):
-        score_published(other, other_plan, other_receipt)
-    assert events == []
 
-    record = RunStore.record
-
-    def inconsistent_dependency(self: RunStore, run_id: str) -> ExperimentRecord:
-        original = record(self, run_id)
-        if self is exports and run_id == "final":
-            inputs = {**original.inputs, "cv:E00/cv_evidence.json": "0" * 64}
-            return replace(original, inputs=inputs)
-        return original
-
-    with monkeypatch.context() as scope:
-        scope.setattr(RunStore, "record", inconsistent_dependency)
-        with pytest.raises(ValueError, match="export の候補証跡"):
-            score_published(store, plan, receipt)
-    assert events == []
+    for audit_contract, audit_reconcilers in ((None, reconcilers), (contract, None)):
+        with pytest.raises(ValueError, match="意味契約が不足"):
+            audit_export(
+                exports,
+                "final",
+                expected_selection=selected,
+                require_level="semantic_reverified",
+                artifact_contract=audit_contract,
+                reconcilers=audit_reconcilers,
+            )
+        assert events == []
     assert _protected_tree(tmp_path) == before
 
     def wrong_reconstructed_score(
@@ -3603,7 +3797,7 @@ def test_reference_export_binds_selection_before_holdout(
     with monkeypatch.context() as scope:
         scope.setattr(ReconcilerContract, "__call__", wrong_reconstructed_score)
         with pytest.raises(ValueError, match="score"):
-            score_published(store, plan, receipt)
+            score_published(receipt)
     assert events == ["reconcile"]
     assert _protected_tree(tmp_path) == before
     events.clear()
@@ -3613,7 +3807,7 @@ def test_reference_export_binds_selection_before_holdout(
     )
     before = _protected_tree(tmp_path)
     with pytest.raises(ValueError, match="ハッシュ"):
-        score_published(store, plan, receipt)
+        score_published(receipt)
     assert events == []
     assert _protected_tree(tmp_path) == before
 

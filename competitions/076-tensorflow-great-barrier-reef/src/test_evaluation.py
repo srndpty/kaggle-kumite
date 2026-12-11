@@ -46,3 +46,30 @@ def test_carry_is_causal_and_does_not_propagate() -> None:
         carry.update(Frame(0, 1, 1), [])
     assert carry.update(Frame(0, 3, 1), []) == (DETECTION,)
     assert carry.update(Frame(0, 4, 1), []) == ()
+
+
+def test_matching_uses_confidence_order_and_inclusive_iou() -> None:
+    truth = {"f": [(0.0, 0.0, 10.0, 10.0), (6.0, 0.0, 10.0, 10.0)]}
+    flexible = (2.0, 0.0, 12.0, 10.0)
+    exact = truth["f"][0]
+    sizes = {"f": (20, 20)}
+    assert detection_counts(
+        truth, [("f", [Detection(exact, 0.2), Detection(flexible, 0.9)])], sizes
+    )[4] == (1, 1, 1)
+    assert detection_counts(
+        truth, [("f", [Detection(flexible, 0.2), Detection(exact, 0.9)])], sizes
+    )[4] == (2, 0, 0)
+    boundary = [(0.0, 0.0, 4.0, 2.0)]
+    half = Detection((0.0, 0.0, 2.0, 2.0), 0.5)
+    counts = detection_counts({"f": boundary}, [("f", [half])], sizes)
+    assert counts[4:6] == ((1, 0, 0), (0, 1, 1))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_invalid_confidence_with_off_image_ground_truth(value: float) -> None:
+    truth = {"f": [(0.0, 0.0, 11.0, 10.0)]}
+    box = (0.0, 0.0, 10.0, 10.0)
+    sizes = {"f": (10, 10)}
+    assert detection_counts(truth, [("f", [Detection(box, 0.5)])], sizes)[4] == (1, 0, 0)
+    with pytest.raises(ValueError, match="confidence"):
+        detection_counts(truth, [("f", [Detection(box, value)])], sizes)

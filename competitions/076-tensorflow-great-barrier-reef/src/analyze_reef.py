@@ -5,6 +5,8 @@ import json
 from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
+from subprocess import check_output
+from tempfile import TemporaryDirectory
 
 from audit import COMP, Annotation
 from evaluation import Detection, PreviousFrame, detection_counts, f2_score, iou, matched_labels
@@ -20,9 +22,9 @@ from experiment import (
     oof_contract,
     read_predictions,
 )
-from export_reef import EVIDENCE, PREDICTIONS, SAMPLE, export
+from export_reef import EVIDENCE, PREDICTIONS, SAMPLE, SAMPLE_DIGESTS, export
 
-from kumite.contracts import AnalysisManifest, write_analysis_bundle
+from kumite.contracts import AnalysisManifest, verify_analysis_bundle, write_analysis_bundle
 from kumite.provenance import file_sha256
 from kumite.quality_gates import verify_cv_run
 from kumite.runs import RunStore
@@ -85,27 +87,22 @@ def compare_carry(
     return by_video
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run_ids", nargs="+")
-    parser.add_argument("--export-id", required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    if args.output.exists():
-        parser.error("Choose a new output file")
-    annotations, holdout, folds = load_design()
+HISTORICAL_COMMIT = "c0db684"
+
+
+def compute_analysis(run_ids: list[str], export_id: str, *, historical: bool) -> AnalysisManifest:
+    archive_hash = file_sha256(ARCHIVE)
+    annotations, holdout, folds = load_design(archive_hash)
     by_id = {row.image_id: row for row in annotations}
     validations = [ids for _, ids in folds]
     valid_rows = [by_id[key] for ids in validations for key in ids]
-    data_hash = sha256(
-        f"{file_sha256(ARCHIVE)}:{file_sha256(ANNOTATIONS)}".encode("ascii")
-    ).hexdigest()
+    data_hash = sha256(f"{archive_hash}:{file_sha256(ANNOTATIONS)}".encode("ascii")).hexdigest()
     split_hash = file_sha256(SPLITS)
     assess = make_assessor(by_id, validations, data_hash, split_hash)
     store = RunStore(COMP)
     inputs: dict[str, dict[str, str]] = {}
     results: dict[str, object] = {}
-    for run_id in args.run_ids:
+    for run_id in run_ids:
         record = verify_cv_run(
             store,
             run_id,
@@ -123,17 +120,17 @@ def main() -> None:
     results["carry_only_replay"] = compare_carry(
         valid_rows, read_predictions(store.artifact_path("E00-r2", OOF))
     )
-    export(args.export_id, verify_only=True)
+    export(export_id, verify_only=True)
     exports = RunStore(OUT / "exports")
-    exported = exports.record(args.export_id)
-    inputs[f"export:{args.export_id}"] = {
+    exported = exports.record(export_id)
+    inputs[f"export:{export_id}"] = {
         name: exported.artifacts[name]
         for name in (PREDICTIONS, EVIDENCE, SAMPLE, "export_evidence.json", "selection.json")
     }
     selected = json.loads(
-        exports.artifact_path(args.export_id, "selection.json").read_text(encoding="utf-8")
+        exports.artifact_path(export_id, "selection.json").read_text(encoding="utf-8")
     )["winner"]
-    if selected not in args.run_ids:
+    if selected not in run_ids:
         raise ValueError("The selected CV run is missing from the analysis inputs")
     results["external_evaluation"] = {
         "kind": "isolated_video",
@@ -141,7 +138,7 @@ def main() -> None:
         "video": holdout,
         **diagnostics(
             [row for row in annotations if row.frame.video == holdout],
-            read_predictions(exports.artifact_path(args.export_id, PREDICTIONS)),
+            read_predictions(exports.artifact_path(export_id, PREDICTIONS)),
         ),
     }
     paths = [
@@ -154,22 +151,86 @@ def main() -> None:
             "export_reef.py",
         )
     ]
-    write_analysis_bundle(
-        args.output,
-        AnalysisManifest(
-            analysis_id="076-final",
-            competition_id="076",
-            input_runs=inputs,
-            code_files={path.relative_to(COMP).as_posix(): file_sha256(path) for path in paths},
-            parameters={
-                "small_area_px": SMALL_AREA,
-                "data_sha256": data_hash,
-                "split_sha256": split_hash,
-            },
-            results=results,
-            external_outputs={},
-        ),
+    parameters: dict[str, object] = {
+        "small_area_px": SMALL_AREA,
+        "data_sha256": data_hash,
+        "split_sha256": split_hash,
+    }
+    if not historical:
+        parameters.update(
+            pixel_audit_sha256=file_sha256(OUT / "pixels.json"),
+            sample_input_sha256=SAMPLE_DIGESTS,
+        )
+        paths.append(Path(__file__).with_name("reef_model.py"))
+    return AnalysisManifest(
+        analysis_id="076-final" if historical else "076-final-review",
+        competition_id="076",
+        input_runs=inputs,
+        code_files={path.relative_to(COMP).as_posix(): file_sha256(path) for path in paths},
+        parameters=parameters,
+        results=results,
     )
+
+
+def verify_manifest(path: Path, current: AnalysisManifest, code_root: Path) -> None:
+    def recompute(saved: AnalysisManifest) -> dict[str, object]:
+        if (saved.analysis_id, saved.competition_id, saved.input_runs, saved.parameters) != (
+            current.analysis_id,
+            current.competition_id,
+            current.input_runs,
+            current.parameters,
+        ):
+            raise ValueError("Saved analysis input contract differs")
+        return dict(current.results)
+
+    verify_analysis_bundle(
+        path,
+        cv_store=RunStore(COMP),
+        repo_root=code_root,
+        export_store=RunStore(OUT / "exports"),
+        recompute=recompute,
+        require_level="analysis_reproduced",
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", action="store_true")
+    mode.add_argument("--verify", action="store_true")
+    parser.add_argument(
+        "--historical", action="store_true", help="Verify the original published manifest"
+    )
+    parser.add_argument("run_ids", nargs="+")
+    parser.add_argument("--export-id", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.write and (args.historical or args.output.exists()):
+        parser.error("Choose a new output file for the current analysis")
+    if args.verify and not args.output.is_file():
+        parser.error("Choose an existing manifest")
+    current = compute_analysis(args.run_ids, args.export_id, historical=args.historical)
+    if args.write:
+        write_analysis_bundle(args.output, current)
+    elif args.historical:
+        repo = COMP.parents[1]
+        relative = COMP.relative_to(repo).as_posix()
+        with TemporaryDirectory() as temporary:
+            historical_root = Path(temporary)
+            for name in current.code_files:
+                target = historical_root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(
+                    check_output(
+                        ["git", "show", f"{HISTORICAL_COMMIT}:{relative}/{name}"],
+                        cwd=repo,
+                    )
+                )
+            verify_manifest(args.output, current, historical_root)
+    else:
+        verify_manifest(args.output, current, COMP)
+    if args.verify:
+        print("analysis_reproduced")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import csv
 import io
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,9 +38,10 @@ from reef_model import (
     WEIGHT_SHA,
     Recipe,
     architecture,
-    check_raw_head,
     fit,
+    install_inference_checks,
     predict,
+    runtime_environment,
 )
 from torchvision.models.detection import FasterRCNN
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
@@ -53,8 +55,8 @@ from kumite.contracts import (
     ValidatorContract,
 )
 from kumite.experiments import ExperimentRecord
-from kumite.provenance import file_sha256
-from kumite.quality_gates import SourceSpec, publish_export, verify_export, verify_selection
+from kumite.provenance import checked_bytes, file_sha256
+from kumite.quality_gates import SourceSpec, audit_export, publish_export, verify_selection
 from kumite.runs import RunStore
 
 MODEL = "reef.pt"
@@ -62,28 +64,40 @@ PREDICTIONS = "predictions.json"
 EVIDENCE = "holdout_evidence.json"
 SAMPLE = "sample_submission.csv"
 NOTEBOOK = "replay.ipynb"
-OUTPUTS = (MODEL, PREDICTIONS, EVIDENCE, SAMPLE, NOTEBOOK)
+SAMPLE_INPUTS = "sample_inputs.json"
+TRAINING_RUNTIME = "training_runtime.json"
+HISTORICAL_EXPORT_EVIDENCE_SHA = "948863de50bbdec9b0635796b78e76a93f15677cae1471063901809114ef1020"
+SAMPLE_DIGESTS = {
+    "example_test.npy": "cad1fc54144b18cdb53782226df922c46b53019106cc094aa9a76b3c096ab4db",
+    "test.csv": "717ada0b0a95dcdecef58401508f81c9bb823c41252dea06d689d8b58665a10a",
+    "example_sample_submission.csv": "b6662cb264f6870c428c319762085d9027e0b922618079acb145a372c922d229",
+}
+OUTPUTS = (MODEL, PREDICTIONS, EVIDENCE, SAMPLE, NOTEBOOK, SAMPLE_INPUTS, TRAINING_RUNTIME)
 
 
 def load_model(path: Path, recipe: Recipe) -> FasterRCNN:
     model = architecture(recipe)
     model.roi_heads.box_predictor = FastRCNNPredictor(1024, 2)
     model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True), strict=True)
-    model.roi_heads.box_predictor.register_forward_hook(check_raw_head)
+    install_inference_checks(model)
     return model.to(DEVICE).eval()
 
 
+def checked_sample_inputs(data: Path) -> dict[str, bytes]:
+    return {name: checked_bytes(data / name, digest) for name, digest in SAMPLE_DIGESTS.items()}
+
+
 def write_sample(model: FasterRCNN, recipe: Recipe, path: Path) -> None:
-    sample_path = DATA / "example_test.npy"
-    raw = io.BytesIO(sample_path.read_bytes())
+    inputs = checked_sample_inputs(DATA)
+    raw = io.BytesIO(inputs["example_test.npy"])
     if is_zipfile(raw):
         with ZipFile(raw) as archive:
-            raw = io.BytesIO(archive.read(sample_path.name))
+            raw = io.BytesIO(archive.read("example_test.npy"))
     images = np.load(raw, allow_pickle=False)
-    with (DATA / "test.csv").open(encoding="utf-8-sig", newline="") as stream:
-        frames = list(csv.DictReader(stream))
-    with (DATA / "example_sample_submission.csv").open(encoding="utf-8-sig", newline="") as stream:
-        template = list(csv.DictReader(stream))
+    frames = list(csv.DictReader(io.StringIO(inputs["test.csv"].decode("utf-8-sig"))))
+    template = list(
+        csv.DictReader(io.StringIO(inputs["example_sample_submission.csv"].decode("utf-8-sig")))
+    )
     if images.dtype != np.uint8 or images.shape != (len(frames), SIZE[1], SIZE[0], 3):
         raise ValueError("Unexpected official sample image schema")
     carry = PreviousFrame()
@@ -190,9 +204,27 @@ def reconcile_holdout(directory: Path, *, input_paths: Mapping[str, Path]) -> Ma
     return holdout_evidence(directory, isolated)
 
 
+def check_export_binding(
+    current_receipt: Path,
+    exported_receipt: Path,
+    exported: ExperimentRecord,
+    winner: ExperimentRecord,
+    expected_inputs: Mapping[str, str],
+    recipe: Recipe,
+) -> None:
+    if current_receipt.read_bytes() != exported_receipt.read_bytes():
+        raise ValueError("Export selection receipt differs from the current verified receipt")
+    if exported.inputs != expected_inputs:
+        raise ValueError("Export candidate artifact hashes differ")
+    if (exported.data_hash, exported.split_hash) != (winner.data_hash, winner.split_hash):
+        raise ValueError("Export data or split differs from the selected CV run")
+    if exported.params != winner.params or winner.params.get("recipe") != asdict(recipe):
+        raise ValueError("Export recipe differs from the selected CV run")
+
+
 def export(run_id: str, *, verify_only: bool) -> Path:
-    annotations, holdout, folds = load_design()
     archive_hash, annotations_hash, split_hash = map(file_sha256, (ARCHIVE, ANNOTATIONS, SPLITS))
+    annotations, holdout, folds = load_design(archive_hash)
     data_hash = sha256(f"{archive_hash}:{annotations_hash}".encode("ascii")).hexdigest()
     plan = load_plan("p6")
     validation = [ids for _, ids in folds]
@@ -208,6 +240,12 @@ def export(run_id: str, *, verify_only: bool) -> Path:
     recipe_name = selected.winner.split("-")[0]
     recipe = recipe_for(recipe_name)
     source = source_spec(recipe, "p6", data_hash, split_hash)
+    checked_sample_inputs(DATA)
+    exports = RunStore(OUT / "exports")
+    historical = verify_only and (
+        file_sha256(exports.artifact_path(run_id, "export_evidence.json"))
+        == HISTORICAL_EXPORT_EVIDENCE_SHA
+    )
 
     validation_source = SourceSpec(
         REPO,
@@ -232,6 +270,8 @@ def export(run_id: str, *, verify_only: bool) -> Path:
     def validate(path: Path) -> None:
         reconcile(path)
         validate_sample(path / SAMPLE)
+        if not historical and json.loads((path / SAMPLE_INPUTS).read_bytes()) != SAMPLE_DIGESTS:
+            raise ValueError("Export sample input hashes differ")
         if json.loads((path / NOTEBOOK).read_text(encoding="utf-8")) != replay_notebook(
             recipe_name
         ):
@@ -251,6 +291,19 @@ def export(run_id: str, *, verify_only: bool) -> Path:
                 required_keys=("video", "frames", "predictions_sha256", "counts", "f2")
             ),
             NOTEBOOK: JsonSchema(required_keys=("nbformat", "cells", "metadata")),
+            **(
+                {}
+                if historical
+                else {
+                    SAMPLE_INPUTS: JsonSchema(
+                        required_keys=tuple(SAMPLE_DIGESTS),
+                        allowed_keys=tuple(SAMPLE_DIGESTS),
+                    ),
+                    TRAINING_RUNTIME: JsonSchema(
+                        required_keys=("runtime_environment", "checkpoint_sha256")
+                    ),
+                }
+            ),
             SAMPLE: TableSchema(
                 columns=("row_num", "annotations"),
                 id_column="row_num",
@@ -266,16 +319,34 @@ def export(run_id: str, *, verify_only: bool) -> Path:
         },
     )
     if verify_only:
-        verify_export(
-            RunStore(OUT / "exports"),
+        audit = audit_export(
+            exports,
             run_id,
             artifact_contract=contract,
             reconcilers={EVIDENCE: reconcile},
-            require_level="semantic_reverified",
+            audit_mode="custom_audit" if historical else "published_contract",
+            require_level="sealed_identity" if historical else "semantic_reverified",
         )
+        if historical and audit.level != "custom_audited":
+            raise ValueError("Historical export custom audit did not complete")
+        saved_receipt = exports.artifact_path(run_id, "selection.json")
+        check_export_binding(
+            receipt,
+            saved_receipt,
+            audit.record,
+            store.record(selected.winner),
+            {
+                f"cv:{candidate}/{name}": digest
+                for candidate in plan.candidates
+                for name, digest in store.record(candidate).artifacts.items()
+            },
+            recipe,
+        )
+        validate(saved_receipt.parent)
         return OUT / "exports"
 
     def write(path: Path, winner: ExperimentRecord) -> None:
+        environment = runtime_environment()
         if winner.run_id != selected.winner:
             raise ValueError("Export winner differs from the verified selection")
         with ZipFile(ARCHIVE) as archive:
@@ -287,6 +358,19 @@ def export(run_id: str, *, verify_only: bool) -> Path:
         (path / NOTEBOOK).write_text(
             json.dumps(replay_notebook(recipe_name), indent=2), encoding="utf-8"
         )
+        (path / SAMPLE_INPUTS).write_text(
+            json.dumps(SAMPLE_DIGESTS, sort_keys=True), encoding="utf-8"
+        )
+        (path / TRAINING_RUNTIME).write_text(
+            json.dumps(
+                {
+                    "runtime_environment": environment,
+                    "checkpoint_sha256": file_sha256(path / MODEL),
+                },
+                allow_nan=False,
+            ),
+            encoding="utf-8",
+        )
         if file_sha256(ARCHIVE) != archive_hash or file_sha256(ANNOTATIONS) != annotations_hash:
             raise ValueError("Source data changed during export")
 
@@ -294,13 +378,17 @@ def export(run_id: str, *, verify_only: bool) -> Path:
         checkpoint = path / MODEL
         model = load_model(checkpoint, recipe)
         recorder.register_asset_hashes(
-            {"torchvision_coco": WEIGHT_SHA, "official_archive": archive_hash}
+            {"torchvision_coco": WEIGHT_SHA, "official_archive": archive_hash, **SAMPLE_DIGESTS}
         )
         recorder.run(
             "external_assets",
             kind="asset",
             boundary="prepare",
-            subject_hashes={"official_archive": archive_hash, "torchvision_coco": WEIGHT_SHA},
+            subject_hashes={
+                "official_archive": archive_hash,
+                "torchvision_coco": WEIGHT_SHA,
+                **SAMPLE_DIGESTS,
+            },
             check=lambda: {"origin": "Kaggle and Torchvision"},
         )
         recorder.run(

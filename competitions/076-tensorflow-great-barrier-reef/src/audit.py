@@ -11,10 +11,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
+from typing import TypedDict
 from zipfile import ZipFile, is_zipfile
 
 from evaluation import Box, Frame, validate_label
 from PIL import Image
+
+from kumite.provenance import checked_bytes, file_sha256
 
 COMP = Path(__file__).resolve().parents[1]
 
@@ -86,9 +89,16 @@ def decode_hash(raw: bytes, row: Annotation) -> str:
         return digest.hexdigest()
 
 
+class Fold(TypedDict):
+    validation_video: int
+    train: list[str]
+    validation: list[str]
+    excluded_duplicates: list[str]
+
+
 def split_videos(
     rows: Sequence[Annotation], pixel_hashes: dict[str, str], holdout: bool
-) -> tuple[int | None, list[dict[str, int | list[str]]]]:
+) -> tuple[int | None, list[Fold]]:
     if pixel_hashes.keys() != {row.image_id for row in rows}:
         raise ValueError("Missing or unexpected frame hashes")
     counts = Counter(row.frame.video for row in rows)
@@ -103,7 +113,7 @@ def split_videos(
         for row in rows
         if row.frame.video != held_out and pixel_hashes[row.image_id] not in held_hashes
     ]
-    folds = []
+    folds: list[Fold] = []
     for video in videos:
         validation = [row.image_id for row in development if row.frame.video == video]
         validation_hashes = {pixel_hashes[image_id] for image_id in validation}
@@ -124,6 +134,36 @@ def split_videos(
             }
         )
     return held_out, folds
+
+
+def pixel_manifest(archive_path: Path, labels: Path, rows: Sequence[Annotation]) -> bytes:
+    before = [file_sha256(path) for path in (archive_path, labels)]
+    with ZipFile(archive_path) as archive:
+        pixels = {row.image_id: decode_hash(archive.read(row.image_path), row) for row in rows}
+    if before != [file_sha256(path) for path in (archive_path, labels)]:
+        raise ValueError("Inputs changed during the pixel audit")
+    document = {"archive_sha256": before[0], "annotations_sha256": before[1], "pixels": pixels}
+    return (json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def checked_split(
+    rows: Sequence[Annotation],
+    split_path: Path,
+    manifest: Path,
+    digest: str,
+    archive_hash: str,
+    labels_hash: str,
+) -> tuple[int, list[tuple[list[str], list[str]]]]:
+    audited = json.loads(checked_bytes(manifest, digest))
+    if (audited["archive_sha256"], audited["annotations_sha256"]) != (archive_hash, labels_hash):
+        raise ValueError("Pixel audit does not match the official input hashes")
+    holdout, folds = split_videos(rows, audited["pixels"], True)
+    if holdout is None:
+        raise ValueError("The isolated video is missing")
+    expected = {"version": "video-v1", "holdout_video": holdout, "folds": folds}
+    if json.loads(split_path.read_bytes()) != expected:
+        raise ValueError("Invalid video-level split: frame coverage or duplicate exclusions differ")
+    return holdout, [(fold["train"], fold["validation"]) for fold in folds]
 
 
 def main() -> None:
@@ -147,17 +187,26 @@ def main() -> None:
     outputs = COMP / "outputs"
     outputs.mkdir(exist_ok=True)
     if not args.metadata_only:
-        pixel_hashes = {}
-        with ZipFile(data / "tensorflow-great-barrier-reef.zip") as archive:
-            for row in rows:
-                pixel_hashes[row.image_id] = decode_hash(archive.read(row.image_path), row)
-        held_out, folds = split_videos(rows, pixel_hashes, args.holdout)
-        (outputs / "splits.json").write_text(
-            json.dumps(
-                {"version": "video-v1", "holdout_video": held_out, "folds": folds}, indent=2
-            ),
-            encoding="utf-8",
+        manifest = outputs / "pixels.json"
+        if not manifest.exists():
+            with manifest.open("xb") as stream:
+                stream.write(
+                    pixel_manifest(
+                        data / "tensorflow-great-barrier-reef.zip", data / "train.csv", rows
+                    )
+                )
+        audited = json.loads(
+            checked_bytes(manifest, (COMP / "pixel-audit.sha256").read_text().strip())
         )
+        held_out, folds = split_videos(rows, audited["pixels"], args.holdout)
+        split = outputs / "splits.json"
+        expected = {"version": "video-v1", "holdout_video": held_out, "folds": folds}
+        if split.exists():
+            if json.loads(split.read_bytes()) != expected:
+                raise ValueError("Existing splits.json differs from the pixel audit")
+        else:
+            with split.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(json.dumps(expected, indent=2))
     (outputs / "audit.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result["videos"], indent=2))
 

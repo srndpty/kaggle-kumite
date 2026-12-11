@@ -10,7 +10,7 @@ from pathlib import Path
 from time import perf_counter
 from zipfile import ZipFile
 
-from audit import COMP, Annotation, read_annotations
+from audit import COMP, Annotation, checked_split, read_annotations
 from evaluation import Detection, PreviousFrame, detection_counts, f2_score
 from reef_model import (
     RECIPES,
@@ -20,8 +20,10 @@ from reef_model import (
     WEIGHT_SHA,
     Recipe,
     fit,
+    model_state_sha256,
     predict,
     read_image,
+    runtime_environment,
 )
 from torchvision.models.detection import FasterRCNN
 
@@ -51,44 +53,30 @@ METRIC = "great_barrier_reef_f2"
 SIZE = (1280, 720)
 
 
-def load_design() -> tuple[list[Annotation], int, list[tuple[list[str], list[str]]]]:
+def load_design(
+    archive_hash: str | None = None,
+) -> tuple[list[Annotation], int, list[tuple[list[str], list[str]]]]:
     annotations = read_annotations(ANNOTATIONS)
-    by_id = {row.image_id: row for row in annotations}
-    raw = json.loads(SPLITS.read_text(encoding="utf-8"))
-    holdout = raw["holdout_video"]
-    counts: dict[int, int] = {}
-    for row in annotations:
-        counts[row.frame.video] = counts.get(row.frame.video, 0) + 1
-    expected = min(
-        {row.frame.video for row in annotations if row.boxes},
-        key=lambda video: (counts[video], video),
+    holdout, folds = checked_split(
+        annotations,
+        SPLITS,
+        OUT / "pixels.json",
+        (COMP / "pixel-audit.sha256").read_text().strip(),
+        archive_hash if archive_hash is not None else file_sha256(ARCHIVE),
+        file_sha256(ANNOTATIONS),
     )
-    if holdout != expected or raw["version"] != "video-v1":
-        raise ValueError("Unexpected holdout or split version")
-    development = set(counts) - {holdout}
-    if [fold["validation_video"] for fold in raw["folds"]] != sorted(development):
-        raise ValueError("Each development video must be validated exactly once")
-    folds = []
-    for fold in raw["folds"]:
-        training, validation = fold["train"], fold["validation"]
-        for ids, expected_videos in (
-            (training, development - {fold["validation_video"]}),
-            (validation, {fold["validation_video"]}),
-        ):
-            if (
-                not ids
-                or len(ids) != len(set(ids))
-                or {by_id[image_id].frame.video for image_id in ids} != expected_videos
-            ):
-                raise ValueError("Invalid video-level split")
-        if set(training) & set(validation):
-            raise ValueError("Training and validation intersect")
-        folds.append((training, validation))
     return annotations, holdout, folds
 
 
 def load_plan(phase: str) -> SelectionPlan:
     raw = tomllib.loads((COMP / f"selection-{phase}.toml").read_text(encoding="utf-8"))
+    if phase == "p6":
+        parent = OUT / "selection-p4.json"
+        if (
+            file_sha256(parent) != raw["p4_selection_sha256"]
+            or json.loads(parent.read_bytes())["winner"] != raw["p4_winner"]
+        ):
+            raise ValueError("P4 selection receipt differs from the P6 plan")
     return SelectionPlan(
         tuple(raw["candidates"]),
         float(raw["tolerance"]),
@@ -107,6 +95,7 @@ def source_spec(recipe: Recipe, phase: str, data_hash: str, split_hash: str) -> 
     files = [
         "uv.lock",
         f"{relative}/quality-gates.toml",
+        f"{relative}/pixel-audit.sha256",
         f"{relative}/selection-{phase}.toml",
         *(
             f"{relative}/src/{name}.py"
@@ -205,11 +194,11 @@ def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
     plan = load_plan(phase)
     if run_id not in plan.candidates:
         raise ValueError(f"Run {run_id} is not in the predeclared selection plan")
-    annotations, holdout, folds = load_design()
+    archive_hash = file_sha256(ARCHIVE)
+    annotations, holdout, folds = load_design(archive_hash)
     by_id = {row.image_id: row for row in annotations}
     validations = [validation for _, validation in folds]
     split_hash = file_sha256(SPLITS)
-    archive_hash = file_sha256(ARCHIVE)
     annotation_hash = file_sha256(ANNOTATIONS)
 
     data_hash = sha256(f"{archive_hash}:{annotation_hash}".encode("ascii")).hexdigest()
@@ -242,12 +231,15 @@ def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
         )
         predictions: list[tuple[str, tuple[Detection, ...]]] = []
         fold_scores = []
+        environment = runtime_environment()
+        fold_states = []
         with ZipFile(ARCHIVE) as archive:
             for train_ids, valid_ids in folds:
                 print(
                     f"{run_id}: training {len(train_ids)}, validating {len(valid_ids)}", flush=True
                 )
                 model = fit(archive, [by_id[key] for key in train_ids], recipe, DATA / WEIGHT_NAME)
+                fold_states.append(model_state_sha256(model))
                 validation = [by_id[key] for key in valid_ids]
                 group = infer(model, archive, validation, recipe)
                 predictions.extend(group)
@@ -255,7 +247,11 @@ def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
                 del model
         checks: tuple[tuple[str, Boundary, dict[str, int]], ...] = (
             ("model_load", "model_load", {"strict_loads": len(folds)}),
-            ("pre_postprocess", "pre_postprocess", {"frames": len(predictions)}),
+            (
+                "pre_postprocess",
+                "pre_postprocess",
+                {"frames_roi_and_rpn_checked": len(predictions)},
+            ),
         )
         for name, boundary, details in checks:
             recorder.run(
@@ -281,7 +277,11 @@ def run_cv(phase: str, recipe_name: str, attempt: str) -> Path:
             hypothesis=recipe_name,
             changed_one_thing=recipe_name,
             model="Faster R-CNN ResNet-50 FPN",
-            params=dict(source.settings),
+            params={
+                **source.settings,
+                "runtime_environment": environment,
+                "fold_state_sha256": fold_states,
+            },
             inputs={},
             fold_scores=fold_scores,
             oof_score=overall,
@@ -319,12 +319,11 @@ def main() -> None:
     if args.action == "cv":
         print(run_cv(args.phase, args.recipe, args.attempt))
         return
-    annotations, _, folds = load_design()
+    archive_hash = file_sha256(ARCHIVE)
+    annotations, _, folds = load_design(archive_hash)
     plan = load_plan(args.phase)
     validations = [ids for _, ids in folds]
-    data_hash = sha256(
-        f"{file_sha256(ARCHIVE)}:{file_sha256(ANNOTATIONS)}".encode("ascii")
-    ).hexdigest()
+    data_hash = sha256(f"{archive_hash}:{file_sha256(ANNOTATIONS)}".encode("ascii")).hexdigest()
     assess = make_assessor(
         {row.image_id: row for row in annotations}, validations, data_hash, file_sha256(SPLITS)
     )

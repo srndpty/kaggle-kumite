@@ -6,9 +6,11 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from platform import python_version
 from zipfile import ZipFile
 
 import torch
+import torchvision
 from audit import Annotation
 from evaluation import Detection, validate_box
 from PIL import Image
@@ -42,11 +44,48 @@ RECIPES = {
 }
 
 
+def runtime_environment() -> dict[str, object]:
+    return {
+        "python": python_version(),
+        "torch": str(torch.__version__),
+        "torchvision": str(torchvision.__version__),
+        "cuda": torch.version.cuda,
+        "cudnn": torch.backends.cudnn.version(),
+        "gpu": torch.cuda.get_device_name(DEVICE),
+        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+        "cudnn_benchmark": torch.backends.cudnn.benchmark,
+        "cuda_matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
+        "cudnn_tf32": torch.backends.cudnn.allow_tf32,
+        "cpu_threads": torch.get_num_threads(),
+    }
+
+
+def model_state_sha256(model: FasterRCNN) -> str:
+    stream = io.BytesIO()
+    torch.save(model.state_dict(), stream)
+    return hashlib.sha256(stream.getbuffer()).hexdigest()
+
+
 def check_raw_head(
     _module: torch.nn.Module, _inputs: tuple[torch.Tensor, ...], output: tuple[torch.Tensor, ...]
 ) -> None:
     if not all(bool(torch.isfinite(value).all()) for value in output):
         raise ValueError("Non-finite value from the box head before postprocessing")
+
+
+def check_raw_rpn(
+    _module: torch.nn.Module,
+    _inputs: tuple[object, ...],
+    output: tuple[list[torch.Tensor], list[torch.Tensor]],
+) -> None:
+    for name, tensors in zip(("objectness", "box deltas"), output, strict=True):
+        if not all(bool(torch.isfinite(value).all()) for value in tensors):
+            raise ValueError(f"Non-finite RPN {name} before proposal filtering")
+
+
+def install_inference_checks(model: FasterRCNN) -> None:
+    model.get_submodule("rpn.head").register_forward_hook(check_raw_rpn)
+    model.get_submodule("roi_heads.box_predictor").register_forward_hook(check_raw_head)
 
 
 def architecture(recipe: Recipe) -> FasterRCNN:
@@ -68,7 +107,7 @@ def build_model(recipe: Recipe, weights: Path) -> FasterRCNN:
         torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True), strict=True
     )
     model.roi_heads.box_predictor = FastRCNNPredictor(1024, 2)
-    model.roi_heads.box_predictor.register_forward_hook(check_raw_head)
+    install_inference_checks(model)
     return model.to(DEVICE)
 
 

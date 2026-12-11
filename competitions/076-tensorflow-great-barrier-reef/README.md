@@ -64,5 +64,19 @@ uv run python "$s/experiment.py" verify --phase p6
 uv run python "$s/experiment.py" select --phase p6
 uv run python "$s/export_reef.py" export --run-id final
 uv run python "$s/export_reef.py" verify --run-id final
-uv run python "$s/analyze_reef.py" E00-r2 E01 E02 E03 E00-final E01-final E04-final --export-id final --output "competitions/076-tensorflow-great-barrier-reef/analysis-final.json"
+uv run python "$s/analyze_reef.py" --write E00-r2 E01 E02 E03 E00-final E01-final E04-final --export-id final --output "competitions/076-tensorflow-great-barrier-reef/outputs/analysis-reproduced.json"
 ```
+
+### 公開済み証跡の読み取り専用検証
+
+レビュー対応前の `final` と `analysis-final.json` を保持している。画素監査キャッシュの生成には全画像のデコードが一度必要で、以後は公式 ZIP とラベルの SHA-256 に結び付いたキャッシュから全 fold を再構築する。
+
+```powershell
+uv run python "$s/audit.py" --holdout
+uv run python "$s/export_reef.py" verify --run-id final
+$runs = @("E00-r2", "E01", "E02", "E03", "E00-final", "E01-final", "E04-final")
+uv run python "$s/analyze_reef.py" --verify @runs --export-id final --output "competitions/076-tensorflow-great-barrier-reef/analysis-review.json"
+uv run python "$s/analyze_reef.py" --verify --historical @runs --export-id final --output "competitions/076-tensorflow-great-barrier-reef/analysis-final.json"
+```
+
+旧版の分析は当時のコミット `c0db684` のソース指紋を照合する。レビュー版の分析は現在のソース、画素監査、サンプル入力 3 件の指紋を記録する。

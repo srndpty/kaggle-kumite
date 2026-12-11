@@ -119,9 +119,90 @@ Quality Gate v3（`version = 3`）は、v2 の成果物ハッシュ・実行契�
 - **降格・弱体化対策と低レベル経路保護**: `reserve_cv`・`publish_gated_cv`・`publish_export` は `quality-gates.toml` を単一読み込みして解析バイト列と `policy_hash` の整合性を保ち、最初の v3 予約後であっても予約時と公開時（および export 開始時と封印直前）のゲートバージョン・ポリシー不一致をバージョン別分岐や書込み前に拒否する。既存 v3 run 保有コンペでの降格も拒否する。さらに `RunStore` は `reserve` 時にゲート状態を `Reservation.gate_mode` へ結合し、v3 公開済み run を持つコンペでマーカーが削除された場合の低レベル `reserve` / `publish`、およびマーカー存在時に予約してから削除して低レベル `publish` を呼ぶ誤使用を拒否する（呼び出し元モジュール名検査を含め通常の API 誤使用防止であり、任意コード実行権限者に対するセキュリティ境界ではない）。PR 上での `quality-gates.toml` の削除・降格・必須不変条件削除・特性フラグ弱体化・適用除外追加・外部評価降格は、CI（`.github/workflows/ci.yml` の `pull_request`、checkout の `fetch-depth: 0`、`shell: bash`）が `python -m kumite.policy_check` を実行して検出する。検出、理由の申告、人間の承認は別である。`QUALITY_GATE_WEAKENING_ACK: <相対パス> | <10文字以上の理由>` を PR 本文（`PR_BODY`）または比較範囲のコミットメッセージに書くと `reason_declared` として記録されるが、検査は失敗のまま終了する（標準エラーに `human_approval=not_inferred`）。不正な TOML は理由申告の対象にならず、同じく失敗する。2026-12-08（JST）時点で `main` のブランチ保護は無効で、必須ステータスチェックも無い。人間レビューを GitHub の規則では強制できないため、弱体化を検出した PR は CI を失敗させ、その失敗を見た人間が別途判断するまでマージしない。ACK の存在を人間の承認とは報告しない。実 GitHub Actions 上でのこのステップの成否は、この改訂時点では未観測である。ローカルの bash 再現は Actions の結果ではない。
 - **分析 provenance（`AnalysisManifest`）**: 報告書や知見カードの主要定量集計は `write_analysis_bundle` で軽量 JSON（Git 管理可、大容量配列は `outputs/` 管理外として `external_outputs` にハッシュのみ記録）へ保存する。`audit_analysis_bundle` / `verify_analysis_bundle` は、入力・コード・保存結果ハッシュの一致確認（`level="analysis_identity"`）と、`recompute` コールバックで原始成果物から集計結果全体を再構築して照合する検証（`level="analysis_reproduced"`）を明示区別する。`policy.unrecomputable` に未再計算項目が含まれる場合は完全再生成済み（`analysis_reproduced`）とみなさず `level="analysis_identity"`（`results_recomputation_partial`・`unrecomputable_results:<key>`）として扱い、`require_level="analysis_reproduced"` を拒否する。また `external_outputs` が存在する場合はハッシュ照合（`external_outputs_hash`）と再生成を明確に区別し、`unverified_aspects` に `external_outputs_recomputation` を明記する。既存 v1/v2 コンペの読み取り専用再監査にも履歴不変で利用できる。
 
-### 最小利用例（v3 CV + export）
+### 分析証跡の標準経路
+
+1. 計算は読み取り専用の関数にする。運用設定、事前計画、実際に読み込むデータ・active split から期待入力を組み立てる。選定後の分析では `verify_selection(cv_store, plan, receipt, assess)` が返した勝者を使う。比較・監査対象の CLI 指定は最終勝者の決定に使わない。
+2. 対象 run ごとに `record.data_hash`・`record.split_hash` を、その run のために復元したデータ・分割と照合する。OOF、checkpoint、前処理情報など実際に読む成果物は `RunStore.input_hashes` で証跡に結合し、`artifact_path` / `load_array` で開く。run 外の原本は `PinnedAsset` や `checked_bytes`、既存キャッシュは `DerivedAssetStore.verify_cached` で照合する。世代・安定した資産キー・digest は `parameters` の一部として記録し、verify でも実入力から再解決する。`external_outputs` の期待集合は、分析設定と予定した出力パスから独立に決め、`external_root` からの相対パスと現存ファイルのハッシュで構成する。出力がなければ空マッピングとする。
+3. write は新規の出力名を求め、既存パスは `write_analysis_bundle` の呼出前に拒否する。以下の逐次例は単独 writer が前提。`exists()` と書込みの間には競合窓があり、共通 writer の原子的置換は排他的作成の保証を持たない。並行公開が必要な入口では独立した出力名・単一 writer による運用、または既存成果物を上書きできない出版方式を設計する。
+4. verify は既存 manifest を `audit_analysis_bundle` に渡す。保存済み manifest の `input_runs`、`parameters`、`external_outputs` を期待契約の唯一の出所にせず、コールバックで独立に再構成する。外部出力は期待集合とハッシュを照合する。ファイルを読み取るハッシュ照合と、出力生成処理を再実行して再現する検査は別である。results の全体再生を主張する場合は `require_level="analysis_reproduced"` とし、`unverified_aspects` も報告する。verify の成功・失敗にかかわらず manifest、run log、receipt、export、キャッシュを更新しない。欠損時は再生成や再学習を呼ばず、欠損対象と検証できない範囲を示す。訂正や追加監査には別の分析 ID・出力パスを使う。
 
 ```python
+# compute() は事前計画と、照合した実データ・成果物から AnalysisManifest を組み立てる。
+def write():
+    if analysis_path.exists():
+        raise FileExistsError(analysis_path)
+    write_analysis_bundle(analysis_path, compute())
+
+
+def recompute(saved):
+    expected = compute()
+    if (
+        saved.analysis_id != expected.analysis_id
+        or saved.competition_id != expected.competition_id
+        or saved.input_runs != expected.input_runs
+        or saved.code_files != expected.code_files
+        or saved.external_outputs != expected.external_outputs
+        or canonical_json(saved.parameters) != canonical_json(expected.parameters)
+    ):
+        raise ValueError("分析入力契約が違います")
+    return expected.results
+
+
+report = audit_analysis_bundle(
+    analysis_path,
+    cv_store=cv_store,
+    repo_root=repo_root,
+    external_root=external_root,
+    recompute=recompute,
+    require_level="analysis_reproduced",
+)
+```
+
+実行可能な例は [`test_reference_analysis_write_and_read_only_verify`](../../tests/test_quality_gates.py#L3321)。派生資産の既存世代を照合する API の対照は [`test_p2_2_derived_asset_store_rejects_mid_compute_mutations_and_preserves_prior_generation`](../../tests/test_contracts.py#L929)。
+
+### 選定と隔離 holdout の採点順序
+
+- **新規 export の生成**。事前に固定した `SelectionPlan` から `select_runs`、`write_selection` で完全な receipt を保存し、`publish_export` に渡す。公開 API は receipt 全体と候補の証跡・勝者ソースを確認してから `write(stage, winner)` を呼ぶ。選定済みの構成を用いた隔離 holdout の予測と採点はこの callback 内で行える。予測と採点証跡を `ArtifactContract.roles` で宣言し、予測・正解などから証跡を再構築する reconciler を渡す。この時点で公開済み export は不要。
+- **公開済み export の事後分析**。下記の順で現在の選定と封印された選定を照合する。候補 CV 証跡と勝者のデータ／分割も照合し、公開時の `ArtifactContract`、reconciler、マスク、照合ポリシーを用いて `audit_export` を通す。事後分析の scorer はこの後に呼ぶ。意味監査の reconciler による公開時スコアの照合は、現在の選定との結合確認後に実行する。別契約による追加監査は公開時の契約や verdict に上書きしない。
+- **提出物の意味照合**。提出 CSV の ID・順序・値、または復号した原寸 RLE を、検証済み入力とモデル・後処理による期待予測に照合する。明示した丸め規則やマスク同値性を使う。数値範囲、列構造、モデルの reload parity はそれぞれ検査し、提出自体の値の照合も含める。重み・閾値・リプレイ入力の依存は契約に含める。
+
+```python
+selected = verify_selection(cv_store, plan, current_receipt, assess)
+sealed = exports.artifact_path(export_id, "selection.json")
+if verify_selection(cv_store, selected.plan, sealed, assess) != selected:
+    raise ValueError("export の選定記録が違います")
+winner = cv_store.record(selected.winner)
+exported = exports.record(export_id)
+if (exported.data_hash, exported.split_hash) != (winner.data_hash, winner.split_hash):
+    raise ValueError("export のデータまたは分割が違います")
+for candidate, digest in selected.evidence.items():
+    if exported.inputs.get(f"cv:{candidate}/cv_evidence.json") != digest:
+        raise ValueError("export の候補証跡が違います")
+audit_export(
+    exports,
+    export_id,
+    artifact_contract=contract,
+    reconcilers=reconcilers,
+    require_level="semantic_reverified",
+)
+# ここから事後分析の採点を実行する。
+```
+
+実行可能な例は [`test_reference_export_binds_selection_before_holdout`](../../tests/test_quality_gates.py#L3464)。公開時の holdout 役割・照合契約は [`test_p1_4_holdout_requires_prediction_and_evidence_roles_and_reconciliation`](../../tests/test_quality_gates.py#L2379) でも直接検査している。
+
+### データ・分割・推論の境界
+
+- **Active split**。分割を生成した時と読み込んだ時に、対象 ID の型・範囲、fold 内の網羅性・排他性、fold 間の OOF 被覆、group/time の制約、意図した除外集合と理由を検査する。たとえば時系列の warm-up は除外理由と採点集合を固定する。検査・ハッシュ・学習・`dense_oof` に同じ分割を渡し、検証時は対象 run の分割を復元する。診断 split に対して主 split の成功を流用せず、実行対象に適用できる契約を事前に宣言する。
+- **資産の実消費**。ルートやパスを先に検査するだけで済ませず、`checked_bytes(path, expected_sha256)` が返したバイトを decode する。大きな資産は検査済み世代の固定と、実際にその世代をロードしたことの照合を設計する。初期重みの暗黙取得も外部原本として扱い、ロード時の不足・余剰・共有構造を検査する。cache は上位入力・生成契約・値のスキーマを確認してから同じ世代を使い、verify の入口では `get_or_compute` を呼ばない。
+- **生入力・生出力**。非整数 ID の整数化、クリップやフィルタ、確率変換で不正値が隠れる前に検査する。保存予測・提出スキーマの検査は別境界で行う。正常入力ではローカルと配布経路の parity を検査し、異常入力では両経路が同じ不変条件の違反を拒否して成果物を公開しないことを確かめる。例外の文言や型を揃える必要はない。
+- **ラベル独立性**。外側検証ラベルは採点に用いる。変更しても学習特徴、early stopping、checkpoint・温度・閾値の選択、予測が変わらないことを検査する。内側 OOF では、中心化・SVD・スケーリング・統計量作成のうちラベルに依存する fit を内側学習行で行い、内側検証ラベルの変更がその行の特徴量・対象となる判断に戻らないことを確認する。`check_label_independence` の観測値には実際の学習経路を反映させる。
+
+分割の同一性と検証済みバイトを消費する例は [`test_reference_uses_active_split_and_checked_input_bytes`](../../tests/test_quality_gates.py#L3621)。ラベル独立性や失敗時の recorder 契約は [共通テスト](../../tests/test_quality_gates_v3_pilots.py) も参照する。ここでの参照テストは v3 API の組合せを合成データ上で実行する。group/time の妥当性、同一 checkpoint 上の推論、RLE 復号、モデル選択の独立性などは各コンペの本番入口のテストで確認する。
+
+### 最小利用例（v3 CV）
+
+```python
+# check_raw_predictions は raw_preds を検査し、違反時は例外を送出する。
 with reserve_cv(
     store, "E01", source, inputs, plan, dependency_contracts={"E00": parent_contract}
 ) as (reservation, start):
@@ -131,7 +212,7 @@ with reserve_cv(
         kind="invariant",
         boundary="pre_postprocess",
         subject_hashes={"data_hash": data_hash, "raw": array_sha256(raw_preds)},
-        check=lambda: check_finite_before_clip(raw_preds),
+        check=check_raw_predictions,
     )
     publish_gated_cv(
         store,
@@ -145,3 +226,5 @@ with reserve_cv(
         valid_masks={"oof.npy": valid_mask},
     )
 ```
+
+依存 run を含む v3 CV の実行例は [`test_v3_end_to_end_cv_dependency_export_and_reverification_levels`](../../tests/test_quality_gates.py#L769)。

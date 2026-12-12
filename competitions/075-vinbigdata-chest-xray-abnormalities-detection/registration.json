@@ -1,0 +1,12 @@
+{
+  "split_version": "v1",
+  "split_sha256": "d54f4b8d242f0eb3966a1026767fe034eb719cf12fc58b7ca7ff2854717ca272",
+  "annotations_sha256": "cce6dc475468250a7d265156082d8238be9e46da8be6e2e12e1ce95ba63e51a6",
+  "sample_sha256": "986d12cbd147c997e409bca6df48b6d9fbc2360070a1c6eb4376566438cd4494",
+  "test_dicom_sha256": "4f7ca8ed1f8d6db9d3ab90df18c9dcc87be7f3366c754d0bd8a8b67b3e448975",
+  "pixel_range_exceptions": [
+    "0f921105d1fa03592a7582cafe5bdcfe6b4ab257ca11521f69155cc3cb43f81a",
+    "ba3a12094df5b6615b691a71994d2fdf4663d7b7e870c6f59b229543d1aff789",
+    "6d7e296e32a31437e48b5c886e688fa2fcccb399106d20cf4653b0898e9bad34"
+  ]
+}

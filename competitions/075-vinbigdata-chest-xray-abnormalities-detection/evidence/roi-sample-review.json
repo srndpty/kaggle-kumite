@@ -1,0 +1,79 @@
+{
+  "population": "CV fold 0 の ID 昇順先頭24件。F00-r3 は隔離 holdout の ID 昇順先頭24件。batch 4。",
+  "comparison": "E05 原画像側と E03 の保存済み原画像候補を比較。E05 の無効候補診断は原画像と反転画像の和。",
+  "checkpoint_sha256": {
+    "E00": "0ad9e72e3ae72b394a86eca68094cc2b723fee1118308aa737d4b9ce17bb4081",
+    "E01": "c146f05f886dc20b0a0d9164755cae2bb60b612de0e0c4f037400df177fe52c8",
+    "E02": "cdec1fdfbe99fd9de3e88da97d62fd337c3964111f793812c24a7c829f5c2fbe",
+    "E03": "0ad9e72e3ae72b394a86eca68094cc2b723fee1118308aa737d4b9ce17bb4081",
+    "E04": "f8d2516d155490e765fa7157913d22481460d1d084ec70fc97d23b725c2d17cd",
+    "E05": "0ad9e72e3ae72b394a86eca68094cc2b723fee1118308aa737d4b9ce17bb4081",
+    "F00-r3": "889855e74b84ef164ef45be367873f309171a707db98481f61e76d93b1d0ce52"
+  },
+  "raw_sha256": {
+    "E00": "331cc9337da0f0b902b3592d253df6f9648e354ed2786157da9af0a9d77395f4",
+    "E01": "1fc3fe6265fa5c8f65810c61079d812f0cff9d7b6d663d5e42261b5a7383beb8",
+    "E02": "00417b9a911ba0ef91a4f0b60a669c290341b72ef532d72fe446135551409974",
+    "E03": "331cc9337da0f0b902b3592d253df6f9648e354ed2786157da9af0a9d77395f4",
+    "E04": "adc01a4bf58afaeed8f1fde0d6c8cfe8d9a133a6018f7525470e1e2128276f64",
+    "E05": "ef2881d4438b594b89edbca0e45975fbda24dd3567ff206429ffed396be3d335"
+  },
+  "results": {
+    "E00": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "E01": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "E02": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "E04": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "E05": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 672000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "F00-r3": {
+      "images": 24,
+      "same_as_saved_original": null,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    },
+    "E03": {
+      "images": 24,
+      "same_as_saved_original": 24,
+      "roi_candidates_observed": 336000,
+      "uncapped_max_changed": 0,
+      "all_candidates_removed": 0,
+      "emitted_no_finding_with_different_max": 0
+    }
+  }
+}

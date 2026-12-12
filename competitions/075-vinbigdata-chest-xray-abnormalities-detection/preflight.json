@@ -1,0 +1,59 @@
+{
+  "scope": "non-publishing smoke on fold 0 training images; no assessment scores",
+  "mixed_plan": "actual v3 reserve/publish/select/verify rejects a P4 run in a new P6 plan",
+  "weights_sha256": "258fb6c638b15964ddcdd1ae0748c5eef1be9e732750120cc857feed3faac384",
+  "transfer_syntax": {
+    "train": {
+      "1.2.840.10008.1.2": 8965,
+      "1.2.840.10008.1.2.4.90": 5299,
+      "1.2.840.10008.1.2.1": 736
+    },
+    "test": {
+      "1.2.840.10008.1.2.4.90": 1033,
+      "1.2.840.10008.1.2": 1966,
+      "1.2.840.10008.1.2.1": 1
+    }
+  },
+  "smoke": [
+    {
+      "resolution": 640,
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "batch": 4,
+      "steps": 4,
+      "gpu_allocated_mib": 1941.2568359375,
+      "gpu_reserved_mib": 2468.0,
+      "decode_images_per_sec": 15.129520785167495,
+      "decode_images": 96,
+      "step_median_s": 0.10713640000903979,
+      "losses": [
+        3.392035722732544,
+        4.8081254959106445,
+        4.68546724319458,
+        3.510369300842285
+      ],
+      "empty": 8,
+      "positive": 8,
+      "roi_pre_nms_candidates": 14000
+    },
+    {
+      "resolution": 800,
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "batch": 4,
+      "steps": 4,
+      "gpu_allocated_mib": 2805.54150390625,
+      "gpu_reserved_mib": 3552.0,
+      "decode_images_per_sec": 15.172563334857719,
+      "decode_images": 96,
+      "step_median_s": 0.14639749994967133,
+      "losses": [
+        3.6501104831695557,
+        4.512956619262695,
+        3.7613213062286377,
+        3.254209041595459
+      ],
+      "empty": 8,
+      "positive": 8,
+      "roi_pre_nms_candidates": 14000
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "run_id": "F00-r3",
+  "recipe": "E03",
+  "holdout": {
+    "images": 2250,
+    "metric": "reader-linkage-proxy-v2",
+    "score": 0.32736598691608504
+  },
+  "late": {
+    "description": "Kumite 075 Phase D final F00-r3",
+    "timestamp_utc": "2026-12-12T20:47:52.637Z",
+    "status": "COMPLETE",
+    "public_score": 0.176,
+    "private_score": 0.185
+  },
+  "sha256": {
+    "export_evidence.json": "a6e051c122b05a064cdabd3f2fe0d021d082fe33db574c65605f2215447a0288",
+    "selection.json": "c866c27eeae6302097930d681f687068ca175e62a2585904cbbdf98d4ec601c5",
+    "submission.csv": "981393583f75b66750d2dd208bd452c942be279668ad27c7339c90339498119d",
+    "final.pt": "889855e74b84ef164ef45be367873f309171a707db98481f61e76d93b1d0ce52",
+    "isolated-predictions.json": "3e5a2238693b4bd79af1302d9a77e29ae0286516a945ab7c22bb81dfb914950b",
+    "holdout-evidence.json": "3422603803b2c56e4f226d9ce9ab7dff4bc68fb04ec8aa30479aa06774e8c5c7",
+    "test-predictions.json": "a7860c19238c601681931398cf87f25e37a7d12c18e38146e767331662100a65",
+    "p7-analysis.json": "5a3ed365286188d8d3027356d28950206ded33003d7f52874a6c4684885bb26a",
+    "export075.py (executed)": "0f03c7723a0548ad836d9908321d54430eba771205a399742780d7f09278169d"
+  }
+}

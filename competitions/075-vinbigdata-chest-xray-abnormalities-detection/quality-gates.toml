@@ -1,0 +1,17 @@
+version = 3
+
+[v3]
+task_family = "vision"
+uses_external_assets = true
+uses_pretrained_model = true
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = true
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = ["grouped_split", "label_independence", "raw_detection_values"]
+
+[v3.not_applicable]
+derived_cache = "画像のデコードと前処理を実行時に行い、派生特徴キャッシュを使用しない"
+execution_path_parity = "Kaggle にはローカルで生成・照合した CSV を提出する"

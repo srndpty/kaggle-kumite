@@ -9,6 +9,7 @@
 **Late Submission事前確認**: ①公式OverviewにLate Submission表示 ②Rules承諾後にDataが読める ③正しい提出方法（File/Code/推論API）を確認 ④最小baselineでスコアが返る ⑤ダメなら評価用独立holdoutを固定して代替コンペへ回す。特に2020年頃以前のKernels-onlyや現在の推論APIでは挙動差の可能性がある。
 
 **Late Submission 確認メモ（後回し記録）**:
+- `#030 G-Research Crypto Forecasting`（2026-12-12 ユーザー確認）: Late Submission closed のためスキップする。
 - `#027 Jane Street Market Prediction`（2026-12-09 確認）: 公式ページ上の「Late Submission」ボタンが disabled（Late Submission closed）となっており、Private 検証ができないため一旦後回しとする。
 
 

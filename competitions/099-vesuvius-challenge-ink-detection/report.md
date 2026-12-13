@@ -44,7 +44,7 @@ P6 の対照 E01-p6 は E01 と両 fold の OOF の SHA-256 が一致した。�
 
 保存重み検証器の返却値が成果物契約と一致せず、最初の export は公開前に停止した。SHA-256 を返すように修正し、同じ封印済み構成で再実行した。高さの中点で分けた再現率は上半分 0.000%、下半分 0.000%。断片3と CV では学習に使った断片の数も異なるため、スコア差の要因は特定していない。
 
-P0 の定数マスクは Public 0.113626 / Private 0.128913。学習済み E00 の Late 採点は省略した。最終 Late は、重みと推論コードの Kaggle への外部送信が自動承認レビューで停止したため未採点。 Kaggle の結果は選定に使用していない。
+P0 の定数マスクは Public 0.113626 / Private 0.128913。学習済み E00 の Late 採点は省略した。P8 時点の最終 Late は、重みと推論コードの Kaggle への外部送信が自動承認レビューで停止したため未採点。 Kaggle の結果は選定に使用していない。
 
 ## P8 — 証跡と再現
 
@@ -104,3 +104,15 @@ P6 の通常の学習入口は P4 の再照合と P6 の対照・変更差分の
 | 1 | 0.280935 / 0.183214 | 0.668570 | 0.463710 / 0.476657 | 0.316549 | 0.000000 |
 
 最終外部評価は `quality-gates.toml` に `unavailable` として記録した。実験当時の外部送信承認で停止し、承認後のレビューでも外部送信を行わない指定だったため、断片3の隔離評価と公開サンプル再生を代替として扱う。過去の export の評価契約・verdict は当時の記録のまま保持する。
+
+## 最終モデルの Late Submission（P8 後の追記）
+
+選定済みの **E01-p6**（中央9枚、TTAなし）を、封印済み export `final-099` の保存重みから提出した。再学習・再選定は行っていない。
+
+| 提出日時 | Notebook | Kaggle 状態 | Public F0.5 | Private F0.5 |
+|---|---|---|---:|---:|
+| 2026-12-13 19:22:47 JST | v2 | COMPLETE | 0.000000 | 0.000000 |
+
+Kaggle が登録時に推論コードの ZIP を展開するため、Notebook v2 は展開済みの各ファイルを SHA-256 で照合して読み込む。Kaggle 上の公開サンプルで生成された `submission.csv` は、封印済み export のローカル出力と SHA-256 が一致した（`cd654418cc25ce5b66c3785299e901581aec1412d5c7620c0439b9c5152f0d99`）。重みの SHA-256 は `3ae4ceb1cd5477205b99bf7e8405821304e61e05ab7fa060b37708fc99fd5efd`。提出名は `Kumite 099 E01-p6 final sealed export v2`。 [提出 Notebook](https://www.kaggle.com/code/shion5/kumite-vesuvius-099-final) · [Kaggle 提出履歴](https://www.kaggle.com/competitions/vesuvius-challenge-ink-detection/submissions)
+
+P8 時点の評価契約と隔離断片3の評価は当時の証跡として維持する。今回の Late 採点は選定後の外部評価にのみ使用した。

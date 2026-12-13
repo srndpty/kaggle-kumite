@@ -1,0 +1,56 @@
+diff --git a/competitions/099-vesuvius-challenge-ink-detection/quality-gates.toml b/competitions/099-vesuvius-challenge-ink-detection/quality-gates.toml
+index 049777d..03026e9 100644
+--- a/competitions/099-vesuvius-challenge-ink-detection/quality-gates.toml
++++ b/competitions/099-vesuvius-challenge-ink-detection/quality-gates.toml
+@@ -11,2 +11,2 @@ uses_holdout = true
+-external_evaluation = "kaggle_late"
+-external_evaluation_reason = ""
++external_evaluation = "unavailable"
++external_evaluation_reason = "最終モデルの送信は実験時に外部送信承認で停止し、承認後のレビューでも外部送信を行わない指定のため未採点。断片3の隔離評価と公開サンプル再生で代替した。P0 の定数マスクは採点済み。"
+@@ -23 +22,0 @@ derived_cache = "TIFF とマスクを直接読み、永続的な前処理キャ
+-
+diff --git a/competitions/099-vesuvius-challenge-ink-detection/src/experiment.py b/competitions/099-vesuvius-challenge-ink-detection/src/experiment.py
+index 8bfd4f4..1d29686 100644
+--- a/competitions/099-vesuvius-challenge-ink-detection/src/experiment.py
++++ b/competitions/099-vesuvius-challenge-ink-detection/src/experiment.py
+@@ -92 +92,13 @@ def source_for(recipe: Recipe, plan_path: Path) -> SourceSpec:
+-        *(f"{rel}/src/{name}.py" for name in ("fragments", "ink", "ink_model", "experiment")),
++        *(
++            f"{rel}/src/{name}.py"
++            for name in (
++                "fragments",
++                "ink",
++                "ink_model",
++                "experiment",
++                "p6_dependencies",
++                "review_chain",
++                "finalize",
++                "submission",
++            )
++        ),
+@@ -257,0 +270,2 @@ def run_cv(plan_path: Path, run_id: str) -> None:
++    from p6_dependencies import prepare_dependencies
++
+@@ -258,0 +273 @@ def run_cv(plan_path: Path, run_id: str) -> None:
++    preflight_data, inputs, dependency_contracts = prepare_dependencies(plan_path, plan, run_id)
+@@ -263 +278,3 @@ def run_cv(plan_path: Path, run_id: str) -> None:
+-        reserve_cv(STORE, run_id, source, {}, plan) as (reservation, start),
++        reserve_cv(
++            STORE, run_id, source, inputs, plan, dependency_contracts=dependency_contracts
++        ) as (reservation, start),
+@@ -268 +285 @@ def run_cv(plan_path: Path, run_id: str) -> None:
+-        verified: list[tuple[VerifiedFragment, VerifiedFragment]] = []
++        verified: list[CVData] = []
+@@ -271 +288,3 @@ def run_cv(plan_path: Path, run_id: str) -> None:
+-            verified.append(cv_sources(DATA, 0))
++            verified.append(
++                preflight_data if preflight_data is not None else CVData(cv_sources(DATA, 0))
++            )
+@@ -274 +293 @@ def run_cv(plan_path: Path, run_id: str) -> None:
+-                "ids": [fragment.fragment_id for fragment in verified[0]],
++                "ids": list(verified[0].fragments),
+@@ -284 +303 @@ def run_cv(plan_path: Path, run_id: str) -> None:
+-        data = CVData(verified[0])
++        data = verified[0]
+@@ -327,0 +347 @@ def run_cv(plan_path: Path, run_id: str) -> None:
++            inputs=inputs,

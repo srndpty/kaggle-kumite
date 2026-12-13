@@ -13,6 +13,8 @@
 
 #082 では、対象時刻の衛星画像 3 バンドの複製を前・対象・後の実フレームに置き換えた。2 エポック、閾値 0.5 の軽量 U-Net では全検証タイルが空予測になり、画素再現率は 20.79% から 0%、Global Dice は 0.30102 から 0.00000 に下がった。撮影シーン単位の差の 95% ペア bootstrap 区間は [−0.33011, −0.26821]。同じ手法を時間方向の近傍に適用したときに改善しなかった事例である。
 
+#099 のパピルス X 線断片では、同じ軽量 U-Net の入力を中央1枚から9枚に増やすと断片等重み F0.5 が 0.000000 → 0.007416、17枚では 0.004687 だった。9枚と17枚のどちらも検出が増えたのは断片2の検証 fold だけで、最も高い再現率は 0.31%。閾値0.5・seed 42・384更新での観測であり、深さを広げれば汎化が改善することまでは確認できていない。
+
 ## 適用条件
 
 撮像日内の連番スライスが利用でき、学習・検証で患者を分離できる場合に比較する。陽性領域の重なりと、空のスライスでマスクを出す頻度を併記する。
@@ -26,3 +28,5 @@
 [#080 のレポート](../competitions/080-uw-madison-gi-tract-image-segmentation/report.md) の E00 と E01。
 
 [#082 のレポート](../competitions/082-google-research-identify-contrails-reduce-global-warming/report.md) の E00 と E01。
+
+[#099 のレポート](../competitions/099-vesuvius-challenge-ink-detection/report.md) の E00〜E02 と [分析マニフェスト](../competitions/099-vesuvius-challenge-ink-detection/analysis-manifest.json)。

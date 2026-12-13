@@ -8,8 +8,8 @@ uses_derived_cache = false
 has_postprocessing = true
 has_dual_execution_path = true
 uses_holdout = true
-external_evaluation = "kaggle_late"
-external_evaluation_reason = ""
+external_evaluation = "unavailable"
+external_evaluation_reason = "最終モデルの送信は実験時に外部送信承認で停止し、承認後のレビューでも外部送信を行わない指定のため未採点。断片3の隔離評価と公開サンプル再生で代替した。P0 の定数マスクは採点済み。"
 required_invariants = [
     "fragment_isolation",
     "surface_volume_alignment",
@@ -20,4 +20,3 @@ required_invariants = [
 model_load = "初期値から学習し、事前学習済みの重みを読み込まない。"
 external_assets = "Kaggle 公式コンペ配布物のみを入力契約に含める。"
 derived_cache = "TIFF とマスクを直接読み、永続的な前処理キャッシュは使わない。"
-

@@ -89,7 +89,19 @@ def source_for(recipe: Recipe, plan_path: Path) -> SourceSpec:
         f"{rel}/quality-gates.toml",
         f"{rel}/source-sha256.json",
         plan_path.resolve().relative_to(REPO).as_posix(),
-        *(f"{rel}/src/{name}.py" for name in ("fragments", "ink", "ink_model", "experiment")),
+        *(
+            f"{rel}/src/{name}.py"
+            for name in (
+                "fragments",
+                "ink",
+                "ink_model",
+                "experiment",
+                "p6_dependencies",
+                "review_chain",
+                "finalize",
+                "submission",
+            )
+        ),
         *(path.relative_to(REPO).as_posix() for path in sorted((REPO / "src/kumite").glob("*.py"))),
     )
     settings = {
@@ -255,23 +267,30 @@ def inference_parity(
 
 
 def run_cv(plan_path: Path, run_id: str) -> None:
+    from p6_dependencies import prepare_dependencies
+
     plan = load_plan(plan_path)
+    preflight_data, inputs, dependency_contracts = prepare_dependencies(plan_path, plan, run_id)
     recipe = recipe_for(run_id, plan)
     source = source_for(recipe, plan_path)
     began = perf_counter()
     with (
-        reserve_cv(STORE, run_id, source, {}, plan) as (reservation, start),
+        reserve_cv(
+            STORE, run_id, source, inputs, plan, dependency_contracts=dependency_contracts
+        ) as (reservation, start),
         TemporaryDirectory(dir=COMP / "outputs") as directory,
     ):
         recorder = start.recorder
         assert recorder is not None
-        verified: list[tuple[VerifiedFragment, VerifiedFragment]] = []
+        verified: list[CVData] = []
 
         def check_sources() -> dict[str, object]:
-            verified.append(cv_sources(DATA, 0))
+            verified.append(
+                preflight_data if preflight_data is not None else CVData(cv_sources(DATA, 0))
+            )
             return {
                 "cv": [list(fold) for fold in CV_FOLDS],
-                "ids": [fragment.fragment_id for fragment in verified[0]],
+                "ids": list(verified[0].fragments),
             }
 
         recorder.run(
@@ -281,7 +300,7 @@ def run_cv(plan_path: Path, run_id: str) -> None:
             subject_hashes={"data_hash": data_hash()},
             check=check_sources,
         )
-        data = CVData(verified[0])
+        data = verified[0]
         staging = Path(directory)
         fold_metrics = {}
         fold_counts = []
@@ -325,6 +344,7 @@ def run_cv(plan_path: Path, run_id: str) -> None:
             params={**source.settings, "folds": fold_metrics, "pooled": pooled},
             fold_scores=[metrics(values)["f05"] for values in fold_counts],
             oof_score=pooled["f05"],
+            inputs=inputs,
             runtime_sec=perf_counter() - began,
             code_version=code_version(REPO),
         )

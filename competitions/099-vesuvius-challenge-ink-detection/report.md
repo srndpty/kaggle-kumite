@@ -78,10 +78,10 @@ uv run python src/analyze.py p6-plan.json outputs/p6-selection.json --verify
 コンペディレクトリから既存成果物を再監査し、追加の CV 事後診断も保存済み OOF から検証する。
 
 ```powershell
-uv run python src/review_archive.py --mode verify
+uv run python src/review_compat.py --mode verify
 ```
 
-将来の P6 学習前には `uv run python src/review_archive.py --preflight-p6 p6-plan.json` を先に実行する。この入口は P4 の再照合と P6 対照・変更差分を確認する。今回の監査は公開済み P6 選定も検証する事後工程である。
+P6 の通常の学習入口は P4 の再照合と P6 の対照・変更差分の確認を予約前に強制し、P4 勝者と E04 の対照 run の期待実行契約を v3 の依存照合へ渡す。公開済み P6 選定の検証は独立した事後工程。旧実験ソースと旧ポリシーの復元パッチは監査用の一時 checkout だけに適用し、封印ハッシュと照合する。
 
 ### 実験ログの注記
 
@@ -102,3 +102,5 @@ uv run python src/review_archive.py --mode verify
 |---|---:|---:|---:|---:|---:|
 | 2 | 0.212986 / 0.172103 | 0.577686 | 0.632557 / 0.459625 | 0.122832 | 0.014833 |
 | 1 | 0.280935 / 0.183214 | 0.668570 | 0.463710 / 0.476657 | 0.316549 | 0.000000 |
+
+最終外部評価は `quality-gates.toml` に `unavailable` として記録した。実験当時の外部送信承認で停止し、承認後のレビューでも外部送信を行わない指定だったため、断片3の隔離評価と公開サンプル再生を代替として扱う。過去の export の評価契約・verdict は当時の記録のまま保持する。

@@ -1,0 +1,15 @@
+{
+  "candidates": [
+    "E00",
+    "E01",
+    "E02",
+    "E03"
+  ],
+  "tolerance": 0.002,
+  "score_basis": "mean_fold",
+  "steps": 384,
+  "batch_size": 8,
+  "learning_rate": 0.001,
+  "seed": 42,
+  "split_version": "fragment-v1"
+}

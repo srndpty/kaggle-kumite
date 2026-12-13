@@ -1,0 +1,16 @@
+{
+  "candidates": [
+    "E01-p6",
+    "E04-p6"
+  ],
+  "tolerance": 0.002,
+  "score_basis": "mean_fold",
+  "steps": 384,
+  "batch_size": 8,
+  "learning_rate": 0.001,
+  "seed": 42,
+  "split_version": "fragment-v1",
+  "control_recipe": "E01",
+  "p4_selection_sha256": "bc72f359b90c789cc67bf79967049804858759c534c702df66a565b5ffc7962d",
+  "changed_one_thing": "horizontal flip TTA"
+}

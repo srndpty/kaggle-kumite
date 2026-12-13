@@ -23,6 +23,8 @@
 
 #078 の病理組織切片セグメンテーション（ドナー代理グループ 5-fold、768px `convnext_small` U-Net）では、学習時 D4 幾何拡張を共通にしたうえで、同一 checkpoint（`P6A`）に対する推論時 4-way geometric TTA（D4 群の部分集合: 恒等・左右反転・上下反転・90度回転の 4 通りロジット平均）のあり・なしを比較したところ、OOF Dice が 0.73079 → 0.73684（+0.00605、4/5 fold 改善・全 5 臓器改善、ドナー代理グループ単位 cluster bootstrap 95% CI `[+0.00203, +0.01048]`）と有意に改善した（独立再学習した `P6B` でも 0.73636、+0.00558）。
 
+#099 のパピルス断片では、中央9枚の2D U-Net に左右反転 TTA の確率平均を加えると断片等重み F0.5 は 0.007416 → 0.006910 だった。対照と追加候補は同じ学習設定・seedで別々に学習した。検証は断片単位の2-fold、閾値0.5、学習時反転なし。
+
 ## 適用条件
 
 101×101 の地震画像による塩領域の二値セグメンテーション。学習時は画像と正解マスクを同時に反転し、推論時は予測を元の向きに戻してから合成する。
@@ -46,3 +48,4 @@
 | [#074 Global Wheat Detection](../competitions/074-global-wheat-detection/report.md) | E00-r2・E05 | 推論時反転と矩形融合で OOF +0.018619 |
 | [#077 Sartorius](../competitions/077-sartorius-cell-instance-segmentation/report.md) | E00 → E02 | 学習時反転で OOF AP −0.00329 |
 | [#078 HuBMAP + HPA](../competitions/078-hubmap-organ-segmentation/report.md) | P6A (同一 checkpoint 診断) / P6B | 学習時 D4 拡張共通下で推論時 4-way geometric TTA 追加により OOF Dice 0.73079 → 0.73684（+0.00605、cluster 95% CI `[+0.00203, +0.01048]`） |
+| [#099 Vesuvius](../competitions/099-vesuvius-challenge-ink-detection/report.md) | E01-p6 → E04-p6 | 断片等重み F0.5 0.007416 → 0.006910。保存 OOF の再集計は [分析マニフェスト](../competitions/099-vesuvius-challenge-ink-detection/analysis-manifest.json) |

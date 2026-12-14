@@ -1,0 +1,21 @@
+# #067 の Quality Gate v3 契約（P2 で確定）。
+# - 全候補が ImageNet 事前学習 CNN を使う（model_load）
+# - DICOM を正規化した npy キャッシュを派生成果物として使う（derived_cache）
+# - 重症度確率に後処理（重み補正・正規化）をかける（pre_postprocess）
+# - 提出は Kaggle Code Competition の Late Submission（P0 で採点を確認）
+# 学習データの事前分布はモデルを持たないため Gate 付き候補にせず、`experiment.py audit` の参照値にする。
+
+version = 3
+
+[v3]
+task_family = "vision"
+uses_external_assets = false
+uses_pretrained_model = true
+uses_derived_cache = true
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# study をまたいで学習・検証が重ならないこと。条件ごとの入力シリーズ種別が宣言どおりであること。
+required_invariants = ["split_study_disjoint", "series_routing"]

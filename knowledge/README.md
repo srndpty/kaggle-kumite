@@ -116,3 +116,5 @@
 | [K080](K080-sed-temporal-attention-weak-audio.md) | 仮説 | #087 BirdCLEF 2023 で GlobalAvgPool（`E00` 0.389962 / 通常 AP 0.180976）を SED 時間アテンションヘッド（`E07`）へ単独置換すると OOF padded cMAP5 `0.487513`（`+0.097551`）・通常 AP `0.287235`（`+0.106259`）、Late Private `0.66235`（ダミー比 `+0.06017`） |
 | [K081](K081-one-frame-carry-false-positives.md) | 仮説 | 同じ検出への 1 フレーム補完で FN は 203 件減ったが FP は 6,372 件増え、プールした F2 は 0.013355 低下。動画別では効果の方向が分かれた |
 | [K082](K082-roi-nms-and-reader-overlap.md) | 仮説 | #075 で固定 ROI 候補の NMS 強化は主代理 mAP を +0.008325、旧正解では −0.018298。重複 FP と近接病変 recall はともに減少 |
+| [K083](K083-class-weighted-logloss-optimal-prediction.md) | 仮説 | クラス重み付き LogLoss では p ∝ w·q が最適。#067 で推論後の補正だけで OOF −0.0895、重み付き CE で −0.0825（両者の差は区間が 0 をまたぐ） |
+| [K084](K084-learned-localizer-crop-by-condition.md) | 仮説 | 学習した局所化器での切り出しは、#067 の外側陥凹で −0.105 改善、椎間孔で +0.068 悪化。全体 −0.0131 は区間が 0 をまたぐ |

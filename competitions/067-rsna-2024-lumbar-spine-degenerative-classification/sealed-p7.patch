@@ -1,0 +1,833 @@
+diff --git a/src/cv.py b/src/cv.py
+index ef07e0c..85b6f68 100644
+--- a/src/cv.py
++++ b/src/cv.py
+@@ -26,6 +26,7 @@ from pipeline import (
+     Counts,
+     SeriesTable,
+     Tracking,
++    classifier_for,
+     crop_inputs,
+     fit_classifier,
+     fit_localizer,
+@@ -38,11 +39,10 @@ from pipeline import (
+     predict_sides,
+     prior,
+     seed_everything,
+-    seeded_classifier,
+     shared_pairs,
+     whole_inputs,
+ )
+-from routing import ROUTES, check_coverage, check_series_routing, expected_writes
++from routing import ROUTES
+ 
+ State = dict[str, torch.Tensor]
+ 
+@@ -70,12 +70,6 @@ class Result:
+     states: dict[str, State]  # "f{fold}/{group}"・"f{fold}/localizer"
+     load_reports: list[dict[str, int]] = field(default_factory=list[dict[str, int]])
+     diagnostics: dict[str, object] = field(default_factory=dict[str, object])
+-    writes: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), dtype=int))
+-    valid_scopes: dict[int, str] = field(default_factory=dict[int, str])  # fold → 検証で読んだ範囲
+-
+-    def __post_init__(self) -> None:
+-        if self.writes.size == 0:
+-            self.writes = np.zeros(self.raw.shape[:2], dtype=int)
+ 
+ 
+ def cpu_state(model: torch.nn.Module) -> State:
+@@ -115,15 +109,12 @@ def run_whole(
+         for fold in sorted(set(folds.tolist())):
+             in_fold = folds[keep_arr] == fold
+             name = f"f{fold}/{group}"
+-            model = seeded_classifier(
+-                SEED + 100 * fold + gi,
+-                group,
+-                _channels(group),
+-                weights if states is None else None,
+-                crop=False,
++            model = classifier_for(
++                group, _channels(group), weights if states is None else None, crop=False
+             )
+             result.load_reports.append(model.load_report)
+             if states is None:
++                seed_everything(SEED + 100 * fold + gi)
+                 fit_classifier(
+                     model,
+                     x[~in_fold],
+@@ -139,8 +130,6 @@ def run_whole(
+             probs = predict_classifier(model, x[in_fold], out=WHOLE_OUT, frac=1.0)
+             rows = keep_arr[in_fold]
+             raw[np.ix_(rows, GROUP_INDEX[group])] = probs
+-            result.writes[np.ix_(rows, GROUP_INDEX[group])] += 1
+-            result.valid_scopes[fold] = track.scope  # 入力は全 study 分を一度だけ読む
+             result.states[name] = cpu_state(model)
+             print(
+                 f"whole {group} fold {fold}: train {int((~in_fold).sum())} valid {int(in_fold.sum())}",
+@@ -227,7 +216,6 @@ def run_crop(
+     all_kinds = recipe.policy == "crop_all"
+     if ablation.share_sides and all_kinds:
+         raise ValueError("左右共有は対応する種別だけの切り出し（crop）で使う")
+-    track.scope = "localizer"
+     xl, keep, geometries = localizer_inputs(track, series, counts, studies)
+     keep_arr = np.asarray(keep)
+     predicted = np.full_like(gt_world, np.nan)
+@@ -263,18 +251,13 @@ def run_crop(
+         plane: list[float] = []
+         for fold in sorted(set(folds.tolist())):
+             name = f"f{fold}/{group}"
+-            model = seeded_classifier(
+-                SEED + 100 * fold + gi,
+-                group,
+-                channels,
+-                weights if states is None else None,
+-                crop=True,
+-                shared=shared,
++            seed_everything(SEED + 100 * fold + gi)
++            model = classifier_for(
++                group, channels, weights if states is None else None, crop=True, shared=shared
+             )
+             result.load_reports.append(model.load_report)
+             trained = 0
+             if states is None:
+-                track.scope = f"f{fold}/train"
+                 x_tr, y_tr, _, _ = _crop_set(
+                     track,
+                     series,
+@@ -303,7 +286,6 @@ def run_crop(
+             else:
+                 model.load_state_dict(states[name], strict=True)
+             valid_rows = np.flatnonzero(folds == fold)
+-            track.scope = result.valid_scopes[fold] = f"f{fold}/valid"
+             x_va, _, owners_va, distances = _crop_set(
+                 track, series, counts, studies, valid_rows, group, predicted, all_kinds, None
+             )
+@@ -311,43 +293,13 @@ def run_crop(
+             probs = predict_sides(model, x_va, group, shared, out=CROP_OUT, frac=1 / CROP_CONTEXT)
+             for (r, level), p in zip(owners_va, probs, strict=True):
+                 raw[r, outputs[level]] = p
+-                result.writes[r, outputs[level]] += 1
+             result.states[name] = cpu_state(model)
+             print(f"crop {group} fold {fold}: train {trained} valid {len(owners_va)}", flush=True)
+             del model, x_va
+         result.diagnostics[f"plane_distance_mm/{group}"] = _quantiles(plane)
+-    track.scope = ""
+     return result
+ 
+ 
+-def check_validation(
+-    result: Result,
+-    policy: str,
+-    series: SeriesTable,
+-    counts: Counts,
+-    studies: Sequence[int],
+-    folds: np.ndarray,
+-    track: Tracking,
+-) -> dict[str, object]:
+-    """検証予測の入力と書き込みを fold ごとに確かめる。
+-
+-    - 各 fold の検証で実際に読んだシリーズが、その fold の study について規則どおりであること
+-    - 規則上予測すべき部位にちょうど 1 回書き込み、シリーズ欠損の部位には書き込んでいないこと
+-    """
+-    routing: dict[str, object] = {}
+-    for fold in sorted(set(folds.tolist())):
+-        members = [studies[int(i)] for i in np.flatnonzero(folds == fold)]
+-        routing[f"f{fold}"] = check_series_routing(
+-            policy,
+-            series,
+-            counts,
+-            members,
+-            track.assignment(result.valid_scopes[fold], set(members)),
+-        )
+-    coverage = check_coverage(expected_writes(policy, series, counts, studies), result.writes, 1)
+-    return {"routing": routing, "coverage": coverage}
+-
+-
+ def _quantiles(values: Sequence[float]) -> dict[str, float]:
+     if not values:
+         return {"n": 0}
+@@ -355,12 +307,4 @@ def _quantiles(values: Sequence[float]) -> dict[str, float]:
+     return {"n": len(values), "median": float(q[0]), "p90": float(q[1]), "p99": float(q[2])}
+ 
+ 
+-__all__ = [
+-    "Ablation",
+-    "Classifier",
+-    "Recipe",
+-    "Result",
+-    "check_validation",
+-    "run_crop",
+-    "run_whole",
+-]
++__all__ = ["Ablation", "Classifier", "Recipe", "Result", "run_crop", "run_whole"]
+diff --git a/src/experiment.py b/src/experiment.py
+index 2ab97b8..5f2b795 100644
+--- a/src/experiment.py
++++ b/src/experiment.py
+@@ -6,7 +6,6 @@ uv run python experiment.py select [--phase p6]  # 事前計画の全候補か
+ """
+ 
+ import argparse
+-import hashlib
+ import json
+ import tomllib
+ from collections.abc import Callable
+@@ -18,7 +17,7 @@ import numpy as np
+ import torch
+ from artifacts import MODELS, OOF, RAW, contract
+ from cache import Volumes, load
+-from cv import Ablation, Recipe, Result, check_validation, gt_spinal_world, run_crop, run_whole
++from cv import Ablation, Recipe, Result, gt_spinal_world, run_crop, run_whole
+ from folds import N_FOLDS, SPLIT_VERSION, check_study_disjoint
+ from inputs import Inputs, audit_input
+ from labels import Labels
+@@ -31,8 +30,10 @@ from pipeline import (
+     WHOLE_DEPTH,
+     WHOLE_TRAINING,
+     Tracking,
+-    finalize,
++    boost_spinal,
++    reweight,
+ )
++from routing import check_series_routing
+ 
+ from kumite.experiments import ExperimentRecord
+ from kumite.provenance import code_version, file_sha256
+@@ -126,71 +127,9 @@ def ablation_for(name: str) -> Ablation:
+ 
+ 
+ def base_choice() -> tuple[str, str]:
+-    """記録済みのベース選定（E03・E04 の学習設定の出所）と、その記録の SHA-256（同じバイト列から）。"""
+-    data = BASE_FILE.read_bytes()
+-    return json.loads(data.decode("utf-8"))["choice"], hashlib.sha256(data).hexdigest()
+-
+-
+-def needs_base(name: str) -> bool:
+-    return name in ("E03", "E04") or name in P6
+-
+-
+-BASE_RULE = (
+-    f"OOF 最小値から {BASE_TOLERANCE} 以内の候補のうち {list(BASE_CANDIDATES)} の順で最初のもの"
+-)
+-
+-
+-def decide_base(scores: dict[str, float]) -> str:
+-    best = min(scores.values())
+-    return next(r for r in BASE_CANDIDATES if scores[r] <= best + BASE_TOLERANCE)
+-
+-
+-def check_base_document(
+-    document: dict[str, object], scores: dict[str, float], evidence: dict[str, str]
+-) -> str:
+-    """ベース選定の記録を、再採点した scores と現在の CV 証跡ハッシュ evidence から意味で検証する。"""
+-    if set(document) != {"rule", "scores", "choice", "cv_evidence_sha256"}:
+-        raise ValueError(f"ベース選定の記録の項目が違います: {sorted(document)}")
+-    if document["rule"] != BASE_RULE:
+-        raise ValueError("ベース選定の規則が計画と違います")
+-    recorded = document["scores"]
+-    if not isinstance(recorded, dict) or set(recorded) != set(BASE_CANDIDATES):
+-        raise ValueError("ベース選定の候補が計画と違います")
+-    for run_id in BASE_CANDIDATES:
+-        if abs(float(recorded[run_id]) - scores[run_id]) > 1e-12:
+-            raise ValueError(f"{run_id} の記録値が保存 OOF の再採点と一致しません")
+-    if document["cv_evidence_sha256"] != evidence:
+-        raise ValueError("ベース候補の CV 証跡ハッシュが記録と一致しません")
+-    choice = decide_base(scores)
+-    if document["choice"] != choice:
+-        raise ValueError(f"記録された choice {document['choice']} が規則の勝者 {choice} と違います")
+-    return choice
+-
+-
+-def base_scores(inputs: Inputs, store: RunStore) -> dict[str, float]:
+-    """E00〜E02 を保存 OOF から再採点する（実験記録の値とも照合する）。"""
+-    assess = assessor(inputs)
+-    scores = {}
+-    for run_id in BASE_CANDIDATES:
+-        record = store.record(run_id)
+-        _, overall = assess(lambda name, r=run_id: store.artifact_path(r, name), record)
+-        if abs(overall - record.oof_score) > 1e-12:
+-            raise ValueError(f"{run_id} の再採点値が記録と一致しません")
+-        scores[run_id] = overall
+-    return scores
+-
+-
+-def base_evidence(store: RunStore) -> dict[str, str]:
+-    return {r: file_sha256(store.artifact_path(r, "cv_evidence.json")) for r in BASE_CANDIDATES}
+-
+-
+-def verify_base(inputs: Inputs, store: RunStore) -> tuple[str, str]:
+-    """ベース選定の記録を再採点から検証し、(勝者, 記録の SHA-256) を返す。"""
+-    data = BASE_FILE.read_bytes()
+-    choice = check_base_document(
+-        json.loads(data.decode("utf-8")), base_scores(inputs, store), base_evidence(store)
+-    )
+-    return choice, hashlib.sha256(data).hexdigest()
++    """記録済みのベース選定（E03・E04 の学習設定の出所）と、その記録の SHA-256。"""
++    digest = file_sha256(BASE_FILE)
++    return json.loads(BASE_FILE.read_text(encoding="utf-8"))["choice"], digest
+ 
+ 
+ def recipe_for(name: str) -> Recipe:
+@@ -219,7 +158,7 @@ def settings_for(name: str, inputs: Inputs) -> dict[str, object]:
+             "localizer": asdict(LOCALIZER_TRAINING),
+         },
+     }
+-    if needs_base(name):
++    if name in ("E03", "E04") or name in P6:
+         base, digest = base_choice()
+         settings["base"] = {"run": base, "selection_sha256": digest}
+     if name in P6:
+@@ -239,7 +178,7 @@ def source_spec(name: str, inputs: Inputs) -> SourceSpec:
+         f"{relative}/selection.toml",
+         f"{relative}/p2-audit.json",
+     ]
+-    if needs_base(name):
++    if name in ("E03", "E04") or name in P6:
+         files.append(f"{relative}/{BASE_FILE.name}")
+     if name in P6:
+         files.extend(f"{relative}/{f}" for f in ("selection-p6.toml", receipt_file("p4").name))
+@@ -347,10 +286,6 @@ def run(name: str, attempt: str) -> Path:
+     store = RunStore(ROOT)
+     phase = phase_of(name)
+     plan = selection_plan(phase)
+-    if needs_base(name):
+-        choice, digest = verify_base(inputs, store)
+-        if source.settings["base"] != {"run": choice, "selection_sha256": digest}:
+-            raise ValueError("学習設定のベースが検証したベース選定と一致しません")
+     if phase == "p6":
+         winner = verify_selection(store, selection_plan("p4"), receipt_file("p4"), assessor(inputs))
+         if winner.winner != p4_winner():
+@@ -425,14 +360,12 @@ def run(name: str, attempt: str) -> Path:
+             kind="invariant",
+             boundary="feature_build",
+             subject_hashes={"data_hash": inputs.data_hash},
+-            check=lambda: check_validation(
+-                result,
++            check=lambda: check_series_routing(
+                 recipe.policy,
+                 inputs.series,
+                 slice_counts(inputs),
+-                list(inputs.labels.study_ids),
+-                inputs.folds,
+-                track,
++                inputs.labels.study_ids,
++                track.assignment(),
+             ),
+         )
+         recorder.run(
+@@ -442,7 +375,9 @@ def run(name: str, attempt: str) -> Path:
+             subject_hashes={"data_hash": inputs.data_hash, "split_sha256": inputs.split_hash},
+             check=lambda: raw_report(result.raw, len(inputs.labels.study_ids)),
+         )
+-        final = finalize(result.raw, recipe.reweight, ablation_for(name).spinal_boost)
++        final = reweight(result.raw) if recipe.reweight else result.raw.copy()
++        if ablation_for(name).spinal_boost != 1.0:
++            final = boost_spinal(final, ablation_for(name).spinal_boost)
+         fold_scores, overall = score_oof(inputs.labels, inputs.folds, final)
+         groups = score(inputs.labels.grades, final).groups
+         print(
+@@ -501,17 +436,28 @@ def run(name: str, attempt: str) -> Path:
+ def choose_base(inputs: Inputs) -> None:
+     """E00〜E02 を保存 OOF から再採点し、最小値から許容差以内で優先順が最も高いものを E03・E04 のベースにする。"""
+     store = RunStore(ROOT)
+-    scores = base_scores(inputs, store)
++    assess = assessor(inputs)
++    scores = {}
++    for run_id in BASE_CANDIDATES:
++        record = store.record(run_id)
++        _, overall = assess(lambda name, r=run_id: store.artifact_path(r, name), record)
++        if abs(overall - record.oof_score) > 1e-12:
++            raise ValueError(f"{run_id} の再採点値が記録と一致しません")
++        scores[run_id] = overall
++    best = min(scores.values())
++    choice = next(r for r in BASE_CANDIDATES if scores[r] <= best + BASE_TOLERANCE)
++    evidence = {r: file_sha256(store.artifact_path(r, "cv_evidence.json")) for r in BASE_CANDIDATES}
+     document = {
+-        "rule": BASE_RULE,
++        "rule": f"OOF 最小値から {BASE_TOLERANCE} 以内の候補のうち {list(BASE_CANDIDATES)} の順で最初のもの",
+         "scores": scores,
+-        "choice": decide_base(scores),
+-        "cv_evidence_sha256": base_evidence(store),
++        "choice": choice,
++        "cv_evidence_sha256": evidence,
+     }
+     if BASE_FILE.exists():
+         raise FileExistsError(f"ベース選定は記録済みです: {BASE_FILE}")
+-    # 改行は LF に固定する（Windows のテキストモードの CRLF は checkout 後にハッシュが変わる）
+-    BASE_FILE.write_bytes((json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode())
++    BASE_FILE.write_text(
++        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
++    )
+     print(json.dumps(document, indent=2, ensure_ascii=False))
+ 
+ 
+diff --git a/src/export.py b/src/export.py
+index dcd636a..c6e1985 100644
+--- a/src/export.py
++++ b/src/export.py
+@@ -227,15 +227,13 @@ def export(run_id: str, owner: str, phase: str) -> Path:
+                     inferred.assignment,
+                 ),
+             )
++            final = inferred.final
+             recorder.run(
+                 "pre_postprocess",
+                 kind="invariant",
+                 boundary="pre_postprocess",
+                 subject_hashes={"models": models_sha},
+-                check=lambda: {
+-                    **raw_report(inferred.raw, len(test_studies)),
+-                    "coverage": inferred.coverage,
+-                },
++                check=lambda: raw_report(final, len(test_studies)),
+             )
+             subprocess.run(
+                 [
+diff --git a/src/infer.py b/src/infer.py
+index 67984c4..f89a50a 100644
+--- a/src/infer.py
++++ b/src/infer.py
+@@ -27,18 +27,19 @@ from pipeline import (
+     WHOLE_DEPTH,
+     WHOLE_OUT,
+     Tracking,
++    boost_spinal,
+     classifier_for,
+     crop_inputs,
+-    finalize,
+     level_outputs,
+     localizer_inputs,
+     predict_classifier,
+     predict_points,
+     predict_sides,
+     prior,
++    reweight,
+     whole_inputs,
+ )
+-from routing import ROUTES, check_coverage, expected_writes
++from routing import ROUTES
+ 
+ COLUMNS = ["row_id", *SEVERITIES]
+ 
+@@ -85,14 +86,11 @@ def predict_raw(
+     counts: Mapping[tuple[int, int], int],
+     source: Tracking,
+     fallback: np.ndarray,
+-) -> tuple[np.ndarray, np.ndarray, int]:
+-    """全 fold の平均確率 (studies, 25, 3)、部位ごとの書き込み回数、fold 数。
+-
+-    予測できない (study, 条件群) は fallback (25, 3)。
+-    """
++) -> np.ndarray:
++    """全 fold の平均確率 (studies, 25, 3)。予測できない (study, 条件群) は fallback (25, 3)。"""
+     folds = sorted({int(name.split("/")[0][1:]) for name in states})
+     total = np.zeros((len(studies), len(LOCATIONS), 3))
+-    writes = np.zeros((len(studies), len(LOCATIONS)), dtype=int)
++    covered = np.zeros((len(studies), len(LOCATIONS)), dtype=bool)
+     if recipe["mode"] == "whole":
+         for group in GROUPS:
+             x, keep = whole_inputs(source, series, counts, studies, group)
+@@ -101,7 +99,7 @@ def predict_raw(
+                 model.load_state_dict(states[f"f{fold}/{group}"], strict=True)
+                 probs = predict_classifier(model, x, out=WHOLE_OUT, frac=1.0)
+                 total[np.ix_(keep, GROUP_INDEX[group])] += probs / len(folds)
+-                writes[np.ix_(keep, GROUP_INDEX[group])] += 1
++            covered[np.ix_(keep, GROUP_INDEX[group])] = True
+     else:
+         all_kinds = recipe["policy"] == "crop_all"
+         xl, keep, geometries = localizer_inputs(source, series, counts, studies)
+@@ -134,8 +132,8 @@ def predict_raw(
+                     )
+                     for level, p in enumerate(probs):
+                         total[r, outputs[level]] += p / len(folds)
+-                        writes[r, outputs[level]] += 1
+-    return np.where(writes[..., None] > 0, total, fallback[None]), writes, len(folds)
++                        covered[r, outputs[level]] = True
++    return np.where(covered[..., None], total, fallback[None])
+ 
+ 
+ def write_submission(path: Path, studies: Sequence[int], probs: np.ndarray) -> None:
+@@ -153,11 +151,8 @@ def write_submission(path: Path, studies: Sequence[int], probs: np.ndarray) -> N
+ 
+ @dataclass(frozen=True)
+ class Inference:
+-    """提出の確率と、照合用の入力（補正前の確率・書き込み回数の検査結果・テストのシリーズ一覧・枚数と、
+-    推論が実際に読んだシリーズ）。"""
++    """提出の確率と、照合用の入力（テストのシリーズ一覧・枚数と、推論が実際に読んだシリーズ）。"""
+ 
+-    raw: np.ndarray
+-    coverage: dict[str, int]
+     final: np.ndarray
+     studies: list[int]
+     series: dict[int, dict[str, list[int]]]
+@@ -176,10 +171,10 @@ def run(data: Path, models: Path, recipe_file: Path, output: Path) -> Inference:
+     }
+     source = Tracking(DicomSource(data / "test_images", kinds))
+     fallback = prior(read_labels(data / "train.csv").grades)
+-    raw, writes, n_folds = predict_raw(recipe, states, studies, series, counts, source, fallback)
+-    coverage = check_coverage(
+-        expected_writes(str(recipe["policy"]), series, counts, studies), writes, n_folds
+-    )
+-    final = finalize(raw, bool(recipe["reweight"]), float(recipe["spinal_boost"]))
++    raw = predict_raw(recipe, states, studies, series, counts, source, fallback)
++    final = reweight(raw) if recipe["reweight"] else raw
++    boost = float(recipe["spinal_boost"])
++    if boost != 1.0:
++        final = boost_spinal(final, boost)
+     write_submission(output, studies, final)
+-    return Inference(raw, coverage, final, studies, series, counts, source.assignment())
++    return Inference(final, studies, series, counts, source.assignment())
+diff --git a/src/inputs.py b/src/inputs.py
+index 1433d4e..44394f6 100644
+--- a/src/inputs.py
++++ b/src/inputs.py
+@@ -240,7 +240,7 @@ def main() -> None:
+     inputs = audit_input(verify_against_p2=False)
+     if (inputs.data_hash, inputs.split_hash) != P2_REVIEWED:
+         raise ValueError("P2 レビュー時点の data_hash / split_hash と一致しません")
+-    AUDIT_FILE.write_bytes((json.dumps(audit_summary(inputs), indent=2) + "\n").encode())  # LF 固定
++    AUDIT_FILE.write_text(json.dumps(audit_summary(inputs), indent=2) + "\n", encoding="utf-8")
+     print(AUDIT_FILE)
+ 
+ 
+diff --git a/src/pipeline.py b/src/pipeline.py
+index 3e6e534..c237c70 100644
+--- a/src/pipeline.py
++++ b/src/pipeline.py
+@@ -14,7 +14,7 @@
+ - 切り出しが画像の外にはみ出した部分は 0 で埋める
+ """
+ 
+-from collections.abc import Collection, Mapping, Sequence
++from collections.abc import Mapping, Sequence
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import Protocol
+@@ -24,7 +24,7 @@ import torch
+ import torch.nn.functional as F
+ from dicom_io import SIZE, from_cache_xy, project, to_cache_xy, to_world
+ from labels import GROUP_MASKS, GROUPS, LEVELS, MISSING
+-from metric import SAMPLE_WEIGHTS, validate_predictions
++from metric import SAMPLE_WEIGHTS
+ from nets import Classifier, Localizer, soft_argmax
+ from routing import AXIAL, ROUTES, SAG_T1, SAG_T2, Key, primary
+ 
+@@ -59,33 +59,19 @@ class Source(Protocol):
+ 
+ @dataclass
+ class Tracking:
+-    """実際に読んだシリーズを (範囲, study, 条件群, 役割) ごとに記録する（`routing.check_series_routing` 用）。
+-
+-    範囲（scope）は読んだ工程。crop 方式では fold ごとの学習（`f0/train`）と検証（`f0/valid`）を分け、
+-    学習側で読んだシリーズが検証側の読み落としを覆い隠さないようにする。
+-    """
++    """実際に読んだシリーズを (study, 条件群, 役割) ごとに記録する（`routing.check_series_routing` 用）。"""
+ 
+     source: Source
+-    scope: str = ""
+-    reads: dict[tuple[str, Key], list[int]] = field(
+-        default_factory=dict[tuple[str, Key], list[int]]
+-    )
++    reads: dict[Key, list[int]] = field(default_factory=dict[Key, list[int]])
+ 
+     def read(self, key: Key, study: int, sid: int) -> tuple[np.ndarray, np.ndarray]:
+-        ids = self.reads.setdefault((self.scope, key), [])
++        ids = self.reads.setdefault(key, [])
+         if sid not in ids:
+             ids.append(sid)
+         return self.source.series(study, sid)
+ 
+-    def assignment(
+-        self, scope: str = "", studies: Collection[int] | None = None
+-    ) -> dict[Key, tuple[int, ...]]:
+-        """範囲 scope で読んだ割り当て。studies を渡すとその study だけに絞る。"""
+-        return {
+-            key: tuple(ids)
+-            for (s, key), ids in self.reads.items()
+-            if s == scope and (studies is None or key[0] in studies)
+-        }
++    def assignment(self) -> dict[Key, tuple[int, ...]]:
++        return {key: tuple(ids) for key, ids in self.reads.items()}
+ 
+ 
+ SeriesTable = Mapping[int, Mapping[str, list[int]]]
+@@ -463,19 +449,6 @@ def classifier_for(
+     return Classifier(channels, outputs, weights)
+ 
+ 
+-def seeded_classifier(
+-    seed: int,
+-    group: str,
+-    channels: int,
+-    weights: Path | None,
+-    crop: bool,
+-    shared: bool = False,
+-) -> Classifier:
+-    """seed を設定してから分類器を作る。事前学習重みに無い出力層の初期値を seed だけで決めるため。"""
+-    seed_everything(seed)
+-    return classifier_for(group, channels, weights, crop, shared)
+-
+-
+ SIDED = ("foraminal", "subarticular")
+ 
+ 
+@@ -516,13 +489,3 @@ def boost_spinal(probs: np.ndarray, factor: float) -> np.ndarray:
+     out[rows, level, 2] *= factor
+     out[rows, level] /= out[rows, level].sum(axis=-1, keepdims=True)
+     return out
+-
+-
+-def finalize(raw: np.ndarray, reweight_probs: bool, spinal_boost: float) -> np.ndarray:
+-    """補正前の確率を検査してから、重み補正と脊柱管の後処理をかける。
+-
+-    補正は行を正規化するので、行和の崩れた予測も補正後は正常な確率に見える。検査は必ず補正の前で行う。
+-    """
+-    validate_predictions(raw, len(raw))
+-    final = reweight(raw) if reweight_probs else raw.copy()
+-    return boost_spinal(final, spinal_boost) if spinal_boost != 1.0 else final
+diff --git a/src/routing.py b/src/routing.py
+index 55ba385..2851095 100644
+--- a/src/routing.py
++++ b/src/routing.py
+@@ -9,10 +9,7 @@
+   これは実データの欠損であり、規則上作るべき割り当ての欠落（実装の誤り）とは区別して数える。
+ """
+ 
+-from collections.abc import Callable, Iterable, Mapping, Sequence
+-
+-import numpy as np
+-from labels import GROUP_MASKS
++from collections.abc import Callable, Iterable, Mapping
+ 
+ SAG_T2, SAG_T1, AXIAL = "Sagittal T2/STIR", "Sagittal T1", "Axial T2"
+ ROUTES = {"spinal": SAG_T2, "foraminal": SAG_T1, "subarticular": AXIAL}
+@@ -134,35 +131,3 @@ def check_series_routing(
+         "fallback": len(fallback),
+         "fallback_by_group": {g: sum(1 for _, x in fallback if x == g) for g in GROUPS},
+     }
+-
+-
+-def expected_writes(
+-    policy: str, series: SeriesTable, counts: SliceCounts, studies: Sequence[int]
+-) -> np.ndarray:
+-    """規則上モデルが予測を書くべき (study, 部位) の真偽 (studies, 25)。偽はシリーズ欠損による頻度予測。"""
+-    _, fallback = expected_assignment(policy, series, counts, studies)
+-    position = {study: i for i, study in enumerate(studies)}
+-    mask = np.ones((len(studies), len(next(iter(GROUP_MASKS.values())))), dtype=bool)
+-    for study, group in fallback:
+-        mask[position[study], GROUP_MASKS[group]] = False
+-    return mask
+-
+-
+-def check_coverage(expected: np.ndarray, writes: np.ndarray, times: int) -> dict[str, int]:
+-    """予測すべき部位にちょうど times 回、頻度予測の部位には 0 回書き込んだことを確かめる。
+-
+-    確率の値（事前分布と同じか）では判定しない。書き込み回数だけを数える。
+-    """
+-    if expected.shape != writes.shape:
+-        raise ValueError(f"書き込み回数の形が違います: {writes.shape} / {expected.shape}")
+-    short = expected & (writes != times)
+-    extra = ~expected & (writes != 0)
+-    if short.any():
+-        rows, cols = np.nonzero(short)
+-        raise ValueError(
+-            f"予測の書き込みが {times} 回でない部位があります（{int(short.sum())} 件）: "
+-            f"{list(zip(rows.tolist()[:5], cols.tolist()[:5], strict=True))}"
+-        )
+-    if extra.any():
+-        raise ValueError(f"頻度予測のはずの部位に書き込みがあります（{int(extra.sum())} 件）")
+-    return {"predicted": int(expected.sum()), "fallback": int((~expected).sum()), "times": times}
+diff --git a/src/test_lumbar.py b/src/test_lumbar.py
+index 0325c84..c1b6263 100644
+--- a/src/test_lumbar.py
++++ b/src/test_lumbar.py
+@@ -7,33 +7,21 @@ import pandas as pd
+ import pytest
+ import sklearn.metrics
+ import torch
+-from cv import Result, check_validation, fallback_prior, hide_validation
++from cv import fallback_prior, hide_validation
+ from dicom_io import project, to_world
+-from experiment import BASE_CANDIDATES, BASE_RULE, check_base_document
+ from folds import assign_folds, check_study_disjoint
+ from labels import GROUP_MASKS, LOCATIONS, MISSING, SEVERITIES, Labels
+ from metric import SAMPLE_WEIGHTS, score, validate_predictions
+ from pipeline import (
+-    Tracking,
+     boost_spinal,
+-    classifier_for,
+-    finalize,
+     mirror,
+     reweight,
+-    seeded_classifier,
+     shared_pairs,
+     transform,
+     transform_points,
+     window,
+ )
+-from routing import (
+-    AXIAL,
+-    SAG_T1,
+-    SAG_T2,
+-    check_coverage,
+-    check_series_routing,
+-    expected_writes,
+-)
++from routing import AXIAL, SAG_T1, SAG_T2, check_series_routing
+ 
+ from kumite.checks import check_label_independence, shift_labels
+ 
+@@ -365,153 +353,3 @@ def test_boost_spinal_changes_only_the_max_level() -> None:
+         assert changed.tolist() == [top]
+         assert boosted[i, top, 2] > probs[i, top, 2]
+     assert np.array_equal(boost_spinal(probs, 1.0), probs)
+-
+-
+-# ---------------------------------------------------------------- 再現性・補正前検査・ベース選定・網羅性
+-
+-
+-def _same_state(a: torch.nn.Module, b: torch.nn.Module) -> bool:
+-    sa, sb = a.state_dict(), b.state_dict()
+-    return sa.keys() == sb.keys() and all(torch.equal(sa[k], sb[k]) for k in sa)
+-
+-
+-def test_seeded_classifier_does_not_depend_on_prior_random_state() -> None:
+-    first = seeded_classifier(7, "spinal", 5, None, crop=True)
+-    torch.rand(1000)
+-    np.random.rand(1000)
+-    seeded_classifier(8, "foraminal", 16, None, crop=True)  # 別のモデルを先に作っても
+-    again = seeded_classifier(7, "spinal", 5, None, crop=True)
+-    assert _same_state(first, again)
+-    assert not _same_state(first, seeded_classifier(8, "spinal", 5, None, crop=True))
+-
+-
+-def test_classifier_without_seed_depends_on_prior_random_state() -> None:
+-    """異常対照: seed を設定しないで作ると、直前の乱数消費で出力層の初期値が変わる（E00・E02 の旧順序）。"""
+-    torch.manual_seed(7)
+-    first = classifier_for("spinal", 5, None, crop=True)
+-    torch.manual_seed(7)
+-    torch.rand(1000)
+-    second = classifier_for("spinal", 5, None, crop=True)
+-    assert not torch.equal(first.head.weight, second.head.weight)
+-
+-
+-def test_finalize_checks_raw_before_reweighting() -> None:
+-    raw = np.full((2, len(LOCATIONS), 3), 1 / 3)
+-    raw[0, 0] = [0.4, 0.3, 0.1]  # 行和 0.8
+-    validate_predictions(reweight(raw), 2)  # 異常対照: 補正後は正常な確率に見える
+-    with pytest.raises(ValueError):
+-        finalize(raw, reweight_probs=True, spinal_boost=1.0)
+-    with pytest.raises(ValueError):
+-        finalize(raw, reweight_probs=False, spinal_boost=1.25)
+-
+-
+-def _base_document() -> tuple[dict[str, object], dict[str, float], dict[str, str]]:
+-    scores = {"E00": 0.74, "E01": 0.651, "E02": 0.6584}
+-    evidence = {r: f"{i}" * 64 for i, r in enumerate(BASE_CANDIDATES)}
+-    document: dict[str, object] = {
+-        "rule": BASE_RULE,
+-        "scores": dict(scores),
+-        "choice": "E01",
+-        "cv_evidence_sha256": dict(evidence),
+-    }
+-    return document, scores, evidence
+-
+-
+-def test_base_document_is_verified_from_rescored_oof() -> None:
+-    document, scores, evidence = _base_document()
+-    assert check_base_document(document, scores, evidence) == "E01"
+-    # 許容差 0.003 以内なら優先順の早い候補
+-    near = {"E00": 0.74, "E01": 0.6529, "E02": 0.6510}
+-    assert check_base_document({**document, "scores": near}, near, evidence) == "E01"
+-
+-
+-@pytest.mark.parametrize(
+-    ("change", "message"),
+-    [
+-        ({"choice": "E02"}, "規則の勝者"),
+-        ({"scores": {"E00": 0.74, "E01": 0.651}}, "候補"),
+-        ({"scores": {"E00": 0.74, "E01": 0.651, "E02": 0.6}}, "再採点"),
+-        ({"cv_evidence_sha256": {"E00": "f" * 64, "E01": "1" * 64, "E02": "2" * 64}}, "証跡"),
+-        ({"rule": "最小値"}, "規則"),
+-        ({"extra": 1}, "項目"),
+-    ],
+-)
+-def test_base_document_rejects_tampering(change: dict[str, object], message: str) -> None:
+-    document, scores, evidence = _base_document()
+-    with pytest.raises(ValueError, match=message):
+-        check_base_document({**document, **change}, scores, evidence)
+-
+-
+-def test_coverage_counts_writes_not_values() -> None:
+-    expected = expected_writes("routed", SERIES, COUNTS, [1, 2])
+-    assert expected.sum() == 25 + 15  # study 2 は Sagittal T1 が無く foraminal 10 部位が頻度予測
+-    writes = expected.astype(int)
+-    assert check_coverage(expected, writes, 1)["fallback"] == 10
+-    missed = writes.copy()
+-    missed[0, 0] = 0  # 書き込み忘れ（確率は頻度予測のまま残る）
+-    with pytest.raises(ValueError, match="1 回でない"):
+-        check_coverage(expected, missed, 1)
+-    twice = writes.copy()
+-    twice[1, 0] = 2
+-    with pytest.raises(ValueError, match="1 回でない"):
+-        check_coverage(expected, twice, 1)
+-    leaked = writes.copy()
+-    leaked[~expected] = 1
+-    with pytest.raises(ValueError, match="頻度予測"):
+-        check_coverage(expected, leaked, 1)
+-    assert check_coverage(expected, writes * 5, 5)["times"] == 5  # Kaggle 推論は fold 数ぶん
+-
+-
+-class _Volumes:
+-    def series(self, study: int, series: int) -> tuple[np.ndarray, np.ndarray]:
+-        return np.zeros((1, 1, 1), np.uint8), np.zeros((1, 1))
+-
+-
+-def _read_crop(track: Tracking, study: int, skip: tuple[int, str, str] | None = None) -> None:
+-    for (s, group, role), ids in CROP_OK.items():
+-        if s != study or (s, group, role) == skip:
+-            continue
+-        for sid in ids:
+-            track.read((s, group, role), s, sid)
+-
+-
+-CROP_OK = {
+-    (1, "spinal", "locator"): (10,), (1, "spinal", "input"): (10,),
+-    (1, "foraminal", "locator"): (10,), (1, "foraminal", "input"): (11,),
+-    (1, "subarticular", "locator"): (10,), (1, "subarticular", "input"): (12, 13),
+-    (2, "spinal", "locator"): (20,), (2, "spinal", "input"): (20,),
+-    (2, "subarticular", "locator"): (20,), (2, "subarticular", "input"): (22,),
+-}  # fmt: skip
+-
+-
+-def _validation_case(skip: tuple[int, str, str] | None) -> tuple[Result, Tracking]:
+-    """study 1 は fold 0、study 2 は fold 1。fold 1 の学習では study 1 を全部読む。"""
+-    track = Tracking(_Volumes())
+-    track.scope = "f1/train"
+-    _read_crop(track, 1)
+-    track.scope = "f0/valid"
+-    _read_crop(track, 1, skip)
+-    track.scope = "f1/valid"
+-    _read_crop(track, 2)
+-    result = Result(np.zeros((2, len(LOCATIONS), 3)), {})
+-    result.valid_scopes = {0: "f0/valid", 1: "f1/valid"}
+-    result.writes = expected_writes("crop", SERIES, COUNTS, [1, 2]).astype(int)
+-    return result, track
+-
+-
+-def test_validation_check_accepts_complete_reads() -> None:
+-    result, track = _validation_case(None)
+-    report = check_validation(result, "crop", SERIES, COUNTS, [1, 2], np.array([0, 1]), track)
+-    assert report["coverage"] == {"predicted": 40, "fallback": 10, "times": 1}
+-
+-
+-def test_validation_check_rejects_read_skipped_only_in_validation() -> None:
+-    skip = (1, "subarticular", "input")
+-    result, track = _validation_case(skip)
+-    # 異常対照: 範囲を区別せず全工程の読み込みをまとめると、学習側の読み込みで欠落が隠れる
+-    merged: dict[tuple[int, str, str], tuple[int, ...]] = {}
+-    for (_, key), ids in track.reads.items():
+-        merged[key] = tuple(dict.fromkeys(merged.get(key, ()) + tuple(ids)))
+-    check_series_routing("crop", SERIES, COUNTS, (1, 2), merged)
+-    with pytest.raises(ValueError, match="欠けています"):
+-        check_validation(result, "crop", SERIES, COUNTS, [1, 2], np.array([0, 1]), track)

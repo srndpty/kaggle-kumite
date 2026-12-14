@@ -1,0 +1,167 @@
+{
+  "data_hash": "d9b8b6a40b2c4e1dafa78224eab44ff1ec7133bd83b666241ff69598e9d3c5fe",
+  "split_hash": "7c59320833064cb5eebb81ed0d4e71ddc918fe3d73dbe7ba29536d4322425670",
+  "split_version": "study-stratified-any-severe-5fold-v1",
+  "studies": 1975,
+  "series": 6294,
+  "dicom_files": 147218,
+  "instance_manifest_sha256": "4f324df9b679a81421a7423ba0d34fec6130135479a47b4d41d4222eee78728e",
+  "slices": {
+    "Sagittal T2/STIR": {
+      "series": 1974,
+      "total": 33569,
+      "min": 8,
+      "max": 29
+    },
+    "Sagittal T1": {
+      "series": 1980,
+      "total": 33670,
+      "min": 10,
+      "max": 38
+    },
+    "Axial T2": {
+      "series": 2340,
+      "total": 79979,
+      "min": 5,
+      "max": 192
+    }
+  },
+  "coordinates": 48692,
+  "folds": [
+    {
+      "fold": 0,
+      "studies": 395,
+      "any_severe_spinal": 68,
+      "spinal": [
+        1749,
+        137,
+        89
+      ],
+      "spinal_missing": 0,
+      "foraminal": [
+        3085,
+        719,
+        136
+      ],
+      "foraminal_missing": 10,
+      "subarticular": [
+        2741,
+        734,
+        373
+      ],
+      "subarticular_missing": 102,
+      "absent:Sagittal T2/STIR": 0,
+      "absent:Sagittal T1": 1,
+      "absent:Axial T2": 0,
+      "multi_axial": 54
+    },
+    {
+      "fold": 1,
+      "studies": 395,
+      "any_severe_spinal": 80,
+      "spinal": [
+        1703,
+        171,
+        101
+      ],
+      "spinal_missing": 0,
+      "foraminal": [
+        3095,
+        689,
+        156
+      ],
+      "foraminal_missing": 10,
+      "subarticular": [
+        2729,
+        755,
+        378
+      ],
+      "subarticular_missing": 88,
+      "absent:Sagittal T2/STIR": 0,
+      "absent:Sagittal T1": 0,
+      "absent:Axial T2": 0,
+      "multi_axial": 65
+    },
+    {
+      "fold": 2,
+      "studies": 395,
+      "any_severe_spinal": 74,
+      "spinal": [
+        1737,
+        141,
+        97
+      ],
+      "spinal_missing": 0,
+      "foraminal": [
+        3059,
+        738,
+        153
+      ],
+      "foraminal_missing": 0,
+      "subarticular": [
+        2731,
+        741,
+        381
+      ],
+      "subarticular_missing": 97,
+      "absent:Sagittal T2/STIR": 0,
+      "absent:Sagittal T1": 0,
+      "absent:Axial T2": 0,
+      "multi_axial": 78
+    },
+    {
+      "fold": 3,
+      "studies": 395,
+      "any_severe_spinal": 75,
+      "spinal": [
+        1731,
+        147,
+        97
+      ],
+      "spinal_missing": 0,
+      "foraminal": [
+        3013,
+        741,
+        181
+      ],
+      "foraminal_missing": 15,
+      "subarticular": [
+        2753,
+        711,
+        351
+      ],
+      "subarticular_missing": 135,
+      "absent:Sagittal T2/STIR": 0,
+      "absent:Sagittal T1": 0,
+      "absent:Axial T2": 0,
+      "multi_axial": 66
+    },
+    {
+      "fold": 4,
+      "studies": 395,
+      "any_severe_spinal": 68,
+      "spinal": [
+        1744,
+        140,
+        86
+      ],
+      "spinal_missing": 5,
+      "foraminal": [
+        3105,
+        677,
+        153
+      ],
+      "foraminal_missing": 15,
+      "subarticular": [
+        2779,
+        719,
+        357
+      ],
+      "subarticular_missing": 95,
+      "absent:Sagittal T2/STIR": 1,
+      "absent:Sagittal T1": 1,
+      "absent:Axial T2": 0,
+      "multi_axial": 72
+    }
+  ]
+}

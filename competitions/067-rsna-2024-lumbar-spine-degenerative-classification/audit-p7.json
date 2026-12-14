@@ -1,0 +1,533 @@
+{
+  "audit_id": "067-p7-review",
+  "created_at": "2026-12-14T21:21:06+00:00",
+  "data_sha256": "d9b8b6a40b2c4e1dafa78224eab44ff1ec7133bd83b666241ff69598e9d3c5fe",
+  "split_sha256": "7c59320833064cb5eebb81ed0d4e71ddc918fe3d73dbe7ba29536d4322425670",
+  "base_selection_sha256": "e53488a0f8058f4c8b27627368ae65fb53b4e9a0e0f6d91154942a4a2d51a66b",
+  "analysis_sha256": "aa4735c1f3c8ae4d130e6928a397cf339d384cd5738e74eb2ea1fdcf9633af60",
+  "code_sha256": {
+    "src/audit.py": "884da1ecaeef0f867d71dacc0e9f8733804cb4de7216469f9c95309e5e3fa058",
+    "src/cv.py": "95272b232aacf5fe8ffc4d80c19b7077a8da57c7cb673475c4b976be03fc44c3",
+    "src/experiment.py": "c3ee3f01a5e44345691cf416249bcc1fff052cf288df17f74e3a7383224891c2",
+    "src/infer.py": "daf1ff4c4f107ba815ad109cc00b27e2d234d84f86557e5ab07e2f75896a21c0",
+    "src/pipeline.py": "07069a216227f87c689cbff2bc8208972b73adf598a5f582150179f7d01dca68",
+    "src/routing.py": "c8569152cb66c67c3268c74363c613e5db64ae1b0a8e120be068d7e93e12c0c8"
+  },
+  "results": {
+    "line_endings": {
+      "files": 32,
+      "clean_checkout_mismatches": 0
+    },
+    "sealed_code": {
+      "patch_sha256": "e284dba33247ee4bfeef4e182fcd0aae92852ff24c89ef606f9d320f80d76488",
+      "tables": {
+        "S00": 50,
+        "S01": 50,
+        "S02": 50,
+        "F00": 52,
+        "analysis-p7": 5,
+        "F00:selection": 1
+      },
+      "files": 54,
+      "crlf": [
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/base-selection.json",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/p2-audit.json",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/selection-p6.json",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/selection.json",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/artifacts.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/cv.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/experiment.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/infer.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/inputs.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/labels.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/metric.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/nets.py",
+        "competitions/067-rsna-2024-lumbar-spine-degenerative-classification/src/pipeline.py"
+      ]
+    },
+    "sealed_analysis": "analysis_reproduced",
+    "base_selection": {
+      "run": "E01",
+      "selection_sha256": "c257288ae7d5a46f0c139e4834cee414b3d1336963eaff7df3baa988a27c2a01",
+      "runs": [
+        "E03",
+        "E04",
+        "S00",
+        "S01",
+        "S02"
+      ]
+    },
+    "export": {
+      "models_sha256": "ae3a5335bb898778ac3d0545c075b804c94191b147350c5ee623f042695d7ca7",
+      "raw": {
+        "shape": [
+          1,
+          25,
+          3
+        ],
+        "min": 0.0015242491106619127,
+        "max": 0.9823067784309387
+      },
+      "raw_row_sum_max_abs_error": 4.5145861937712084e-08,
+      "coverage": {
+        "predicted": 25,
+        "fallback": 0,
+        "times": 5
+      },
+      "submission_sha256": "3b7c33a0d9b07978cfbc085af64cfb322ac318d317bb53f5e31f6178f721764b",
+      "submission_identical": true
+    },
+    "reinference": {
+      "E00": {
+        "models_sha256": "3bfd381550789126d5de4659f121986db80fd344181b8b0a029676cddf3c2a25",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1184,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1183,
+              "fallback": 2,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49350,
+            "fallback": 25,
+            "times": 1
+          }
+        },
+        "E00": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "b22b4788a32deec3a3e3b476cf555494ad5ae1bb56e29b1206be3b7023c31185",
+          "oof_sha256": "b22b4788a32deec3a3e3b476cf555494ad5ae1bb56e29b1206be3b7023c31185"
+        },
+        "E01": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "b22b4788a32deec3a3e3b476cf555494ad5ae1bb56e29b1206be3b7023c31185",
+          "oof_sha256": "3623d4acbc6f4f236145bb1a3b342b0e6522381a8e201801113d91a49070e12a"
+        }
+      },
+      "E02": {
+        "models_sha256": "7920c630e8774ddf9e5152df746fb8683e50e0d86358b1c3f39e58bff1f74f1c",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1184,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1185,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "routed",
+              "studies": 395,
+              "assigned": 1183,
+              "fallback": 2,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49350,
+            "fallback": 25,
+            "times": 1
+          }
+        },
+        "E02": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "28a9378aed6a080fcc07e224cc9cba8edcf42265043439f049ea9e61a7e3d87d",
+          "oof_sha256": "28a9378aed6a080fcc07e224cc9cba8edcf42265043439f049ea9e61a7e3d87d"
+        }
+      },
+      "E03": {
+        "models_sha256": "f45ded3cc503205b3a6951c5968c7935fa315ca106767051f432bfc94a86453f",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2368,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2362,
+              "fallback": 4,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 2,
+                "subarticular": 1
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49330,
+            "fallback": 45,
+            "times": 1
+          }
+        },
+        "E03": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "75e3c009e3c50b57e50c35dc6268090c80984ae89d4fed64c13d7fea759d7891",
+          "oof_sha256": "0048b463fd587d8418fe62eeb25b195b74a1086d33a75846168f9ffd611d0e2b"
+        }
+      },
+      "E04": {
+        "models_sha256": "593d48c4ac559f023a164aa8cc50c47e7c45cf1528b61c4bd4a13d2a10175072",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "crop_all",
+              "studies": 395,
+              "assigned": 2368,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "crop_all",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "crop_all",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "crop_all",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "crop_all",
+              "studies": 395,
+              "assigned": 2362,
+              "fallback": 4,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 2,
+                "subarticular": 1
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49330,
+            "fallback": 45,
+            "times": 1
+          }
+        },
+        "E04": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "9bf6e3aeddc9a38f40bda68393e9cea144516e3de6ea1fe35376c9f8699200a0",
+          "oof_sha256": "71eb5a21408d441471eb443eea7fde79d9c73edc8068f214f3efebf6e5e3f005"
+        }
+      },
+      "S00": {
+        "models_sha256": "ae3a5335bb898778ac3d0545c075b804c94191b147350c5ee623f042695d7ca7",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2368,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2362,
+              "fallback": 4,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 2,
+                "subarticular": 1
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49330,
+            "fallback": 45,
+            "times": 1
+          }
+        },
+        "S00": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "9bf5c4ca2a9257ba7aeea6889ec4b9c6177a3093bda92b0d9d45dbf1c899f3a7",
+          "oof_sha256": "d1ae4919910ae78d004310e81a077d8387f1c6889826f087f114681da242c656"
+        },
+        "S02": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "9bf5c4ca2a9257ba7aeea6889ec4b9c6177a3093bda92b0d9d45dbf1c899f3a7",
+          "oof_sha256": "3cce20d276864e09a1f7b3b40a997fc3f446e40a2a4df33dfc2d9a29e11e24e8"
+        }
+      },
+      "S01": {
+        "models_sha256": "a0f142b904a5d873df0e0c5bc1898cc425ffe697ecdd9eaa0152874d7075ca3b",
+        "validation": {
+          "routing": {
+            "f0": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2368,
+              "fallback": 1,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 1,
+                "subarticular": 0
+              }
+            },
+            "f1": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f2": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f3": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2370,
+              "fallback": 0,
+              "fallback_by_group": {
+                "spinal": 0,
+                "foraminal": 0,
+                "subarticular": 0
+              }
+            },
+            "f4": {
+              "policy": "crop",
+              "studies": 395,
+              "assigned": 2362,
+              "fallback": 4,
+              "fallback_by_group": {
+                "spinal": 1,
+                "foraminal": 2,
+                "subarticular": 1
+              }
+            }
+          },
+          "coverage": {
+            "predicted": 49330,
+            "fallback": 45,
+            "times": 1
+          }
+        },
+        "S01": {
+          "raw_max_abs_diff": 0.0,
+          "oof_max_abs_diff": 0.0,
+          "raw_sha256": "f095822a33768f879f52dba29bf4d49bf413e0ea5246ceebdf99e75906f876ea",
+          "oof_sha256": "bc00d6edd4df704012b142eb7ca8d4b2282701cfa5728a78e830c77cd0e2c733"
+        }
+      }
+    }
+  }
+}

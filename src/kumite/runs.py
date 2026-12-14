@@ -266,7 +266,7 @@ class RunStore:
                 if Path(name).name != name or name in {"", ".", ".."}:
                     raise ValueError(f"証跡ファイル名が不正です: {name}")
                 path = tmp / name
-                with path.open("x", encoding="utf-8") as evidence:
+                with path.open("x", encoding="utf-8", newline="\n") as evidence:
                     evidence.write(content(artifacts))
                 artifacts[name] = file_sha256(path)
             tmp.rename(final)

@@ -44,7 +44,7 @@ def write_cpu_notebook(
     """非公開・インターネット無効の提出 Notebook を書き出す。"""
     output.mkdir(parents=True, exist_ok=True)
     for name, value in _payloads(source, kernel_id, title, competition):
-        (output / name).write_text(json.dumps(value, indent=2), encoding="utf-8")
+        (output / name).write_text(json.dumps(value, indent=2), encoding="utf-8", newline="\n")
 
 
 def validate_cpu_notebook(

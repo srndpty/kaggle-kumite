@@ -181,6 +181,22 @@ def test_selection_checks_even_losing_candidate(
             select_runs(store, plan, ASSESS)
 
 
+def test_sealed_evidence_is_written_with_lf(tmp_path: Path, source: SourceSpec) -> None:
+    # Windows のテキストモード既定（CRLF）で書くと、eol=lf の checkout で封印ハッシュが変わる
+    store = RunStore(tmp_path)
+    _publish(store, source, _record("E00"))
+    _publish(store, source, _record("E01", 1.0))
+    plan = SelectionPlan(("E00", "E01"))
+    receipt = tmp_path / "selection.json"
+    write_selection(receipt, select_runs(store, plan, ASSESS))
+    evidence = store.artifact_path("E00", "cv_evidence.json")
+    for path in (receipt, evidence):
+        data = path.read_bytes()
+        assert data.endswith(b"\n") and b"\r" not in data
+    assert store.record("E00").artifacts["cv_evidence.json"] == file_sha256(evidence)
+    assert verify_selection(store, plan, receipt, ASSESS).winner == "E00"
+
+
 def test_selection_plan_hash_is_fixed_at_training_start(tmp_path: Path, source: SourceSpec) -> None:
     store = RunStore(tmp_path)
     plan = SelectionPlan(("E00", "E01"))

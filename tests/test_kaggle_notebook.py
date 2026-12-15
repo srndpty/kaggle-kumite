@@ -14,6 +14,13 @@ def test_cpu_notebook_accepts_generated_payload(tmp_path: Path) -> None:
     assert validate_cpu_notebook(tmp_path, SOURCE, **KERNEL) == SOURCE
 
 
+def test_cpu_notebook_is_written_with_lf(tmp_path: Path) -> None:
+    write_cpu_notebook(tmp_path, SOURCE, **KERNEL)
+    for name in ("submit.ipynb", "kernel-metadata.json"):
+        data = (tmp_path / name).read_bytes()
+        assert b"\n" in data and b"\r" not in data
+
+
 @pytest.mark.parametrize(
     ("key", "value"),
     [

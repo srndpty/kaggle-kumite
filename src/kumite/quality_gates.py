@@ -1359,8 +1359,11 @@ def verify_selection(
 
 
 def write_selection(path: Path, selection: Selection) -> None:
-    """選定記録を作成する。既存の記録は上書きしない。"""
-    with path.open("x", encoding="utf-8") as receipt:
+    """選定記録を作成する。既存の記録は上書きしない。
+
+    SHA-256 を封印する証跡なので、OS によらず LF で書く（git の eol=lf checkout と一致させる）。
+    """
+    with path.open("x", encoding="utf-8", newline="\n") as receipt:
         receipt.write(_json(_selection_document(selection)) + "\n")
 
 

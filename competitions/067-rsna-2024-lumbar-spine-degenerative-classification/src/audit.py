@@ -1,10 +1,14 @@
 """#067 P3〜P8 レビュー後の事後監査。既存の証跡は読むだけで、結果は新しいファイルに保存する。
 
-uv run python audit.py --write ../audit-p7.json
+uv run python audit.py --write ../audit-p8.json
+
+`audit-p7.json` は PR 前の作業ツリーで実行した版。PR #91 のレビュー対応（全件欠損時の頻度予測・分析の入力契約の
+照合）でソースが変わったので、`sealed-p7.patch` は作成した時点の commit（PATCH_BASE）のソースに当てる。
 
 1. 改行: コミット予定のファイルを .gitattributes（LF）ごと一時リポジトリに commit して clone し、全ファイルの
    バイト列が作業ツリーと一致することを確かめる
-2. 封印済みコード: その clean checkout に `sealed-p7.patch`（修正前のソースへ戻す差分）を当て、P6 の CV・
+2. 封印済みコード: その clean checkout の src を PATCH_BASE の版に置き換えて `sealed-p7.patch`（修正前の
+   ソースへ戻す差分）を当て、P6 の CV・
    export F00・`analysis-p7.json` の封印ハッシュ表と、LF か CRLF の表現で一致させる（封印時の作業ツリーは
    一部が CRLF だった）。一致したコピーで `analyze.py --verify` を再実行する。元のファイルと証跡は変えない
 3. ベース選定: 封印時のバイト列の `base-selection.json` を E00〜E02 の保存 OOF の再採点から意味で検証し、
@@ -12,6 +16,7 @@ uv run python audit.py --write ../audit-p7.json
 4. 保存済み重みでの再推論（学習なし）: 検証予測の fold ごとのシリーズ割り当てと、部位ごとの書き込み回数を
    検査し、補正前確率・OOF が保存値と一致することを確かめる
 5. export F00: 保存済み重みから補正前確率を再推論して補正の前で検査し、提出 CSV が封印済みの出力と一致する
+6. 現行コードの分析: `analysis-p8.json` を、引数と実入力から組み立てた入力契約で照合してから結果全体を再計算する
 """
 
 import argparse
@@ -52,7 +57,11 @@ from kumite.runs import RunStore
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
 PATCH = ROOT / "sealed-p7.patch"
+# sealed-p7.patch を作った作業ツリーをそのまま commit した版（PR #91 の最初の commit）
+PATCH_BASE = "0111a77390c88f59f49d1ae11c2285bd6e030fb2"
 ANALYSIS = ROOT / "analysis-p7.json"
+CURRENT_ANALYSIS = ROOT / "analysis-p8.json"
+LATE_CSV = ROOT / "outputs" / "late.csv"
 EXPORT_ID = "F00"
 P6_RUNS = tuple(P6)
 # 重みの持ち主 → その重みの補正前確率を共有する run（E01・S02 は親の重みで再推論した run）
@@ -127,6 +136,12 @@ def restore_sealed(clone: Path, tables: dict[str, dict[str, str]]) -> dict[str, 
     """clean checkout に復元パッチを当て、封印ハッシュに一致する改行表現（LF / CRLF）で各ファイルを置く。"""
     relative = ROOT.relative_to(REPO).as_posix()
     copy = clone / relative
+    for name in _git("ls-tree", "-r", "--name-only", PATCH_BASE, "--", f"{relative}/src").split():
+        (clone / name).write_bytes(
+            subprocess.run(
+                ["git", "show", f"{PATCH_BASE}:{name}"], cwd=REPO, check=True, capture_output=True
+            ).stdout
+        )
     # サブディレクトリから git apply すると外側のパスは黙って無視されるので、ルートから当てる
     subprocess.run(
         ["git", "apply", "-p1", f"--directory={relative}", str(PATCH)], cwd=clone, check=True
@@ -160,6 +175,7 @@ def restore_sealed(clone: Path, tables: dict[str, dict[str, str]]) -> dict[str, 
             shutil.copy2(item, copy / "outputs" / item.name)
     _junction(copy / "data", ROOT / "data")
     return {
+        "patch_base": PATCH_BASE,
         "patch_sha256": file_sha256(PATCH),
         "tables": {name: len(table) for name, table in tables.items()},
         "files": len(forms),
@@ -167,25 +183,20 @@ def restore_sealed(clone: Path, tables: dict[str, dict[str, str]]) -> dict[str, 
     }
 
 
-def verify_sealed_analysis(copy: Path) -> str:
+def verify_analysis(copy: Path, bundle: Path, *extra: str) -> str:
+    """copy の analyze.py で bundle を --verify し、analysis_reproduced で通ることを確かめる。"""
     done = subprocess.run(
-        [
-            sys.executable,
-            "-B",
-            str(copy / "src" / "analyze.py"),
-            "--verify",
-            str(copy / ANALYSIS.name),
-        ],
+        [sys.executable, "-B", str(copy / "src" / "analyze.py"), "--verify", str(bundle), *extra],
         cwd=copy / "src",
         check=False,
         capture_output=True,
         text=True,
     )
     if done.returncode != 0:
-        raise RuntimeError(f"復元コピーでの分析の再検証が失敗しました:\n{done.stderr[-3000:]}")
+        raise RuntimeError(f"{bundle.name} の再検証が失敗しました:\n{done.stderr[-3000:]}")
     level = done.stdout.strip().splitlines()[-1]
     if level != "analysis_reproduced":
-        raise ValueError(f"復元コピーでの分析の再検証が {level} でした")
+        raise ValueError(f"{bundle.name} の再検証が {level} でした")
     return level
 
 
@@ -291,19 +302,24 @@ def main() -> None:
         clone, results["line_endings"] = clean_checkout(Path(temp), committed_files())
         results["sealed_code"] = restore_sealed(clone, sealed_tables(store))
         copy = clone / ROOT.relative_to(REPO)
-        results["sealed_analysis"] = verify_sealed_analysis(copy)
+        results["sealed_analysis"] = verify_analysis(copy, copy / ANALYSIS.name)
         print("sealed code: ok", flush=True)
         results["base_selection"] = base_audit(inputs, store, copy / BASE_FILE.name)
     results["export"] = export_audit()
     print("export: ok", flush=True)
     results["reinference"] = reinfer(inputs, store)
+    late = LATE_CSV.relative_to(ROOT / "src", walk_up=True).as_posix()
+    results["current_analysis"] = verify_analysis(
+        ROOT, CURRENT_ANALYSIS, "--export-id", EXPORT_ID, "--late-csv", late
+    )
     document = {
-        "audit_id": "067-p7-review",
+        "audit_id": "067-pr91-review",
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "data_sha256": inputs.data_hash,
         "split_sha256": inputs.split_hash,
         "base_selection_sha256": file_sha256(BASE_FILE),
         "analysis_sha256": file_sha256(ANALYSIS),
+        "current_analysis_sha256": file_sha256(CURRENT_ANALYSIS),
         "code_sha256": {f"src/{m}.py": file_sha256(ROOT / "src" / f"{m}.py") for m in AUDIT_CODE},
         "results": results,
     }

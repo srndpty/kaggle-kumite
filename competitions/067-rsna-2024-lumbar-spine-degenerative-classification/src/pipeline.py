@@ -95,6 +95,11 @@ Counts = Mapping[tuple[int, int], int]
 # ---------------------------------------------------------------- 入力の組み立て
 
 
+def _stack(rows: list[np.ndarray]) -> np.ndarray:
+    """入力を作れた study が 0 件なら長さ 0 の配列を返す（呼び出し側は推論ごと飛ばして頻度予測を残す）。"""
+    return np.stack(rows) if rows else np.empty((0,), np.uint8)
+
+
 def evenly(n: int, depth: int) -> np.ndarray:
     return np.linspace(0, n - 1, depth).round().astype(int)
 
@@ -112,7 +117,7 @@ def whole_inputs(
         pixels, _ = track.read((study, group, "input"), study, sid)
         rows.append(np.asarray(pixels[evenly(len(pixels), WHOLE_DEPTH[kind])]))
         keep.append(i)
-    return np.stack(rows), keep
+    return _stack(rows), keep
 
 
 def window(pixels: np.ndarray, slices: np.ndarray, cx: float, cy: float, size: int) -> np.ndarray:
@@ -344,7 +349,7 @@ def localizer_inputs(
         rows.append(np.asarray(pixels[_neighbours(mid, len(pixels))[1:-1]]))
         keep.append(i)
         geometries.append(geometry[mid : mid + 1])
-    return np.stack(rows), keep, geometries
+    return _stack(rows), keep, geometries
 
 
 def localizer_targets(geometries: Sequence[np.ndarray], world: np.ndarray) -> np.ndarray:

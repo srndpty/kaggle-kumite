@@ -1,16 +1,19 @@
 """#067 の正解表・指標・分割のテスト。"""
 
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 import sklearn.metrics
 import torch
+from analyze import verify_bundle
 from cv import Result, check_validation, fallback_prior, hide_validation
 from dicom_io import project, to_world
 from experiment import BASE_CANDIDATES, BASE_RULE, check_base_document
 from folds import assign_folds, check_study_disjoint
+from infer import predict_raw
 from labels import GROUP_MASKS, LOCATIONS, MISSING, SEVERITIES, Labels
 from metric import SAMPLE_WEIGHTS, score, validate_predictions
 from pipeline import (
@@ -36,6 +39,7 @@ from routing import (
 )
 
 from kumite.checks import check_label_independence, shift_labels
+from kumite.contracts import AnalysisInputContract, AnalysisManifest, write_analysis_bundle
 
 
 def official_score(labels: Labels, probs: np.ndarray) -> float:
@@ -515,3 +519,70 @@ def test_validation_check_rejects_read_skipped_only_in_validation() -> None:
     check_series_routing("crop", SERIES, COUNTS, (1, 2), merged)
     with pytest.raises(ValueError, match="欠けています"):
         check_validation(result, "crop", SERIES, COUNTS, [1, 2], np.array([0, 1]), track)
+
+
+@pytest.mark.parametrize(
+    ("recipe", "series", "states"),
+    [
+        # Sagittal T2 が全 study で欠ける: 局所化器の入力が 0 件（Axial T2 はあっても位置を決められない）
+        (
+            {"mode": "crop", "policy": "crop", "share_sides": False},
+            {3: {AXIAL: [32]}, 4: {AXIAL: [42]}},
+            ["f0/localizer", "f1/localizer"],
+        ),
+        # 全条件群で対象シリーズが無い: どの条件群も入力が 0 件
+        ({"mode": "whole", "policy": "routed"}, {3: {}, 4: {}}, ["f0/spinal", "f1/spinal"]),
+    ],
+)
+def test_inference_without_any_target_series_returns_prior(
+    recipe: dict[str, object], series: dict[int, dict[str, list[int]]], states: list[str]
+) -> None:
+    counts = {(s, sid): 20 for s, kinds in series.items() for ids in kinds.values() for sid in ids}
+    fallback = np.full((len(LOCATIONS), 3), 1 / 3)
+    # 空の state はロードすると strict で失敗するので、推論を飛ばさなければここで落ちる
+    raw, writes, n_folds = predict_raw(
+        recipe, {key: {} for key in states}, [3, 4], series, counts, Tracking(_Volumes()), fallback
+    )
+    expected = expected_writes(str(recipe["policy"]), series, counts, [3, 4])
+    assert not expected.any()
+    assert check_coverage(expected, writes, n_folds) == {"predicted": 0, "fallback": 50, "times": 2}
+    np.testing.assert_array_equal(raw, np.broadcast_to(fallback, raw.shape))
+
+
+def _contract() -> AnalysisInputContract:
+    digest = "0" * 64
+    return {
+        "analysis_id": "067-final",
+        "competition_id": "067",
+        "input_runs": {"cv:E00": {"oof.npy": digest}, "cv:E01": {"oof.npy": digest}},
+        "code_files": {"src/analyze.py": digest, "src/metric.py": digest},
+        "parameters": {"runs": ["E00", "E01"]},
+        "external_outputs": {"outputs/late.csv": digest},
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "key"),
+    [
+        ("code_files", "src/metric.py"),
+        ("input_runs", "cv:E01"),
+        ("external_outputs", "outputs/late.csv"),
+    ],
+)
+def test_analysis_verify_rejects_manifest_missing_an_input(
+    tmp_path: Path, field: str, key: str
+) -> None:
+    saved = _contract()
+    entries = dict(saved[field])
+    del entries[key]
+    saved[field] = entries
+    path = write_analysis_bundle(tmp_path / "a.json", AnalysisManifest(**saved, results={"x": 1}))
+    recomputed: list[bool] = []
+
+    def recompute(_: AnalysisManifest) -> dict[str, object]:
+        recomputed.append(True)
+        return {"x": 1}  # 結果は一致するので、欠落は入力契約の照合でしか見つからない
+
+    with pytest.raises(ValueError, match="分析入力契約が期待値と一致しません"):
+        verify_bundle(path, _contract(), recompute)
+    assert not recomputed

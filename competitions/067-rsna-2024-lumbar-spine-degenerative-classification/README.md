@@ -156,8 +156,9 @@ E03・E04 のベースは、E00〜E02 のうち OOF 最小値との差が 0.003 
 
 - Private は OOF より 0.0822 低い（良い）。OOF は fold ごとの単一モデル、提出は 5 fold の平均で、評価する study も違う。どの要因が効いたかは切り分けていない
 - 誤差分析（S00 の OOF、`analysis-p7.json`）: 椎間孔と外側陥凹は下位レベルほど損失が大きい（椎間孔 L1/L2 0.290 → L5/S1 1.046）。脊柱管は L4/L5 が最大（0.677）。severe を severe と当てた割合は脊柱管 327/470、外側陥凹 1158/1840、椎間孔 306/779
-- 集計の再現: `analysis-p7.json` は封印時のソースで作った。コード修正後は `src/audit.py` が clean checkout に `sealed-p7.patch` を当てて封印時のソースを復元し、`analyze.py --verify` で `analysis_reproduced` を確認する
+- 集計の再現: `analysis-p7.json` は封印時のソースで作った。`src/audit.py` が clean checkout に commit `0111a77` のソースを置いて `sealed-p7.patch` を当て、封印時のソースを復元してから `analyze.py --verify` で `analysis_reproduced` を確認する。修正後のコードでは `uv run python analyze.py --verify ../analysis-p8.json --export-id F00 --late-csv ../outputs/late.csv` で照合する
 - レビュー後の事後監査（`audit-p7.json`）: 改行・封印済みコード・ベース選定・検証予測の網羅性・export の補正前確率を、保存済み重みの再推論（学習なし）で確かめた。詳細は `report.md`
+- PR #91 のレビュー対応: 全件欠損の入力でも頻度予測を返すように直し、分析の `--verify` は実行設定と実入力から組み立てた入力契約で照合するようにした。修正後のコードで書いた `analysis-p8.json` は結果が `analysis-p7.json` と同一。監査は `audit-p8.json` で再実行し、同じ結果になった。詳細は `report.md`
 
 ## 進捗
 

@@ -1,17 +1,19 @@
 """#067 の報告書用の集計（再採点・study 単位のペア bootstrap・勝者の誤差分析・Late Submission）。
 
     uv run python analyze.py --write ../analysis-p7.json [--export-id F00 --late-csv ../outputs/late.csv]
-    uv run python analyze.py --verify ../analysis-p7.json
+    uv run python analyze.py --verify ../analysis-p8.json --export-id F00 --late-csv ../outputs/late.csv
 
 公式指標は条件群ごとの重み付き平均なので、行損失の平均を前提にした kumite.bootstrap は使わず、
-study を再標本化して公式の score をそのまま計算する。--verify は既存の JSON を書き換えず、
-入力成果物・集計コードのハッシュと、原始成果物から再計算した結果全体を照合する。
+study を再標本化して公式の score をそのまま計算する。--verify は既存の JSON を書き換えない。
+保存済みの JSON は見ずに、実行設定（RUNS・CODE・引数の export と Late CSV）と実際の run 記録・ファイルから
+期待する入力契約を組み立て、JSON の入力欄（run・成果物・コード・パラメータ・外部出力）と完全一致を確かめてから、
+原始成果物から再計算した結果全体を照合する。
 """
 
 import argparse
 import csv
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +23,12 @@ from inputs import Inputs, audit_input
 from labels import GROUP_MASKS, GROUPS, LEVELS, LOCATIONS, MISSING, SEVERITIES
 from metric import SAMPLE_WEIGHTS, score
 
-from kumite.contracts import AnalysisManifest, verify_analysis_bundle, write_analysis_bundle
+from kumite.contracts import (
+    AnalysisInputContract,
+    AnalysisManifest,
+    audit_analysis_bundle,
+    write_analysis_bundle,
+)
 from kumite.provenance import file_sha256
 from kumite.quality_gates import verify_selection
 from kumite.runs import RunStore
@@ -128,7 +135,7 @@ def read_late(path: Path, export_id: str) -> dict[str, object]:
     return {"export_id": export_id, "date": row["date"], "public": public, "private": private}
 
 
-def compute(inputs: Inputs, store: RunStore) -> tuple[dict[str, object], dict[str, dict[str, str]]]:
+def compute(inputs: Inputs, store: RunStore) -> dict[str, object]:
     grades = inputs.labels.grades
     assess = assessor(inputs)
     p4 = verify_selection(store, selection_plan("p4"), receipt_file("p4"), assess)
@@ -167,33 +174,34 @@ def compute(inputs: Inputs, store: RunStore) -> tuple[dict[str, object], dict[st
             },
         },
     }
-    used = {
-        f"cv:{r}": {OOF: store.record(r).artifacts[OOF], RAW: store.record(r).artifacts[RAW]}
-        for r in RUNS
-    }
-    return results, used
+    return results
 
 
-def manifest_for(inputs: Inputs, export_id: str | None, late_csv: Path | None) -> AnalysisManifest:
+def contract_for(
+    inputs: Inputs, export_id: str | None, late_csv: Path | None
+) -> AnalysisInputContract:
+    """集計が読む入力の契約を、実行設定と実際の run 記録・ファイルから組み立てる（保存済みの JSON は読まない）。
+
+    compute は RUNS の OOF と RAW、export があればその submission.csv と Late CSV、CODE の集計コードを読む。
+    """
+    if (export_id is None) != (late_csv is None):
+        raise ValueError("--export-id と --late-csv は両方指定するか、両方省略してください")
     store = RunStore(ROOT)
-    results, used = compute(inputs, store)
+    used: dict[str, dict[str, str]] = {
+        f"cv:{r}": {name: store.record(r).artifacts[name] for name in (OOF, RAW)} for r in RUNS
+    }
     external: dict[str, str] = {}
     if export_id is not None and late_csv is not None:
         exported = RunStore(ROOT / "outputs" / "exports").record(export_id)
         used[f"export:{export_id}"] = {"submission.csv": exported.artifacts["submission.csv"]}
-        results["late_submission"] = read_late(late_csv, export_id)
         external[late_csv.resolve().relative_to(REPO).as_posix()] = file_sha256(late_csv)
-    return AnalysisManifest(
-        analysis_id="067-final" if export_id else "067-cv",
-        competition_id="067",
-        input_runs=used,
-        code_files={
-            (ROOT / "src" / f"{m}.py").relative_to(REPO).as_posix(): file_sha256(
-                ROOT / "src" / f"{m}.py"
-            )
-            for m in CODE
-        },
-        parameters={
+    code = [ROOT / "src" / f"{m}.py" for m in CODE]
+    return {
+        "analysis_id": "067-final" if export_id else "067-cv",
+        "competition_id": "067",
+        "input_runs": used,
+        "code_files": {path.relative_to(REPO).as_posix(): file_sha256(path) for path in code},
+        "parameters": {
             "data_sha256": inputs.data_hash,
             "split_sha256": inputs.split_hash,
             "resamples": RESAMPLES,
@@ -201,8 +209,37 @@ def manifest_for(inputs: Inputs, export_id: str | None, late_csv: Path | None) -
             "runs": list(RUNS),
             "export_id": export_id,
         },
-        results=results,
-        external_outputs=external,
+        "external_outputs": external,
+    }
+
+
+def results_for(inputs: Inputs, export_id: str | None, late_csv: Path | None) -> dict[str, object]:
+    results = compute(inputs, RunStore(ROOT))
+    if export_id is not None and late_csv is not None:
+        results["late_submission"] = read_late(late_csv, export_id)
+    return results
+
+
+def manifest_for(inputs: Inputs, export_id: str | None, late_csv: Path | None) -> AnalysisManifest:
+    contract = contract_for(inputs, export_id, late_csv)
+    return AnalysisManifest(**contract, results=results_for(inputs, export_id, late_csv))
+
+
+def verify_bundle(
+    path: Path,
+    expected: AnalysisInputContract,
+    recompute: Callable[[AnalysisManifest], Mapping[str, object]],
+) -> None:
+    """入力契約を先に照合し、そのあと結果全体を再計算して照合する（analysis_reproduced 水準）。"""
+    audit_analysis_bundle(
+        path,
+        cv_store=RunStore(ROOT),
+        repo_root=REPO,
+        export_store=RunStore(ROOT / "outputs" / "exports"),
+        external_root=REPO,
+        recompute=recompute,
+        require_level="analysis_reproduced",
+        expected_inputs=expected,
     )
 
 
@@ -221,24 +258,10 @@ def main() -> None:
         write_analysis_bundle(args.write, manifest_for(inputs, args.export_id, args.late_csv))
         print(args.write)
         return
-    store = RunStore(ROOT)
-
-    def recompute(saved: AnalysisManifest) -> Mapping[str, object]:
-        export_id = saved.parameters["export_id"]
-        late = next(iter(saved.external_outputs), None)
-        rebuilt = manifest_for(
-            inputs, str(export_id) if export_id else None, REPO / late if late else None
-        )
-        return rebuilt.results
-
-    verify_analysis_bundle(
-        args.verify,
-        cv_store=store,
-        repo_root=REPO,
-        export_store=RunStore(ROOT / "outputs" / "exports"),
-        external_root=REPO,
-        recompute=recompute,
-        require_level="analysis_reproduced",
+    # 期待値も再計算も引数と実入力だけから作る（保存済みの JSON の値は使わない）
+    expected = contract_for(inputs, args.export_id, args.late_csv)
+    verify_bundle(
+        args.verify, expected, lambda _: results_for(inputs, args.export_id, args.late_csv)
     )
     print("analysis_reproduced")
 

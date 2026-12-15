@@ -96,6 +96,8 @@ def predict_raw(
     if recipe["mode"] == "whole":
         for group in GROUPS:
             x, keep = whole_inputs(source, series, counts, studies, group)
+            if not keep:  # 対象シリーズが全 study で欠損: この条件群は頻度予測のまま
+                continue
             for fold in folds:
                 model = classifier_for(group, WHOLE_DEPTH[ROUTES[group]], None, crop=False)
                 model.load_state_dict(states[f"f{fold}/{group}"], strict=True)
@@ -105,7 +107,8 @@ def predict_raw(
     else:
         all_kinds = recipe["policy"] == "crop_all"
         xl, keep, geometries = localizer_inputs(source, series, counts, studies)
-        for fold in folds:
+        # Sagittal T2 が全 study で欠損なら位置を予測できないので、全条件群が頻度予測のまま
+        for fold in folds if keep else ():
             localizer = Localizer(None)
             localizer.load_state_dict(states[f"f{fold}/localizer"], strict=True)
             points = np.full((len(studies), len(LEVELS), 3), np.nan)

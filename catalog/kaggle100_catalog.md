@@ -8,9 +8,15 @@
 
 **Late Submission事前確認**: ①公式OverviewにLate Submission表示 ②Rules承諾後にDataが読める ③正しい提出方法（File/Code/推論API）を確認 ④最小baselineでスコアが返る ⑤ダメなら評価用独立holdoutを固定して代替コンペへ回す。特に2020年頃以前のKernels-onlyや現在の推論APIでは挙動差の可能性がある。
 
+**大容量データの扱い**（2026-12-15 決定）: 生データが数百GB規模のコンペ（038/039/064/065/066）は、Kaggle Notebook で縮小した派生データだけを手元に置いて進める。Late Submission が閉じた 027/029/030/063 は差し替える。詳細と残作業は [大容量データコンペの進め方](../docs/large-data-strategy.md)。
+
 **Late Submission 確認メモ（後回し記録）**:
 - `#030 G-Research Crypto Forecasting`（2026-12-12 ユーザー確認）: Late Submission closed のためスキップする。
 - `#027 Jane Street Market Prediction`（2026-12-09 確認）: 公式ページ上の「Late Submission」ボタンが disabled（Late Submission closed）となっており、Private 検証ができないため一旦後回しとする。
+- `#029 Ubiquant Market Prediction`（2026-12-10 確認）: 公式ページで Late Submission closed を確認。Kaggle の隠しテストで採点できないためスキップする。
+- `#030 G-Research Crypto Forecasting`（2026-12-12 ユーザー確認）: Late Submission closed のためスキップする。
+- `#063 RSNA Intracranial Hemorrhage Detection`（2026-12-10 確認）: 公式ページの未ログイン表示で「Late Submission」ボタンが無効。認証済み Kaggle CLI のデータ一覧は空で、Stage 2 のサンプル提出 CSV の取得は HTTP 404 だった。ダミー提出による採点確認ができなかったため後回しとする。
+- `#075 VinBigData Chest X-ray Abnormalities Detection`（2026-12-12 確認）: Kaggle CLI のデータ一覧取得が DNS 名前解決エラーで失敗。公式サンプル CSV の取得とダミー提出による採点は未確認。
 
 
 ## A. 表形式・ビジネス予測（18）

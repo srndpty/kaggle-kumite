@@ -1,0 +1,5 @@
+# P3 Baseline 提出専用の事前選定計画（E00-p3 単独 run 用）。
+# P4 比較計画（selection.toml）の E00 と別 ID（E00-p3）または独立した P3 export に分離する。
+
+candidates = ["E00-p3"]
+tolerance = 0.0

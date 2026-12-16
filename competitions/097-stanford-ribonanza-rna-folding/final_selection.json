@@ -1,0 +1,15 @@
+{
+  "adopted_phase": "p6",
+  "final_winner": "S02",
+  "observed_improvement": 0.012740259407951815,
+  "p4_phase": "p4",
+  "p4_receipt_sha256": "7f542cecbbe39926a8b05a0610fa51a64209589859783df0145d99193f844824",
+  "p4_score": 0.17556140114207872,
+  "p4_winner": "E04",
+  "p6_phase": "p6",
+  "p6_receipt_sha256": "e8346b4319d4ce067488d53e7d32a53ec58de91ee0e210889464d11aa1452346",
+  "p6_score": 0.1628211417341269,
+  "p6_winner": "S02",
+  "required_improvement": 0.0005,
+  "schema_version": 1
+}

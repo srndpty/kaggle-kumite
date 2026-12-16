@@ -1,0 +1,24 @@
+# #097 Stanford Ribonanza RNA Folding の Quality Gate v3 契約（P2 で確定）。
+# - train_data.csv / test_sequences.csv をコンパクトな NumPy 配列へ正規化した派生キャッシュを DerivedAssetStore で管理（derived_cache）
+# - 公式指標は予測を [0, 1] にクリップした MAE のため、クリップ前の生予測境界を pre_postprocess で検査
+# - 提出は Kaggle Late Submission（P0 ダミー提出で Public 0.33975 / Private 0.33290 を実測確認済み）
+
+version = 3
+
+[v3]
+task_family = "bio_sequence"
+uses_external_assets = false
+uses_pretrained_model = false
+uses_derived_cache = true
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# 20-mer 連結成分クラスタ単位 GroupKFold の非重複、SN/誤差重み付けと early stopping の外側学習行限定、
+# test_sequences.csv の id_min..id_max と提出 CSV の厳密一致を要求する。
+required_invariants = [
+    "sequence_group_disjoint",
+    "target_weighting_train_only",
+    "submission_id_alignment",
+]

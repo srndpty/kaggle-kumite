@@ -1,0 +1,7 @@
+# P3〜P4 の事前選定計画（学習開始前に固定）。
+# 主選定指標: 20-mer 連結成分クラスタ単位 4-fold GroupKFold (cluster20_gkf4_v1) における
+#             SN_filter == 1 全有効位置の Clipped MAE（[0, 1] クリップ、低いほど良い）。
+# 実質同点（最良 OOF から tolerance 以内）の場合は、より単純な構成（配列の先頭側）を採用する。
+
+candidates = ["E00", "E01", "E02", "E03", "E04"]
+tolerance = 0.0005

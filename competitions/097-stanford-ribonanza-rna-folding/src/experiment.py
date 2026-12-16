@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -73,7 +74,7 @@ from kumite.quality_gates import (
     select_runs,
     write_selection,
 )
-from kumite.runs import RunStore
+from kumite.runs import RunStore, validate_run_id
 
 SEED = 42
 COMPETITION_ID = "097-stanford-ribonanza-rna-folding"
@@ -276,8 +277,13 @@ def receipt_file(phase: str, root: Path = ROOT) -> Path:
     return root / PLANS[phase][1]
 
 
-def load_selection_plan(phase: str, root: Path = ROOT) -> SelectionPlan:
-    path = plan_file(phase, root)
+def load_selection_plan(
+    phase: str,
+    root: Path = ROOT,
+    *,
+    plan_path: Path | None = None,
+) -> SelectionPlan:
+    path = plan_path if plan_path is not None else plan_file(phase, root)
     if not path.is_file():
         raise FileNotFoundError(f"事前選定計画ファイルが見つかりません: {path}")
     data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -289,6 +295,51 @@ def load_selection_plan(phase: str, root: Path = ROOT) -> SelectionPlan:
         score_basis="pooled",
         configuration={"phase": phase, "plan_file": path.name},
     )
+
+
+def create_attempt_selection_plan(
+    *,
+    base_phase: str,
+    attempt: str,
+    candidates: tuple[str, ...],
+    root: Path = ROOT,
+    tolerance: float | None = None,
+) -> Path:
+    """既存の選定計画ファイルを変更せず、再実行用の事前選定計画 TOML を新規作成する。"""
+    validate_run_id(attempt)
+    if not candidates:
+        raise ValueError("再実行計画には 1 件以上の候補 run_id が必要です")
+    for cand in candidates:
+        validate_run_id(cand)
+    if len(set(candidates)) != len(candidates):
+        raise ValueError(f"再実行計画に重複候補があります: {candidates}")
+
+    base_plan = load_selection_plan(base_phase, root)
+    tol = base_plan.tolerance if tolerance is None else float(tolerance)
+    out_path = root / f"selection-{base_phase}-{attempt}.toml"
+    if out_path.exists():
+        raise FileExistsError(f"既存の再実行計画ファイルは上書きしません: {out_path}")
+
+    cand_literal = ", ".join(json.dumps(c) for c in candidates)
+    body = (
+        f"# Retry selection plan derived from phase={base_phase} (attempt={attempt})\n"
+        f"candidates = [{cand_literal}]\n"
+        f"tolerance = {tol}\n"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="wb", dir=out_path.parent, prefix=".tmp-plan-", delete=False
+    ) as tmp:
+        tmp_path = Path(tmp.name)
+        tmp.write(body.encode("utf-8"))
+    try:
+        if out_path.exists():
+            raise FileExistsError(f"公開直前に既存の再実行計画ファイルを検出しました: {out_path}")
+        tmp_path.replace(out_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return out_path
 
 
 def source_spec(
@@ -411,6 +462,7 @@ def run_cv_experiment(
     recipe_name: str,
     run_id: str,
     phase: str = "p4",
+    plan_path: Path | None = None,
     root: Path = ROOT,
     repo: Path = REPO,
     data_dir: Path = DATA,
@@ -427,7 +479,13 @@ def run_cv_experiment(
         raise ValueError(f"未知のレシピ名です: {recipe_name}")
     recipe = RECIPES[recipe_name]
     manifest = audit_input(data_dir)
-    plan = load_selection_plan(phase, root)
+    plan = load_selection_plan(phase, root, plan_path=plan_path)
+    if run_id not in plan.candidates:
+        plan_name = (plan.configuration or {}).get("plan_file")
+        raise ValueError(
+            f"run_id={run_id!r} は選定計画 {plan_name} の候補外です。"
+            "既存計画を書き換えずに `register-attempt-plan` で別計画を作成し、`--plan-file` で指定してください。"
+        )
     store = RunStore(root)
     src = source_spec(
         recipe,
@@ -663,10 +721,13 @@ def run_length_ood_diagnostic(
     val_len_override: int | None = None,
     epochs_override: int | None = None,
     device_str: str = "auto",
+    attempt: str | None = None,
 ) -> Path:
     """長さ方向 OOD 補助診断（P1-1、選定規則には使わない）を実行し JSON 証跡を保存する。"""
     if recipe_name not in RECIPES:
         raise ValueError(f"未知のレシピ名です: {recipe_name}")
+    if attempt is not None:
+        validate_run_id(attempt)
     if train_max_len_override is not None and val_len_override is not None:
         tr_max, va_len = train_max_len_override, val_len_override
     else:
@@ -675,6 +736,13 @@ def run_length_ood_diagnostic(
         tr_max, va_len = LENGTH_OOD_SPECS[diag_name]
 
     recipe = RECIPES[recipe_name]
+    diag_dir = root / "outputs" / "diagnostics"
+    suffix = "" if attempt is None else f"-{attempt}"
+    out_path = diag_dir / f"length_{diag_name}_{recipe.name}{suffix}.json"
+    if out_path.exists():
+        raise FileExistsError(
+            f"既存の Length-OOD 診断証跡は上書きしません: {out_path}（再実行時は --attempt で別 ID を指定してください）"
+        )
     manifest = audit_input(data_dir)
     cached = load_or_build_cache(
         manifest=manifest,
@@ -739,10 +807,8 @@ def run_length_ood_diagnostic(
                     "clipped_mae": clipped_mae(va_y[sel], va_pred[sel], va_mask[sel]),
                 }
 
-    diag_dir = root / "outputs" / "diagnostics"
     diag_dir.mkdir(parents=True, exist_ok=True)
-    out_path = diag_dir / f"length_{diag_name}_{recipe.name}.json"
-    doc = {
+    doc: dict[str, Any] = {
         "diagnostic_name": diag_name,
         "recipe": recipe.name,
         "arch": recipe.arch,
@@ -766,13 +832,29 @@ def run_length_ood_diagnostic(
         "data_hash": manifest.data_hash,
         "cache_generation_id": cached.generation_id,
     }
-    out_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if attempt is not None:
+        doc["attempt"] = attempt
+    payload = json.dumps(doc, indent=2, sort_keys=True) + "\n"
+    with tempfile.NamedTemporaryFile(
+        mode="wb", dir=diag_dir, prefix=".tmp-ood-", delete=False
+    ) as tmp:
+        tmp_path = Path(tmp.name)
+        tmp.write(payload.encode("utf-8"))
+    try:
+        if out_path.exists():
+            raise FileExistsError(f"公開直前に既存の Length-OOD 診断証跡を検出しました: {out_path}")
+        tmp_path.replace(out_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return out_path
 
 
 def run_selection(
     *,
     phase: str = "p4",
+    plan_path: Path | None = None,
+    receipt_path: Path | None = None,
     root: Path = ROOT,
     repo: Path = REPO,
     data_dir: Path = DATA,
@@ -799,10 +881,15 @@ def run_selection(
         expected_data_hash=manifest.data_hash,
         expected_split_hash=split_hash,
     )
-    plan = load_selection_plan(phase, root)
+    plan = load_selection_plan(phase, root, plan_path=plan_path)
     store = RunStore(root)
     selection = select_runs(store, plan, assess)
-    out_path = receipt_file(phase, root)
+    if receipt_path is not None:
+        out_path = receipt_path
+    elif plan_path is not None:
+        out_path = plan_path.with_suffix(".json")
+    else:
+        out_path = receipt_file(phase, root)
     write_selection(out_path, selection)
     return out_path
 
@@ -864,33 +951,61 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="#097 Ribonanza CV 実験・診断・選定・再監査 CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    p_plan = sub.add_parser(
+        "register-attempt-plan",
+        help="既存計画を書き換えずに再実行用の事前選定計画 TOML を新規作成する",
+    )
+    p_plan.add_argument("--phase", default="p4", choices=sorted(PLANS))
+    p_plan.add_argument("--attempt", required=True, help="再実行計画の識別子 (例: r2)")
+    p_plan.add_argument(
+        "--candidates",
+        nargs="+",
+        required=True,
+        help="再実行計画へ登録する候補 run_id 一覧 (例: E00-r2)",
+    )
+    p_plan.add_argument("--tolerance", type=float, default=None)
+
     p_train = sub.add_parser("train", help="レシピを実行して CV 公開する")
     p_train.add_argument("--recipe", required=True, choices=sorted(RECIPES))
     p_train.add_argument("--attempt", default=None, help="再実行時の接尾辞 (例: r2, p3)")
     p_train.add_argument("--phase", default="p4", choices=sorted(PLANS))
+    p_train.add_argument("--plan-file", default=None, help="別計画 TOML のパス（再実行時に指定）")
     p_train.add_argument("--epochs", type=int, default=None)
     p_train.add_argument("--device", default="auto")
 
     p_ood = sub.add_parser("length-ood", help="長さ方向 OOD 補助診断を実行する")
     p_ood.add_argument("--recipe", required=True, choices=sorted(RECIPES))
     p_ood.add_argument("--diag", default="ood_a", choices=sorted(LENGTH_OOD_SPECS))
+    p_ood.add_argument("--attempt", default=None, help="再実行時の接尾辞 (例: r2)")
     p_ood.add_argument("--epochs", type=int, default=None)
     p_ood.add_argument("--device", default="auto")
 
     p_sel = sub.add_parser("select", help="事前計画に従い勝者を選定して receipt を保存する")
     p_sel.add_argument("--phase", default="p4", choices=sorted(PLANS))
+    p_sel.add_argument("--plan-file", default=None, help="別計画 TOML のパス（再実行時に指定）")
+    p_sel.add_argument("--receipt-file", default=None, help="選定記録 JSON の出力パス")
 
     p_ver = sub.add_parser("verify", help="公開済み CV run を semantic_reverified で再監査する")
     p_ver.add_argument("--run-id", required=True)
     p_ver.add_argument("--recipe", required=True, choices=sorted(RECIPES))
 
     args = parser.parse_args()
-    if args.cmd == "train":
+    if args.cmd == "register-attempt-plan":
+        out = create_attempt_selection_plan(
+            base_phase=args.phase,
+            attempt=args.attempt,
+            candidates=tuple(args.candidates),
+            tolerance=args.tolerance,
+        )
+        print(f"wrote attempt selection plan: {out}")
+    elif args.cmd == "train":
         run_id = args.recipe if not args.attempt else f"{args.recipe}-{args.attempt}"
+        plan_path = Path(args.plan_file) if args.plan_file else None
         rec = run_cv_experiment(
             recipe_name=args.recipe,
             run_id=run_id,
             phase=args.phase,
+            plan_path=plan_path,
             epochs_override=args.epochs,
             device_str=args.device,
         )
@@ -904,10 +1019,13 @@ def main() -> None:
             diag_name=args.diag,
             epochs_override=args.epochs,
             device_str=args.device,
+            attempt=args.attempt,
         )
         print(f"wrote length-ood diagnostic: {out}")
     elif args.cmd == "select":
-        out = run_selection(phase=args.phase)
+        plan_path = Path(args.plan_file) if args.plan_file else None
+        receipt_path = Path(args.receipt_file) if args.receipt_file else None
+        out = run_selection(phase=args.phase, plan_path=plan_path, receipt_path=receipt_path)
         print(f"wrote selection receipt: {out}")
     elif args.cmd == "verify":
         res = verify_run(run_id=args.run_id, recipe_name=args.recipe)

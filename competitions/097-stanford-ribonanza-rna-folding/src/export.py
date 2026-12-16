@@ -235,6 +235,7 @@ def run_export(
     *,
     export_id: str,
     phase: str = "p4",
+    final_selection_path: Path | None = None,
     root: Path = ROOT,
     repo: Path = REPO,
     data_dir: Path = DATA,
@@ -249,12 +250,6 @@ def run_export(
     manifest = audit_input(data_dir)
     cv_store = RunStore(root)
     export_store = RunStore(root / "outputs" / "exports")
-    plan = load_selection_plan(phase, root)
-    rec_path = receipt_file(phase, root)
-    if not rec_path.is_file():
-        raise FileNotFoundError(
-            f"選定記録が存在しません。先に select を実行してください: {rec_path}"
-        )
 
     cached_ro = load_or_build_cache(
         manifest=manifest,
@@ -273,7 +268,47 @@ def run_export(
         expected_split_hash=split_hash,
     )
 
-    selected = verify_selection(cv_store, plan, rec_path, assess)
+    adopted_phase = phase
+    fs_sha256: str | None = None
+    if phase == "p6" or final_selection_path is not None:
+        fs_path = (
+            final_selection_path
+            if final_selection_path is not None
+            else (root / FINAL_SELECTION_FILE)
+        )
+        if not fs_path.is_file():
+            raise FileNotFoundError(
+                f"最終採用証跡が存在しません。先に final_selection.py write を実行してください: {fs_path}"
+            )
+        decision = verify_final_selection(
+            cv_store=cv_store,
+            assess=assess,
+            receipt_path=fs_path,
+            root=root,
+        )
+        adopted_phase = decision.adopted_phase
+        fs_sha256 = file_sha256(fs_path)
+        plan = load_selection_plan(adopted_phase, root)
+        rec_path = receipt_file(adopted_phase, root)
+        if not rec_path.is_file():
+            raise FileNotFoundError(
+                f"選定記録が存在しません。先に select を実行してください: {rec_path}"
+            )
+        selected = verify_selection(cv_store, plan, rec_path, assess)
+        if selected.winner != decision.final_winner:
+            raise ValueError(
+                f"最終採用証跡と active selection の勝者が不一致です: "
+                f"final={decision.final_winner}, active={selected.winner}"
+            )
+    else:
+        plan = load_selection_plan(phase, root)
+        rec_path = receipt_file(phase, root)
+        if not rec_path.is_file():
+            raise FileNotFoundError(
+                f"選定記録が存在しません。先に select を実行してください: {rec_path}"
+            )
+        selected = verify_selection(cv_store, plan, rec_path, assess)
+
     winner_id = selected.winner
     recipe_name = winner_id.split("-")[0]
     recipe = RECIPES[recipe_name]
@@ -406,8 +441,9 @@ def run_export(
             atol=1e-4,
         )
 
-        summary = {
+        summary: dict[str, object] = {
             "winner_id": winner_id,
+            "adopted_phase": adopted_phase,
             "arch": str(meta["arch"]),
             "n_folds": int(meta["n_folds"]),
             "n_test_sequences": int(cached.test_seq_len.shape[0]),
@@ -417,6 +453,8 @@ def run_export(
             "raw_stream_sha256": raw_stream_sha,
             "n_raw_chunks": int(str(raw_stats["n_chunks"])),
         }
+        if fs_sha256 is not None:
+            summary["final_selection_sha256"] = fs_sha256
         (stage / EXPORT_SUMMARY).write_text(
             json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
@@ -649,6 +687,11 @@ def main() -> None:
     p_exp = sub.add_parser("export", help="選定済み勝者から submission.csv.zip を生成・公開する")
     p_exp.add_argument("--export-id", required=True)
     p_exp.add_argument("--phase", default="p4", choices=sorted(PLANS))
+    p_exp.add_argument(
+        "--final-selection",
+        default=None,
+        help="P4→P6 最終採用証跡 JSON パス（--phase p6 時は既定で final_selection.json を必須参照）",
+    )
     p_exp.add_argument("--epochs", type=int, default=None)
     p_exp.add_argument("--device", default="auto")
 
@@ -671,9 +714,11 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.cmd == "export":
+        fs_path = Path(args.final_selection) if args.final_selection else None
         out = run_export(
             export_id=args.export_id,
             phase=args.phase,
+            final_selection_path=fs_path,
             epochs_override=args.epochs,
             device_str=args.device,
         )

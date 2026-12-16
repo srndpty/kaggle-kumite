@@ -16,7 +16,7 @@ import pytest
 import torch
 import torch.nn as nn
 from analyze import verify_length_ood_diagnostics
-from artifacts import OOF_EVAL, SUBMISSION_CSV, validate_submission_zip
+from artifacts import EXPORT_SUMMARY, OOF_EVAL, SUBMISSION_CSV, validate_submission_zip
 from cache import (
     TEST_CACHE,
     TRAIN_CACHE,
@@ -26,6 +26,8 @@ from cache import (
 )
 from experiment import (
     RECIPES,
+    create_attempt_selection_plan,
+    make_assessor,
     run_cv_experiment,
     run_length_ood_diagnostic,
     run_selection,
@@ -38,14 +40,17 @@ from export import (
     write_submission_zip_streaming,
 )
 from final_selection import (
+    FINAL_SELECTION_FILE,
     FinalAdoptionRule,
     decide_final_adoption,
+    resolve_final_selection,
     verify_final_selection,
     write_final_selection,
 )
 from folds import (
     check_sequence_group_disjoint,
     compute_sequence_clusters,
+    compute_split_hash,
     make_cluster_splits,
     make_length_ood_split,
 )
@@ -1072,5 +1077,270 @@ def test_p4_selection_tamper_and_p3_baseline_atomicity_and_analysis_tamper(
                 recompute=lambda _: {"oof_mean": float(np.load(oof_path).mean())},
                 require_level="analysis_reproduced",
             )
+    finally:
+        shutil.rmtree(work_root, ignore_errors=True)
+
+
+def test_retry_attempt_plan_and_ood_immutability_and_final_export_adoption_gate() -> None:
+    """PR レビュー指摘3件の検証: 再実行用別計画登録・Length-OOD 上書き拒否・最終 export の P4→P6 採用規則強制。"""
+    from kumite.provenance import file_sha256
+    from kumite.runs import RunStore
+
+    work_root = ROOT / "outputs" / f"_pytest_pr94_{uuid.uuid4().hex[:8]}"
+    data_dir = work_root / "data"
+    cache_dir = work_root / "outputs" / "derived_cache" / "seq_v2"
+    work_root.mkdir(parents=True)
+    try:
+        shutil.copy2(ROOT / "quality-gates.toml", work_root / "quality-gates.toml")
+        p4_plan_path = work_root / "selection.toml"
+        p4_plan_path.write_text('candidates = ["E00"]\ntolerance = 0.0005\n', encoding="utf-8")
+        (work_root / "selection-p6.toml").write_text(
+            'candidates = ["E00-p6"]\ntolerance = 0.0005\n', encoding="utf-8"
+        )
+        p4_plan_sha_before = file_sha256(p4_plan_path)
+        _make_synthetic_dataset(data_dir, n_sequences=24, max_len=32, n_test=9)
+        manifest = audit_input(data_dir)
+        cached = load_or_build_cache(
+            manifest=manifest,
+            cache_dir=cache_dir,
+            max_train_len=32,
+            probe_per_bucket=2,
+            read_only=False,
+        )
+
+        # 1. 初回 E00 を公開したあと、既存計画のまま E00-r2 を学習すると候補外で拒否される
+        run_cv_experiment(
+            recipe_name="E00",
+            run_id="E00",
+            phase="p4",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+            epochs_override=1,
+            device_str="cpu",
+            read_only_cache=True,
+        )
+        with pytest.raises(ValueError, match="候補外"):
+            run_cv_experiment(
+                recipe_name="E00",
+                run_id="E00-r2",
+                phase="p4",
+                root=work_root,
+                repo=REPO,
+                data_dir=data_dir,
+                cache_dir=cache_dir,
+                n_splits=3,
+                max_train_len=32,
+                probe_per_bucket=2,
+                epochs_override=1,
+                device_str="cpu",
+                read_only_cache=True,
+            )
+
+        # 既存計画を書き換えずに別計画を作成して E00-r2 を学習・選定できる
+        retry_plan = create_attempt_selection_plan(
+            base_phase="p4",
+            attempt="r2",
+            candidates=("E00-r2",),
+            root=work_root,
+        )
+        assert file_sha256(p4_plan_path) == p4_plan_sha_before
+        with pytest.raises(FileExistsError):
+            create_attempt_selection_plan(
+                base_phase="p4",
+                attempt="r2",
+                candidates=("E00-r2",),
+                root=work_root,
+            )
+        run_cv_experiment(
+            recipe_name="E00",
+            run_id="E00-r2",
+            phase="p4",
+            plan_path=retry_plan,
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+            epochs_override=1,
+            device_str="cpu",
+            read_only_cache=True,
+        )
+        retry_receipt = run_selection(
+            phase="p4",
+            plan_path=retry_plan,
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+        )
+        assert retry_receipt.name == "selection-p4-r2.json"
+        assert (
+            verify_run(
+                run_id="E00",
+                recipe_name="E00",
+                root=work_root,
+                repo=REPO,
+                data_dir=data_dir,
+                cache_dir=cache_dir,
+                n_splits=3,
+                max_train_len=32,
+                probe_per_bucket=2,
+            )["level"]
+            == "semantic_reverified"
+        )
+
+        # 2. Length-OOD 診断: 既存証跡への上書きを拒否し、attempt 指定で別ファイルへ保存できる
+        ood_orig = run_length_ood_diagnostic(
+            recipe_name="E00",
+            diag_name="ood_a",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            max_train_len=32,
+            probe_per_bucket=2,
+            train_max_len_override=28,
+            val_len_override=32,
+            epochs_override=1,
+            device_str="cpu",
+        )
+        ood_orig_sha = file_sha256(ood_orig)
+        with pytest.raises(FileExistsError):
+            run_length_ood_diagnostic(
+                recipe_name="E00",
+                diag_name="ood_a",
+                root=work_root,
+                repo=REPO,
+                data_dir=data_dir,
+                cache_dir=cache_dir,
+                max_train_len=32,
+                probe_per_bucket=2,
+                train_max_len_override=28,
+                val_len_override=32,
+                epochs_override=1,
+                device_str="cpu",
+            )
+        assert file_sha256(ood_orig) == ood_orig_sha
+
+        ood_r2 = run_length_ood_diagnostic(
+            recipe_name="E00",
+            diag_name="ood_a",
+            attempt="r2",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            max_train_len=32,
+            probe_per_bucket=2,
+            train_max_len_override=28,
+            val_len_override=32,
+            epochs_override=1,
+            device_str="cpu",
+        )
+        assert ood_r2.name == "length_ood_a_E00-r2.json"
+        assert file_sha256(ood_orig) == ood_orig_sha
+
+        # 3. 最終 export (phase="p6") 生成時の P4→P6 採用規則強制
+        # 同一レシピ E00 を P6 候補 E00-p6 として学習すると改善幅 0.0 < 0.0005 のため P4 維持となる
+        run_cv_experiment(
+            recipe_name="E00",
+            run_id="E00-p6",
+            phase="p6",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+            epochs_override=1,
+            device_str="cpu",
+            read_only_cache=True,
+        )
+        run_selection(
+            phase="p4",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+        )
+        run_selection(
+            phase="p6",
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+        )
+
+        # final_selection.json 未作成では phase="p6" export を拒否
+        with pytest.raises(FileNotFoundError, match="最終採用証跡"):
+            run_export(
+                export_id="EXP-MISSING-FS",
+                phase="p6",
+                root=work_root,
+                repo=REPO,
+                data_dir=data_dir,
+                cache_dir=cache_dir,
+                n_splits=3,
+                max_train_len=32,
+                probe_per_bucket=2,
+                epochs_override=1,
+                device_str="cpu",
+            )
+
+        has_sn1 = (cached.sn_filter[:, 0] == 1) | (cached.sn_filter[:, 1] == 1)
+        splits = make_cluster_splits(cached.cluster_id, has_sn1, n_splits=3)
+        split_hash = compute_split_hash(len(cached.tokens), splits)
+        assess = make_assessor(
+            cached,
+            splits,
+            expected_data_hash=manifest.data_hash,
+            expected_split_hash=split_hash,
+        )
+        cv_store = RunStore(work_root)
+        decision = resolve_final_selection(cv_store=cv_store, assess=assess, root=work_root)
+        assert decision.adopted_phase == "p4"
+        assert decision.final_winner == "E00"
+        fs_path = write_final_selection(work_root / FINAL_SELECTION_FILE, decision)
+
+        # P6 が閾値未満のため、phase="p6" の最終 export でも P6 勝者 E00-p6 ではなく P4 勝者 E00 から生成される
+        sub_zip = run_export(
+            export_id="EXP-FINAL-P4-KEEP",
+            phase="p6",
+            final_selection_path=fs_path,
+            root=work_root,
+            repo=REPO,
+            data_dir=data_dir,
+            cache_dir=cache_dir,
+            n_splits=3,
+            max_train_len=32,
+            probe_per_bucket=2,
+            epochs_override=1,
+            device_str="cpu",
+        )
+        assert sub_zip.is_file()
+        exp_store = RunStore(work_root / "outputs" / "exports")
+        summary = json.loads(
+            exp_store.artifact_path("EXP-FINAL-P4-KEEP", EXPORT_SUMMARY).read_text(encoding="utf-8")
+        )
+        assert summary["winner_id"] == "E00"
+        assert summary["adopted_phase"] == "p4"
+        assert summary["final_selection_sha256"] == file_sha256(fs_path)
     finally:
         shutil.rmtree(work_root, ignore_errors=True)

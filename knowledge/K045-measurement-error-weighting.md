@@ -39,3 +39,4 @@
 | コンペ | run | 結果 |
 |---|---|---|
 | [#094 OpenVaccine](../competitions/094-stanford-covid-vaccine/experiments.jsonl) | E01・E03・E04 | 除外で CV −0.01871、逆分散重みで −0.02467。Private はそれぞれ −0.01209・−0.01002 |
+| [#097 Ribonanza](../competitions/097-stanford-ribonanza-rna-folding/experiments.jsonl) | E00・E01 | **関連手法での方向一致**（逆分散重みではなく全配列 SNR 連続重み付き・8ep vs 12ep のレシピ比較）: CV −0.000258（95% CI `[-0.000415, -0.000113]`、4/4 fold 改善、`tolerance=0.0005` 内） |

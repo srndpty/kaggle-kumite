@@ -36,3 +36,4 @@ RNA のように、配列上は遠いが構造上は隣接する位置（対合�
 | コンペ | run | 結果 |
 |---|---|---|
 | [#094 OpenVaccine](../competitions/094-stanford-covid-vaccine/experiments.jsonl) | E01・E02 | CV −0.00814、Private −0.00839 |
+| [#097 Ribonanza](../competitions/097-stanford-ribonanza-rna-folding/experiments.jsonl) | E03・E04・S01 | **関連手法での方向一致**（外部 BPP 確率行列の直接集約ではなく、配列由来の決定的 2D 対合可能行列の Attention Bias）: 1x1 射影（`E03 -> E04`）で CV −0.000936（95% CI `[-0.001163, -0.000681]`）、2 層 3×3 2D ConvNet + ALiBi（`E04 -> S01`）でさらに CV −0.002640（95% CI `[-0.002886, -0.002386]`） |

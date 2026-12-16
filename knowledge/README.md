@@ -79,8 +79,8 @@
 | [K042](K042-empty-vs-positive-mask-dice.md) | 再現 | #072 と #080 で Dice loss が陽性の分割を改善した一方、空マスクの誤検出が増え、全体指標が低下 |
 | [K043](K043-weather-by-meter.md) | 仮説 | #023 の気象追加は全体 RMSLE −0.068107。冷水・蒸気・温水は改善し、電力は +0.03759 |
 | [K044](K044-recency-weighting-and-weekly-gini.md) | 仮説 | #005 の新しさ重視の学習重みは3窓平均安定性スコア −0.04699。最初の窓で週別 Gini の低下が大きくなった |
-| [K045](K045-measurement-error-weighting.md) | 仮説 | #094 で荒れたラベルの除外は CV MCRMSE −0.01871、逆分散重みは −0.02467。Private でも改善したが優劣は逆転 |
-| [K046](K046-base-pair-probability-features.md) | 仮説 | #094 で対合確率による相手位置の集約を GRU に足すと CV −0.00814、Private −0.00839 |
+| [K045](K045-measurement-error-weighting.md) | 仮説 | #094 で除外 CV −0.01871・逆分散重み −0.02467（Private は優劣逆転）。#097 でも関連手法（全配列 SNR 連続重み付きレシピ）で CV −0.000258（方向一致・tolerance 内） |
+| [K046](K046-base-pair-probability-features.md) | 仮説 | #094 で bpp 集約特徴は CV −0.00814・Private −0.00839。#097 でも関連手法（配列由来 2D 対合可能行列の Attention Bias）で CV −0.000936 / −0.002640（方向一致） |
 | [K047](K047-fold-local-pseudo-labels.md) | 仮説 | #094 で fold 内教師の疑似ラベルは CV −0.00565、Private −0.00226 |
 | [K048](K048-collection-round-shift-vs-length.md) | 仮説 | #094 は CV ≈ Public だが Private は約 0.12 悪い。長さ外挿の位置はむしろ誤差が小さく、別の収集ラウンドが主因 |
 | [K049](K049-short-window-realized-volatility.md) | 仮説 | #025 で直近300秒・150秒の板 RV を10分 RV に加えると OOF RMSPE −0.01134 |
@@ -119,3 +119,4 @@
 | [K083](K083-class-weighted-logloss-optimal-prediction.md) | 仮説 | クラス重み付き LogLoss では p ∝ w·q が最適。#067 で推論後の補正だけで OOF −0.0895、重み付き CE で −0.0825（両者の差は区間が 0 をまたぐ） |
 | [K084](K084-learned-localizer-crop-by-condition.md) | 仮説 | 学習した局所化器での切り出しは、#067 の外側陥凹で −0.105 改善、椎間孔で +0.068 悪化。全体 −0.0131 は区間が 0 をまたぐ |
 | [K085](K085-low-rank-target-basis-blend.md) | 仮説 | #095 の高次元多出力回帰で fold 別ターゲット低ランク基底をブロック結合すると原空間ブレンドと数学的に厳密一致し省容量で再採点可能（固定等重みは `E05` −0.000499、`S02` +0.000490 を観測） |
+| [K086](K086-alibi-conv2d-squeezeformer-length-extrapolation.md) | 仮説 | #097 の RNA 位置別予測で RoPE 系レシピ (`E04`) は Length-OOD A で +0.0132 劣化を観測。ALiBi + 2D ConvNet 対合バイアス (`S01`) + Squeezeformer DW-Conv (`S02`) で主 CV 0.162821（`−0.01631` vs `E00`）・Length-OOD A 0.169108・Late Private `0.16478`（`−0.01876`）へ改善 |

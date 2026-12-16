@@ -1,0 +1,1 @@
+{"evidence": {"S01": "3d40a385e8e1e07ce85fe97746aa9a4e425188748e3f6eea17df71201bef371b", "S02": "0e73e7b54af82d97cb739bd81174e3f4287ef235968df0084fb1a78c72aaf3fb"}, "plan": {"candidates": ["S01", "S02"], "configuration": {"phase": "p6", "plan_file": "selection-p6.toml"}, "tolerance": 0.0005}, "scores": {"S01": 0.17292125299874148, "S02": 0.1628211417341269}, "winner": "S02"}

@@ -1195,3 +1195,36 @@ def test_source_spec_tracks_common_kumite_dependencies(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="未宣言のローカル import"):
         incomplete_spec.snapshot()
+
+
+def test_attempt_selection_plan_and_audit_no_overwrite(tmp_path: Path) -> None:
+    """attempt 付き再実行の SelectionPlan 生成と、既存監査証跡の上書き拒否を検証する。"""
+    from experiment import receipt_file
+    from verify_legacy_svd_cache import run_reverification
+
+    plan_r2 = selection_plan("p4", attempt="r2")
+    assert plan_r2.candidates == ("E00-r2", "E01-r2", "E02-r2", "E03-r2", "E04-r2", "E05-r2")
+    assert plan_r2.configuration is not None and plan_r2.configuration["attempt"] == "r2"
+    assert receipt_file("p4", attempt="r2").name == "selection-r2.json"
+    assert receipt_file("p6", attempt="r2").name == "selection-p6-r2.json"
+
+    # reserve_cv が attempt 付き候補 E00-r2 を受け入れ、既存計画 (E00) は汚さないことを確認
+    comp_dir = tmp_path / "comp_attempt"
+    comp_dir.mkdir()
+    shutil.copy2(ROOT / "quality-gates.toml", comp_dir / "quality-gates.toml")
+    (comp_dir / "dummy.py").write_text("X = 1\n", encoding="utf-8")
+    spec = SourceSpec(
+        root=comp_dir,
+        files=("quality-gates.toml", "dummy.py"),
+        settings={"recipe": "E00", "attempt": "r2"},
+        execution=ExecutionContract(data_hash="1" * 64, training={"recipe": "E00"}),
+    )
+    with reserve_cv(RunStore(comp_dir), "E00-r2", spec, {}, plan_r2) as (reservation, _):
+        assert reservation.run_id == "E00-r2"
+
+    # 既存監査ファイルがある場合は FileExistsError で上書き拒否される
+    existing = tmp_path / "svd_cache_reverification_v1.json"
+    existing.write_text('{"keep": true}\n', encoding="utf-8")
+    with pytest.raises(FileExistsError, match="上書きできません"):
+        run_reverification(out_path=existing)
+    assert existing.read_text(encoding="utf-8") == '{"keep": true}\n'

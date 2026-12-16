@@ -6,10 +6,11 @@ P3–P8 レビュー対応（P1-1 / P2-1）として、旧キャッシュから�
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import time
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import numpy as np
 import sklearn
@@ -22,9 +23,6 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfTransformer
 
 from kumite.provenance import array_sha256, file_sha256
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _csr_content_sha256(mat: sparse.csr_matrix) -> str:
@@ -66,8 +64,18 @@ def _legacy_tgt_key(y_train: sparse.csr_matrix, idx_hash: str, k: int, seed: int
     ).hexdigest()
 
 
-def run_reverification(out_path: Path | None = None) -> dict[str, object]:
-    """svd_fold_v1 の全ファイルをキャッシュなしで再計算し、最大絶対誤差とハッシュを照合する。"""
+def run_reverification(
+    out_path: Path | None = None, *, audit_id: str = "svd_cache_reverification_v1"
+) -> dict[str, object]:
+    """svd_fold_v1 の全ファイルをキャッシュなしで再計算し、最大絶対誤差とハッシュを照合する。
+
+    既存証跡ファイルの上書きは禁止し、追加監査には別の audit_id または out_path を要求する。
+    """
+    target = out_path if out_path is not None else ROOT / "analysis" / f"{audit_id}.json"
+    if target.exists():
+        raise FileExistsError(
+            f"既存の監査証跡は上書きできません（別の --audit-id または --out を指定してください）: {target}"
+        )
     t0 = time.perf_counter()
     v1_dir = ROOT / "outputs" / "derived_cache" / "svd_fold_v1"
     existing_files = {p.name: p for p in sorted(v1_dir.glob("*.npz"))}
@@ -226,13 +234,23 @@ def run_reverification(out_path: Path | None = None) -> dict[str, object]:
         "runtime_sec": round(time.perf_counter() - t0, 2),
         "entries": entries,
     }
-    target = out_path or (ROOT / "analysis" / "svd_cache_reverification_v1.json")
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report
 
 
-if __name__ == "__main__":
-    res = run_reverification()
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="既存 svd_fold_v1 キャッシュのキャッシュなし独立再計算検証"
+    )
+    parser.add_argument("--audit-id", default="svd_cache_reverification_v1")
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+    res = run_reverification(out_path=args.out, audit_id=args.audit_id)
     print(
         f"Verified {res['verified_v1_cache_files']}/{res['total_v1_cache_files']} SVD cache files"
     )
+
+
+if __name__ == "__main__":
+    main()

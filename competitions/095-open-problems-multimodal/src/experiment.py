@@ -257,27 +257,37 @@ RECIPES: dict[str, Recipe] = {
 }
 
 
-def selection_plan(phase: str = "p4", *, root: Path = ROOT) -> SelectionPlan:
+def selection_plan(
+    phase: str = "p4", *, root: Path = ROOT, attempt: str | None = None
+) -> SelectionPlan:
     plan_file, _ = PLANS[phase]
     raw = tomllib.loads((root / plan_file).read_text(encoding="utf-8"))
+    base_candidates = tuple(str(c) for c in raw["candidates"])
+    candidates = tuple(f"{c}-{attempt}" for c in base_candidates) if attempt else base_candidates
+    config: dict[str, object] = {
+        "metric": METRIC_NAME,
+        "split_version": SPLIT_VERSION,
+        "temporal_diagnostic": TEMPORAL_SPLIT_VERSION,
+        "multi_eval_genes_per_cell": MULTI_EVAL_GENES_PER_CELL,
+        "multi_eval_mask_seed": MULTI_EVAL_MASK_SEED,
+        "seed": SEED,
+        "w_cite": W_CITE,
+        "w_multi": W_MULTI,
+    }
+    if attempt:
+        config["attempt"] = attempt
     return SelectionPlan(
-        candidates=tuple(str(c) for c in raw["candidates"]),
+        candidates=candidates,
         tolerance=float(raw["tolerance"]),
-        configuration={
-            "metric": METRIC_NAME,
-            "split_version": SPLIT_VERSION,
-            "temporal_diagnostic": TEMPORAL_SPLIT_VERSION,
-            "multi_eval_genes_per_cell": MULTI_EVAL_GENES_PER_CELL,
-            "multi_eval_mask_seed": MULTI_EVAL_MASK_SEED,
-            "seed": SEED,
-            "w_cite": W_CITE,
-            "w_multi": W_MULTI,
-        },
+        configuration=config,
     )
 
 
-def receipt_file(phase: str = "p4", *, root: Path = ROOT) -> Path:
-    return root / PLANS[phase][1]
+def receipt_file(phase: str = "p4", *, root: Path = ROOT, attempt: str | None = None) -> Path:
+    base = root / PLANS[phase][1]
+    if attempt:
+        return base.with_name(f"{base.stem}-{attempt}{base.suffix}")
+    return base
 
 
 def source_spec(recipe: Recipe, manifest: DataManifest, *, root: Path = ROOT) -> SourceSpec:
@@ -1066,7 +1076,7 @@ def run_cv_command(recipe_name: str, *, attempt: str | None = None, phase: str =
     run_id = f"{recipe_name}-{attempt}" if attempt else recipe_name
     manifest = audit_input(DATA)
     store = RunStore(ROOT)
-    plan = selection_plan(phase)
+    plan = selection_plan(phase, attempt=attempt)
     spec = source_spec(recipe, manifest)
 
     inputs: dict[str, str] = {}
@@ -1274,7 +1284,7 @@ def run_temporal_diagnostic(recipe_name: str, *, out_path: Path | None = None) -
     return target
 
 
-def run_select_command(phase: str = "p4") -> Path:
+def run_select_command(phase: str = "p4", *, attempt: str | None = None) -> Path:
     manifest = audit_input(DATA)
     cached = load_cache(manifest, cache_dir=CACHE_DIR, read_only=True)
     cite_splits = make_donor_splits(cached.cite_donors)
@@ -1295,9 +1305,9 @@ def run_select_command(phase: str = "p4") -> Path:
         expected_split_hash=split_hash,
     )
     store = RunStore(ROOT)
-    plan = selection_plan(phase)
+    plan = selection_plan(phase, attempt=attempt)
     selected = select_runs(store, plan, assess)
-    out_path = receipt_file(phase)
+    out_path = receipt_file(phase, attempt=attempt)
     write_selection(out_path, selected)
     return out_path
 
@@ -1356,6 +1366,7 @@ def main() -> None:
 
     p_sel = sub.add_parser("select")
     p_sel.add_argument("--phase", default="p4", choices=sorted(PLANS))
+    p_sel.add_argument("--attempt", default=None)
 
     p_ver = sub.add_parser("verify")
     p_ver.add_argument("--run-id", required=True)
@@ -1368,7 +1379,7 @@ def main() -> None:
         path = run_temporal_diagnostic(args.recipe, out_path=args.out)
         print(f"temporal diagnostic written: {path}")
     elif args.cmd == "select":
-        path = run_select_command(args.phase)
+        path = run_select_command(args.phase, attempt=args.attempt)
         print(f"selection written: {path}")
     elif args.cmd == "verify":
         run_verify_command(args.run_id)

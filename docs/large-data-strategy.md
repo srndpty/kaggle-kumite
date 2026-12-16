@@ -46,8 +46,8 @@
 | 066 | RSNA 2023 Abdominal Trauma | 約450GB | A（＋C） | DICOM＋NIfTI セグメンテーション |
 | 095 | Open Problems Multimodal | 数十GB以下の見込み | 通常 | 着手時にサイズを確認 |
 | 097 | Stanford Ribonanza | 数十GB以下の見込み | 通常 | bpp ファイルは必要時のみ取得 |
-| 028 | Jane Street Real-Time | 数十GB以下の見込み | 通常 | |
-| 032 | MITSUI Commodity | 小 | 通常 | |
+| 028 | Jane Street Real-Time | — | 差し替え | Late Submission closed（2026-12-15 確認） |
+| 032 | MITSUI Commodity | — | 差し替え | Late Submission closed（2026-12-15 確認） |
 | 027 | Jane Street Market Prediction | — | 差し替え | Late Submission closed |
 | 029 | Ubiquant Market Prediction | — | 差し替え | Late Submission closed |
 | 030 | G-Research Crypto Forecasting | — | 差し替え | Late Submission closed |
@@ -56,7 +56,7 @@
 ## 残作業（着手順）
 
 - [ ] 完了済みコンペの容量を棚卸しし、生データを削除する（残すファイルの一覧を先に作る）
-- [ ] 差し替え候補を選ぶ（027/029/030 は金融時系列、063 は CT 多ラベル・患者単位 CV。カタログ外の軽量コンペから）。決めたらカタログを更新する
+- [ ] 差し替え候補を選ぶ（027/028/029/030/032 は金融時系列、063 は CT 多ラベル・患者単位 CV。カタログ外の軽量コンペから）。決めたらカタログを更新する
 - [ ] 方式A の共通基盤を `src/kumite` に作る
   - `src/kumite` を Kaggle Notebook で import できるようにする（wheel を Kaggle Dataset として配る等）
   - 縮小前処理の Notebook 雛形（分割実行・Dataset 化）

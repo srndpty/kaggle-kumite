@@ -1,0 +1,9 @@
+# P3〜P4 の事前選定計画（学習開始前に固定）。
+# 主選定指標: ドナー単位 3-fold GroupKFold (donor_gkf3_v1) におけるテスト評価比率加重の行単位 Pearson 相関
+#             （Multiome はテストと同じ 3,512 遺伝子/細胞の固定評価マスクを使用）。
+# 補助診断指標: Forward Temporal Validation (temporal_fwd_v1: CITE day 2,3->4 / Multiome day 2,3,4->7)
+#               および Multiome 全遺伝子 Pearson（E00 および最終候補で実施、選定には使わない）。
+# 実質同点（最良 OOF から tolerance 以内）の場合は、より単純な構成（配列の先頭側）を採用する。
+
+candidates = ["E00", "E01", "E02", "E03", "E04", "E05"]
+tolerance = 0.0005

@@ -1,0 +1,124 @@
+{
+  "analysis_manifests": {
+    "error_analysis_v1": {
+      "audit_level": "analysis_reproduced",
+      "path": "analysis/error_analysis_v1.json",
+      "sha256": "1f5235a41c7e673ad098670e548f3b1958826d45d6a884279284e8e754bbcc7a"
+    },
+    "svd_cache_reverification_v1": {
+      "all_exact_bit_match": true,
+      "path": "analysis/svd_cache_reverification_v1.json",
+      "sha256": "23ec7840c284f4ac64eb72669a91ce90488aacdd6db281882d949b22910176b2",
+      "total_files": 9,
+      "verified_files": 9
+    }
+  },
+  "competition_id": "095-open-problems-multimodal",
+  "p0_dummy_check": {
+    "kaggle_late": {
+      "file_name": "p0_dummy.csv.zip",
+      "private_score": -1.0,
+      "public_score": -1.0,
+      "status": "COMPLETE",
+      "submitted_at_utc": "2026-12-15 11:19:14"
+    }
+  },
+  "p3_baseline_linkage": {
+    "assurance_level_note": "P3 Baseline は検証済み CV run (E00) の予測成果物から直接生成した提出であり、P7 Final (EXP-FINAL) のような publish_export / audit_export (semantic_reverified) は未実施。保証水準は P7 Final と区別して扱う。",
+    "cv_evidence_sha256": "978d74587b9a6cc83ec6754ff69a3401e6b2373484e70b00d81e16684084a078",
+    "cv_run_id": "E00",
+    "export_audit_level": "not_run_direct_from_verified_cv",
+    "kaggle_late": {
+      "file_name": "e00_submission.csv.zip",
+      "private_score": 0.747338,
+      "public_score": 0.802509,
+      "status": "COMPLETE",
+      "submitted_at_utc": "2026-12-15 17:09:47"
+    },
+    "note": "selection-p3.toml defines E00-p3 for a standalone P3-only CV run, while the actual P3 baseline submission was generated directly from the verified E00 run (registered under selection.toml) to avoid duplicating the ~100-minute SVD+Ridge fit.",
+    "source_artifacts": {
+      "cite_test.npy": "46b8f43d092d1b2d344ecef37a6b100c87e0fe5c2948ff7771bf67fb6c399b2b",
+      "multi_basis.npz": "f0e7d57b7c213ca2f425c40e7a68aef092eb52e8f973c7993dfee5c786b0e8b4",
+      "multi_test_z.npy": "b10202567867b0c73fc0e06ce93b8ca2304e6f0d2d573e65d5968fe9b712e810"
+    },
+    "submission_bytes": 472740758,
+    "submission_path": "outputs/p3_baseline/e00_submission.csv.zip",
+    "submission_sha256": "47fe304d9135d67d737dfde43fd8746c3d2b81077139554d52c82749db752d4b"
+  },
+  "p7_final_export": {
+    "export_audit_level": "semantic_reverified",
+    "export_evidence_path": "outputs/exports/outputs/runs/EXP-FINAL/export_evidence.json",
+    "export_evidence_sha256": "a0a15935014c1a1d0a8ad13e06b56ef9cd574457c0ba65ccbfac1da578a7496c",
+    "export_id": "EXP-FINAL",
+    "kaggle_late": {
+      "file_name": "submission.csv.zip",
+      "private_score": 0.761257,
+      "public_score": 0.810046,
+      "status": "COMPLETE",
+      "submitted_at_utc": "2026-12-16 00:03:47"
+    },
+    "submission_bytes": 472354505,
+    "submission_path": "outputs/exports/outputs/runs/EXP-FINAL/submission.csv.zip",
+    "submission_sha256": "f6e36c59da61d328c62bc49030a144d6ad69f2c36176dab23c26bb7b7733cd71",
+    "winner_cv_audit_level": "semantic_reverified",
+    "winner_cv_evidence_sha256": "9b12201161beaa220d91a8f0e17e5231e082bbb944fddff2f3664eab9c5b07b6",
+    "winner_run_id": "S01"
+  },
+  "schema_version": 1,
+  "selection_receipts": {
+    "p4": {
+      "plan": "selection.toml",
+      "receipt": "selection.json",
+      "receipt_sha256": "351a6b3184a7bd60f2fce1cddc612c5fd78d2bdb658f792228ca86e31d7a3f24",
+      "winner": "E03"
+    },
+    "p6": {
+      "plan": "selection-p6.toml",
+      "receipt": "selection-p6.json",
+      "receipt_sha256": "86611fafbb9f633f5006ec4dcecfa98be7db5120239f5e6f7e60b415359ba500",
+      "winner": "S01"
+    }
+  },
+  "temporal_diagnostics": {
+    "E00": {
+      "path": "outputs/diagnostics/temporal_E00.json",
+      "payload": {
+        "code_version": "2b7f098781d3cd7256a71bac14473ee433207b6f+a9e65e6faf19",
+        "data_hash": "1b653629a595db46f873214e1f89f1a40a351550339e6b77c3594bbb66609ad1",
+        "multi_eval_mask_sha256": "91a8713fa92e89d8be03eb650745513d220df3b0d351a22c38f74ab8868b87c2",
+        "recipe": "E00",
+        "recipe_settings_sha256": "44e9ec9356b8d5da21c9e5c368c5cdd37ea654604edcfc06c4d1b2faac109e96",
+        "runtime_sec": 2221.71,
+        "scores": {
+          "cite_day4_r": 0.8764617197836706,
+          "combined_temporal_r": 0.8052024185378097,
+          "multi_day7_full_r": 0.5988421323777724,
+          "multi_day7_masked3512_r": 0.5985461982441667
+        },
+        "split_version": "temporal_fwd_v1",
+        "temporal_split_hash": "57fbc2ca3a09637da8bec84001ded7bee1c23496725855f4e1a57409d022e80f"
+      },
+      "sha256": "a4efb45870627237710eb958d4e785fe451c1d3c84c919b2e1166aa579bd5acc"
+    },
+    "S01": {
+      "path": "outputs/diagnostics/temporal_S01.json",
+      "payload": {
+        "code_version": "2b7f098781d3cd7256a71bac14473ee433207b6f+2a6e8e3ba4cc",
+        "data_hash": "1b653629a595db46f873214e1f89f1a40a351550339e6b77c3594bbb66609ad1",
+        "multi_eval_mask_sha256": "91a8713fa92e89d8be03eb650745513d220df3b0d351a22c38f74ab8868b87c2",
+        "recipe": "S01",
+        "recipe_settings_sha256": "03ebe8cfe437ad480bea7f495c459cf41a7f32aa0e38ec3251bc3ef3b876aa1c",
+        "runtime_sec": 2147.9,
+        "scores": {
+          "cite_day4_r": 0.886205047308529,
+          "combined_temporal_r": 0.8138017183053833,
+          "multi_day7_full_r": 0.60411994680725,
+          "multi_day7_masked3512_r": 0.6038277493375596
+        },
+        "split_version": "temporal_fwd_v1",
+        "temporal_split_hash": "57fbc2ca3a09637da8bec84001ded7bee1c23496725855f4e1a57409d022e80f"
+      },
+      "sha256": "da82407dfd32fb7c45c6f8264fac507154f2a668bcfd0a699a0db739d8622fb3"
+    }
+  }
+}

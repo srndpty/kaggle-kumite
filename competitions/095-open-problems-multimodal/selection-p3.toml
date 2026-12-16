@@ -1,0 +1,7 @@
+# P3 Baseline 提出専用の事前選定計画（E00-p3 単独 run 用）。
+# reserve_cv は run_id ごとに 1 つの SelectionPlan へ結合するため、P4 計画（selection.toml）の E00 と
+# 別 ID（E00-p3）に分離している。なお本コンペの実測 P3 提出（outputs/p3_baseline/e00_submission.csv.zip）は
+# 重複学習（約 100 分）を避け、P4 計画で登録・検証済みの E00 予測成果物から直接生成した（詳細は analysis/evidence_index_v1.json）。
+
+candidates = ["E00-p3"]
+tolerance = 0.0

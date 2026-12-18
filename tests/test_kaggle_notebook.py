@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from kumite.kaggle_notebook import validate_cpu_notebook, write_cpu_notebook
+from kumite.kaggle_notebook import (
+    NotebookSpec,
+    validate_cpu_notebook,
+    validate_notebook,
+    write_cpu_notebook,
+    write_notebook,
+)
 
 KERNEL = {"kernel_id": "test/kernel", "title": "Kernel", "competition": "sample"}
 SOURCE = "print('valid')\n"
@@ -67,3 +73,35 @@ def test_cpu_notebook_requires_files(tmp_path: Path, name: str) -> None:
     (tmp_path / name).unlink()
     with pytest.raises(FileNotFoundError):
         validate_cpu_notebook(tmp_path, SOURCE, **KERNEL)
+
+
+def test_generic_notebook_supports_gpu_and_datasets(tmp_path: Path) -> None:
+    spec = NotebookSpec(
+        kernel_id="shion5/gldv2-prep",
+        title="GLDv2 Prep",
+        competition_sources=("landmark-recognition-2020",),
+        dataset_sources=("shion5/kumite-wheel",),
+        code_file="prep.ipynb",
+        enable_gpu=True,
+    )
+    write_notebook(tmp_path, SOURCE, spec)
+    assert validate_notebook(tmp_path, SOURCE, spec) == SOURCE
+    meta = json.loads((tmp_path / "kernel-metadata.json").read_text(encoding="utf-8"))
+    assert meta["enable_gpu"] is True
+    assert meta["dataset_sources"] == ["shion5/kumite-wheel"]
+    assert "kernel_sources" not in meta
+    assert meta["code_file"] == "prep.ipynb"
+
+    with pytest.raises(ValueError):
+        validate_notebook(
+            tmp_path,
+            SOURCE,
+            NotebookSpec(
+                kernel_id=spec.kernel_id,
+                title=spec.title,
+                competition_sources=spec.competition_sources,
+                dataset_sources=("shion5/other",),
+                code_file=spec.code_file,
+                enable_gpu=True,
+            ),
+        )

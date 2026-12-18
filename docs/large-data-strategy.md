@@ -1,6 +1,6 @@
 # 大容量データコンペの進め方
 
-決定日: 2026-12-15（ユーザー承認済みの方針。実装は未着手）
+決定日: 2026-12-15（ユーザー承認済みの方針。2026-12-18 に方式A 共通基盤を実装し、`#064` で初適用完了）
 
 ## 背景
 
@@ -19,8 +19,7 @@
    - `kaggle competitions download -f` で1ファイルずつ取得するため、遅いうえに API 制限の危険がある。
 3. **方式C: 患者単位のサブサンプル**（方式Aと併用可）
    - 陽性は全件残し、陰性を間引く。上位解法の再現としては弱いので、`quality-gates.toml` と報告書に逸脱として記録する。
-4. **差し替え**: Late Submission が閉じたコンペは、同じ原理を検証できる別のコンペに差し替える。
-   差し替えない場合は「隔離ホールドアウトのみで評価」と明記して進める。
+4. **差し替え**: 今回確認した `#038` / `#039` 等では Late Submission が閉じており、規約同意・データダウンロード自体も HTTP 403 で実行できなかった（実測事実）。このようにデータ取得・採点が不可能なコンペは候補から削除し、同じ原理を検証できる別のコンペ（30GB 程度以内・Late Submission open 実確認済み）に差し替える。
 5. **完了済みコンペの生データは削除する**
    - 原本はコンペのデータ版とハッシュで固定されており、再取得できる。
    - ラベル CSV など保存 OOF の再採点に要るものと、派生キャッシュだけを残す。
@@ -39,9 +38,9 @@
 
 | # | コンペ | 生データ概算 | 方式 | メモ |
 |---:|---|---|---|---|
-| 038 | Landmark Retrieval 2020 | index/test 画像＋学習用 GLDv2 | A | 039 と学習データ（GLDv2）を共有。039 の縮小データを再利用する |
-| 039 | Landmark Recognition 2020 | 約100GB | A | |
-| 064 | RSNA Breast Cancer Detection | 約300GB | A（＋C） | Code Competition |
+| 038 | Landmark Retrieval 2020 | — | 差し替え | Late Submission closed（2026-12-18 確認） |
+| 039 | Landmark Recognition 2020 | — | 差し替え | Late Submission closed（2026-12-18 確認） |
+| 064 | RSNA Breast Cancer Detection | 約300GB | A（適用済み） | Code Competition。512px JPEG 16 シャード（約 1.83GB）に縮小し P0〜P8 完了（2026-12-18） |
 | 065 | RSNA 2022 Cervical Spine Fracture | 約350GB | A（＋C） | |
 | 066 | RSNA 2023 Abdominal Trauma | 約450GB | A（＋C） | DICOM＋NIfTI セグメンテーション |
 | 095 | Open Problems Multimodal | 数十GB以下の見込み | 通常 | 着手時にサイズを確認 |
@@ -56,14 +55,15 @@
 ## 残作業（着手順）
 
 - [ ] 完了済みコンペの容量を棚卸しし、生データを削除する（残すファイルの一覧を先に作る）
-- [ ] 差し替え候補を選ぶ（027/028/029/030/032 は金融時系列、063 は CT 多ラベル・患者単位 CV。カタログ外の軽量コンペから）。決めたらカタログを更新する
-- [ ] 方式A の共通基盤を `src/kumite` に作る
-  - `src/kumite` を Kaggle Notebook で import できるようにする（wheel を Kaggle Dataset として配る等）
-  - 縮小前処理の Notebook 雛形（分割実行・Dataset 化）
-  - 派生データの取得と `DerivedAssetStore` 照合
-  - 推論 Notebook の雛形（同じ前処理関数・モデルは Dataset として配る）
-- [ ] 039 で方式A を試し、手順を確定する（038 はその縮小データを使う）
-- [ ] 064 → 065 → 066 の順に方式A を適用する
+- [ ] 差し替え候補を選ぶ（027/028/029/030/032 は金融・時系列、038/039 は検索・大規模分類、063 は医療画像多ラベル。カタログ外の 30GB 以下・Late Submission open 実確認済みコンペから）。決めたらカタログを更新する
+- [x] 方式A の共通基盤を `src/kumite` に作る（2026-12-18 完了）
+  - `src/kumite` を Kaggle Notebook で import できるようにする（`shion5/kumite-wheel` v2、SHA-256 固定照合）
+  - 縮小前処理の Notebook 雛形（`kaggle_notebook.py` の `NotebookSpec`・分割実行・Dataset 化）
+  - 派生データの取得と `DerivedAssetStore` 照合（`kaggle_assets.py` の決定論的 tar シャード・`schema_version=2` 部分/完成マニフェスト統合、`image_prep.py`）
+  - 推論 Notebook の雛形（`#064` の `export.py` で fp16・1 パス DICOM デコード + 5-fold 同時推論を実装）
+- [x] ~~039 で方式A を試し、手順を確定する~~（Late Submission closed のためスキップ・差し替え対象へ）
+- [x] 064 に方式A を適用する（2026-12-18 完了）
+- [ ] 065 → 066 の順に方式A を適用する
 
 ## 未確認の点
 

@@ -1,0 +1,39 @@
+# #064 RSNA Screening Mammography Breast Cancer Detection の Quality Gate v3 契約（P2 で確定）。
+# - 生 DICOM（約300GB）は Kaggle Notebook（方式A）で決定論的 tar シャード（512px JPEG）へ縮小し、
+#   ローカルでは DerivedAssetStore 管理の派生キャッシュのみを保持する。
+# - 公式指標は prediction_id（{patient_id}_{laterality}）単位の probabilistic F1（pF1）。
+# - Code Competition のため、ローカル推論経路と Kaggle 提出 Notebook 経路のパリティを検査する。
+
+version = 3
+
+[v3]
+task_family = "vision_binary_imbalanced"
+uses_external_assets = true
+uses_pretrained_model = true
+uses_derived_cache = true
+has_postprocessing = true
+has_dual_execution_path = true
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = [
+    "patient_group_disjoint",
+    "derived_image_coverage_complete",
+    "prediction_id_aggregation_complete",
+    "raw_probability_finite_and_bounded",
+    "threshold_fit_train_only",
+    "submission_id_alignment",
+]
+
+# 既公開 CV 証跡に関する逸脱記録（v3 降格・構造的検査免除は行わない。既存証跡は読み取り専用）
+# 1. p6_legacy_7cand_plan_hash:
+#    既公開 P6A / P6B は旧 7 候補計画 (E00..E04, P6A, P6B) の plan_hash で封印されている一方、
+#    E00..E04 は 5 候補計画 (E00..E04) で封印されている。
+#    代替保証: P4 は verify_selection()、P6A / P6B は verify_cv_run() + compare_runs() +
+#    旧 7 候補 plan_hash の厳密一致で検証し、final_selection.py / export.py に封印する。
+#    新規 P6 実行は 2 候補計画 (P6A, P6B) に修正済み。
+# 2. e01_legacy_missing_inner_oof_table:
+#    既公開 E01 は内側 3-fold OOF の実データ CSV (threshold/fold_*_inner_oof.csv) を保存していない。
+#    代替保証: E01 の oof_image.npy -> raw_oof_breast.npy の再構成と保存閾値の適用結果
+#    (raw_oof_breast >= ev.threshold -> oof_breast) までを再検証する。
+#    内側 OOF からの閾値再計算には E01-r2 の再実行が必要。新規実行では CSV 保存を必須化済み。

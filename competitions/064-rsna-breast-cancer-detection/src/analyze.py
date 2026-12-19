@@ -19,7 +19,7 @@ from experiment import make_assess_oof
 from final_selection import FINAL_SELECTION_FILE, verify_final_selection
 from folds import N_SPLITS, SPLIT_SEED, make_patient_folds
 from inputs import COMPETITION_DIR, COMPETITION_SLUG, DATA_DIR, load_verified_tables
-from metric import compute_metrics, paired_group_bootstrap_pf1_diff
+from metric import compute_metrics, inner_oof_relpath, paired_group_bootstrap_pf1_diff
 
 from kumite.contracts import (
     AnalysisInputContract,
@@ -183,9 +183,7 @@ def main() -> None:
     )
 
     e01_rec = cv_store.record("E01")
-    e01_has_inner = all(
-        f"threshold/fold_{f}_inner_oof.csv" in e01_rec.artifacts for f in range(N_SPLITS)
-    )
+    e01_has_inner = all(inner_oof_relpath(f) in e01_rec.artifacts for f in range(N_SPLITS))
 
     input_runs = _collect_input_runs(cv_store)
     code_hashes = {rel: file_sha256(REPO_ROOT / rel) for rel in ANALYSIS_CODE_FILES}

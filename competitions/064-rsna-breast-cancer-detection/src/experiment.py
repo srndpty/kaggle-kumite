@@ -197,6 +197,27 @@ RECIPES: dict[str, RecipeConfig] = {
 }
 
 
+EXPECTED_PARENT_RECIPE: dict[str, str] = {
+    "E01": "E00",
+    "E04": "E00",
+    "P6B": "P6A",
+}
+
+_HARDWARE_OVERRIDE_KEYS: frozenset[str] = frozenset(
+    {"batch_size", "num_workers", "grad_accum_steps", "grad_checkpointing"}
+)
+
+
+def logits_to_probs_checked(logits: torch.Tensor, *, context: str) -> np.ndarray:
+    """`sigmoid` 適用前に生ロジットの有限性を検査し、確率配列（float64）を返す。"""
+    logits_f = logits.detach().float()
+    if not torch.isfinite(logits_f).all():
+        raise ValueError(f"{context}: sigmoid 前の生ロジットに NaN または Inf が含まれます")
+    probs = torch.sigmoid(logits_f).cpu().numpy().astype(np.float64)
+    validate_probabilities(probs)
+    return probs
+
+
 def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
@@ -325,7 +346,7 @@ def _train_and_predict_single_split(
                 images = images.to(device, non_blocking=True)
                 with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                     logits = model(images).squeeze(1)
-                probs = torch.sigmoid(logits.float()).cpu().numpy()
+                probs = logits_to_probs_checked(logits, context=f"{log_prefix} val")
                 preds.append(probs)
         out = np.concatenate(preds, axis=0).astype(np.float64)
         validate_probabilities(out)
@@ -596,10 +617,81 @@ def build_p6_legacy_sealed_plan() -> SelectionPlan:
     )
 
 
-def _plan_for_recipe(recipe: str) -> SelectionPlan:
-    if recipe.startswith("P6"):
-        return build_p6_plan()
-    return build_p4_plan()
+def plan_for_recipe(
+    recipe: str,
+    *,
+    run_id: str | None = None,
+    effective_cfg: RecipeConfig | None = None,
+) -> SelectionPlan:
+    """実行する `run_id`（`--attempt` 含む）を選定計画へ反映して返す。"""
+    base_plan = build_p6_plan() if recipe.startswith("P6") else build_p4_plan()
+    if run_id is None or run_id == recipe:
+        return base_plan
+    cands = tuple(run_id if c == recipe else c for c in base_plan.candidates)
+    if run_id not in cands:
+        cands = (*cands, run_id)
+    cfg_map = dict(base_plan.configuration or {})
+    cfg_map.pop(recipe, None)
+    cfg_map[run_id] = (effective_cfg or RECIPES[recipe]).to_dict()
+    return SelectionPlan(
+        candidates=cands,
+        tolerance=base_plan.tolerance,
+        score_basis=base_plan.score_basis,
+        configuration=cfg_map,
+    )
+
+
+def build_expected_parent_contract(
+    *,
+    consumer_recipe: str,
+    parent_record: ExperimentRecord,
+    expected_data_hash: str,
+    expected_split_hash: str,
+) -> ExecutionContract:
+    """利用側レシピが想定する親モデル契約を独立に構築し、誤った親 run の指定を拒否する。"""
+    if consumer_recipe not in EXPECTED_PARENT_RECIPE:
+        raise ValueError(f"{consumer_recipe} には親 run の想定レシピ定義がありません")
+    expected_parent = EXPECTED_PARENT_RECIPE[consumer_recipe]
+    expected_cfg = RECIPES[expected_parent].to_dict()
+    actual_params = dict(parent_record.params)
+
+    # 計算資源のみの違い（batch_size 等）を除き、親のモデル・データ・損失・前処理契約を厳密照合
+    for key, exp_val in expected_cfg.items():
+        if key in _HARDWARE_OVERRIDE_KEYS:
+            continue
+        if actual_params.get(key) != exp_val:
+            raise ValueError(
+                f"親 run ({parent_record.run_id}) の {key} が {consumer_recipe} の想定親 "
+                f"({expected_parent}) と一致しません: "
+                f"actual={actual_params.get(key)!r}, expected={exp_val!r}"
+            )
+    if parent_record.data_hash != expected_data_hash:
+        raise ValueError(
+            f"親 run ({parent_record.run_id}) の data_hash が一致しません: "
+            f"{parent_record.data_hash} != {expected_data_hash}"
+        )
+    if parent_record.split_hash != expected_split_hash:
+        raise ValueError(f"親 run ({parent_record.run_id}) の split_hash が一致しません")
+
+    # 既知のハードウェア実行パラメータ（および既公開 E00 の旧フィールド有無）を反映した期待契約を組み立てる
+    reconstructed_recipe: dict[str, Any] = {}
+    for key, exp_val in expected_cfg.items():
+        if key in _HARDWARE_OVERRIDE_KEYS:
+            if key in actual_params:
+                reconstructed_recipe[key] = actual_params[key]
+        else:
+            reconstructed_recipe[key] = exp_val
+    parent_cache_id = RECIPES[expected_parent].dicom_spec().cache_id()
+    return ExecutionContract(
+        data_hash=expected_data_hash,
+        training={
+            "recipe": reconstructed_recipe,
+            "cache_id": parent_cache_id,
+            "split_version": SPLIT_VERSION,
+            "split_hash": expected_split_hash,
+            "parent_run": None,
+        },
+    )
 
 
 def run_experiment(
@@ -668,22 +760,19 @@ def run_experiment(
         settings={"recipe": cfg.to_dict(), "cache_id": cache_id, "parent_run": parent_run},
         execution=exec_contract,
     )
-    plan = _plan_for_recipe(recipe_name)
+    plan = plan_for_recipe(recipe_name, run_id=run_id, effective_cfg=cfg)
 
     dep_contracts: dict[str, ExecutionContract] | None = None
     if parent_run:
-        ev_path = COMPETITION_DIR / "outputs" / "runs" / parent_run / "cv_evidence.json"
-        if ev_path.is_file():
-            ev_doc = json.loads(ev_path.read_text(encoding="utf-8"))
-            src_raw = ev_doc.get("source")
-            src_obj = json.loads(src_raw) if isinstance(src_raw, str) else (src_raw or {})
-            p_exec = src_obj.get("execution") if isinstance(src_obj, dict) else None
-            if isinstance(p_exec, dict) and "data_hash" in p_exec and "training" in p_exec:
-                dep_contracts = {
-                    parent_run: ExecutionContract(
-                        data_hash=p_exec["data_hash"], training=p_exec["training"]
-                    )
-                }
+        parent_rec = store.record(parent_run)
+        dep_contracts = {
+            parent_run: build_expected_parent_contract(
+                consumer_recipe=recipe_name,
+                parent_record=parent_rec,
+                expected_data_hash=tables.data_hash,
+                expected_split_hash=split_hash,
+            )
+        }
 
     tmp_ckpt_dir = OUTPUTS_DIR / f".tmp_ckpt_{run_id}"
     save_models = not cfg.reuse_parent_predictions
@@ -857,7 +946,9 @@ def run_experiment(
                                 device_type=device.type, dtype=amp_dtype, enabled=use_amp
                             ):
                                 logits = model(imgs).squeeze(1)
-                            preds_list.append(torch.sigmoid(logits.float()).cpu().numpy())
+                            preds_list.append(
+                                logits_to_probs_checked(logits, context=f"[{run_id} f{f}] resume")
+                            )
                     va_ds.close()
                     del model
                     preds_va = np.concatenate(preds_list, axis=0).astype(np.float64)
@@ -1072,7 +1163,9 @@ def run_experiment(
                         device_type=device.type, dtype=amp_dtype, enabled=use_amp
                     ):
                         logits = reloaded(imgs).squeeze(1)
-                    r_preds.append(torch.sigmoid(logits.float()).cpu().numpy())
+                    r_preds.append(
+                        logits_to_probs_checked(logits, context=f"[{run_id} f0] reload_probe")
+                    )
             probe_ds.close()
             reloaded_arr = np.concatenate(r_preds, axis=0).astype(np.float64)
             del reloaded

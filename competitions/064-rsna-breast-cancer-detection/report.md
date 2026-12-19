@@ -69,7 +69,7 @@
 ## 5. Quality Gate v3・監査上の逸脱と代替保証
 
 - **P6 の旧 7 候補 `plan_hash` 逸脱**: 既公開 `P6A` / `P6B` は 7 候補計画（`E00..E04, P6A, P6B`）の `plan_hash` で封印されている一方、`E00..E04` は 5 候補計画で封印されている。既存証跡を改変せず読み取り専用で維持するため、P4 は `verify_selection()`、P6A / P6B は `verify_cv_run()` + `compare_runs()` + 旧 7 候補 `plan_hash` 照合で検証し、[final_selection.json](final_selection.json) および `export.py` の `export_evidence.json` に封印した。新規 P6 実行は 2 候補計画に修正済み。
-- **E01 の内側 OOF 実データ未保存**: 既公開 `E01` では `threshold/fold_*_inner_oof.csv` を保存していない。`oof_image.npy → raw_oof_breast.npy` の再構成と保存閾値の適用結果（`raw_oof_breast >= ev.threshold → oof_breast`）までは再検証済みだが、内側 OOF からの閾値独立再計算には `E01-r2` の再実行（15 fold × 2 epoch 相当）が必要。新規実行では CSV 保存・`TableSchema` 契約・再監査を必須化済み。
+- **E01 の内側 OOF 実データ未保存**: 既公開 `E01` では `threshold_fold_*_inner_oof.csv` を保存していない。`oof_image.npy → raw_oof_breast.npy` の再構成と保存閾値の適用結果（`raw_oof_breast >= ev.threshold → oof_breast`）までは再検証済みだが、内側 OOF からの閾値独立再計算には `E01-r2` の再実行（15 fold × 2 epoch 相当）が必要。新規実行では CSV 保存・`TableSchema` 契約・再監査を必須化済み。
 - **`--resume-checkpoints-dir` の履歴と契約強化**: `E00` と `P6A` は同一セッション内で学習直後に保存した自前の `fold_0..4.pt` を用いて公開エラー復旧のために再開した（外部重みは未使用）。現在の `experiment.py` では `fold_f.provenance.json`（fold ID・学習患者集合 SHA-256・レシピ・設定・キャッシュ世代・事前学習重み SHA-256・本体 SHA-256）の完全一致を必須とし、未封印チェックポイントを拒否する。
 - **事前学習済み重みのピン留め（`local_observed`）**:
   - `timm/convnext_tiny.fb_in22k_ft_in1k` rev `bc48a87f119bae1b06418f5340bfa97ef75d4609` (`model.safetensors`, SHA-256 `77b619e1...`)

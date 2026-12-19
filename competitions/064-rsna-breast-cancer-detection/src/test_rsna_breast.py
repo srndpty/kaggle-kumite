@@ -1613,3 +1613,127 @@ def test_parity_error_ratio_and_cross_field_consistency() -> None:
             expected_aggregation="max",
             expected_threshold=None,
         )
+
+
+def test_codex_pr_fixes_flat_inner_oof_logits_attempt_parent_and_export_source(
+    tmp_path: Path,
+) -> None:
+    """PR #95 Codex 指摘 5 件の回帰テスト。"""
+    import json
+
+    import torch
+    from experiment import (
+        RECIPES,
+        build_cv_artifact_contract,
+        build_expected_parent_contract,
+        logits_to_probs_checked,
+        plan_for_recipe,
+    )
+    from export import build_winner_cv_source_spec
+    from metric import inner_oof_relpath, write_inner_oof_table
+
+    from kumite.contracts import validate_artifact_dir
+    from kumite.experiments import ExperimentRecord
+
+    # 1. フラットな inner_oof_relpath が allow_nested=False の validate_artifact_dir を通過すること
+    stage = tmp_path / "cv_stage"
+    stage.mkdir()
+    np.save(stage / "oof_image.npy", np.array([0.1, 0.2], dtype=np.float64))
+    np.save(stage / "raw_oof_breast.npy", np.array([0.15], dtype=np.float64))
+    np.save(stage / "oof_breast.npy", np.array([0.0], dtype=np.float64))
+    (stage / "metrics.json").write_text(
+        json.dumps(
+            {
+                "raw_pooled": {"pf1": 0.1},
+                "final_pooled": {"pf1": 0.1},
+                "fold_scores": [0.1] * 5,
+                "recipe": "E01",
+            }
+        ),
+        encoding="utf-8",
+    )
+    sample_inner = pd.DataFrame(
+        {
+            "patient_id": [1, 2],
+            "image_id": [10, 20],
+            "prediction_id": ["1_L", "2_R"],
+            "inner_fold": [0, 1],
+            "raw_prob": [0.1, 0.2],
+        }
+    )
+    for f in range(5):
+        rel = inner_oof_relpath(f)
+        assert "/" not in rel
+        write_inner_oof_table(stage / rel, sample_inner)
+    contract = build_cv_artifact_contract(
+        n_images=2, n_breasts=1, save_models=False, save_inner_oof=True
+    )
+    validated = validate_artifact_dir(stage, contract, allow_nested=False)
+    assert inner_oof_relpath(0) in validated
+
+    # 2. sigmoid 前の生ロジット有限性検査（±Inf / NaN を拒否）
+    ok = logits_to_probs_checked(torch.tensor([0.0, 2.0, -2.0]), context="test")
+    assert ok.shape == (3,) and np.isfinite(ok).all()
+    for bad_val in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValueError, match="sigmoid 前の生ロジット"):
+            logits_to_probs_checked(torch.tensor([0.0, bad_val]), context="test")
+
+    # 3. --attempt 付き実行の run_id が SelectionPlan に登録されること
+    plan_r2 = plan_for_recipe("E01", run_id="E01-r2", effective_cfg=RECIPES["E01"])
+    assert "E01-r2" in plan_r2.candidates
+    assert plan_r2.configuration is not None and "E01-r2" in plan_r2.configuration
+
+    # 4. 親 run の期待契約を利用側レシピから構築（E04 に E03 を渡すと拒否）
+    def _dummy_rec(rid: str, recipe_key: str) -> ExperimentRecord:
+        return ExperimentRecord(
+            competition_id="rsna-breast-cancer-detection",
+            run_id=rid,
+            metric="pf1",
+            greater_is_better=True,
+            data_version="v1",
+            data_hash="d" * 64,
+            split_version="sgkf_patient_v1",
+            split_hash="s" * 64,
+            seed=42,
+            hypothesis="h",
+            changed_one_thing="c",
+            model=RECIPES[recipe_key].backbone,
+            params=RECIPES[recipe_key].to_dict(),
+            fold_scores=[0.1] * 5,
+            oof_score=0.1,
+            code_version="test",
+        )
+
+    ec_ok = build_expected_parent_contract(
+        consumer_recipe="E04",
+        parent_record=_dummy_rec("E00", "E00"),
+        expected_data_hash="d" * 64,
+        expected_split_hash="s" * 64,
+    )
+    assert ec_ok.data_hash == "d" * 64
+    with pytest.raises(ValueError, match="想定親"):
+        build_expected_parent_contract(
+            consumer_recipe="E04",
+            parent_record=_dummy_rec("E03", "E03"),
+            expected_data_hash="d" * 64,
+            expected_split_hash="s" * 64,
+        )
+
+    # 5. build_winner_cv_source_spec が勝者 CV の source/execution をそのまま復元すること
+    store = RunStore(tmp_path)
+    w_dir = store.runs_dir / "E01"
+    w_dir.mkdir(parents=True)
+    src_doc = {
+        "files": {"uv.lock": "0" * 64},
+        "settings": {"recipe": {"recipe": "E01"}},
+        "import_roots": ["src"],
+        "execution": {"data_hash": "d" * 64, "training": {"recipe": {"recipe": "E01"}}},
+    }
+    (w_dir / "cv_evidence.json").write_text(
+        json.dumps({"source": json.dumps(src_doc)}), encoding="utf-8"
+    )
+    rebuilt = build_winner_cv_source_spec(store, "E01", expected_data_hash="d" * 64)
+    assert rebuilt.files == ("uv.lock",)
+    assert rebuilt.execution is not None and rebuilt.execution.data_hash == "d" * 64
+    with pytest.raises(ValueError, match="data_hash"):
+        build_winner_cv_source_spec(store, "E01", expected_data_hash="e" * 64)

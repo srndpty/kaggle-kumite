@@ -33,7 +33,7 @@ required_invariants = [
 #    旧 7 候補 plan_hash の厳密一致で検証し、final_selection.py / export.py に封印する。
 #    新規 P6 実行は 2 候補計画 (P6A, P6B) に修正済み。
 # 2. e01_legacy_missing_inner_oof_table:
-#    既公開 E01 は内側 3-fold OOF の実データ CSV (threshold/fold_*_inner_oof.csv) を保存していない。
+#    既公開 E01 は内側 3-fold OOF の実データ CSV (threshold_fold_*_inner_oof.csv) を保存していない。
 #    代替保証: E01 の oof_image.npy -> raw_oof_breast.npy の再構成と保存閾値の適用結果
 #    (raw_oof_breast >= ev.threshold -> oof_breast) までを再検証する。
 #    内側 OOF からの閾値再計算には E01-r2 の再実行が必要。新規実行では CSV 保存を必須化済み。

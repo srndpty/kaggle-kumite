@@ -442,8 +442,8 @@ INNER_OOF_COLUMNS = ("patient_id", "image_id", "prediction_id", "inner_fold", "r
 
 
 def inner_oof_relpath(fold: int) -> str:
-    """run 成果物ディレクトリ内の内側 OOF 保存パス（POSIX 相対）を返す。"""
-    return f"threshold/fold_{fold}_inner_oof.csv"
+    """run 成果物ディレクトリ内の内側 OOF 保存パス（CV Gate 互換のフラット名）を返す。"""
+    return f"threshold_fold_{fold}_inner_oof.csv"
 
 
 def write_inner_oof_table(path: Path, inner_oof_df: pd.DataFrame) -> Path:

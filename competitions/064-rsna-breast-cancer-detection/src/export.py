@@ -59,7 +59,6 @@ from inputs import (
     COMPETITION_SLUG,
     DATA_DIR,
     OUTPUTS_DIR,
-    build_source_spec,
     load_verified_tables,
 )
 from metric import aggregate_strict_prediction_id, validate_probabilities
@@ -1446,6 +1445,44 @@ def audit_staged_export(
     }
 
 
+def build_winner_cv_source_spec(
+    cv_store: RunStore, winner_id: str, *, expected_data_hash: str
+) -> SourceSpec:
+    """勝者 CV の `cv_evidence.json` から検証済み `SourceSpec` を再構成する。"""
+    ev_path = cv_store.runs_dir / winner_id / CV_EVIDENCE
+    if not ev_path.is_file():
+        raise FileNotFoundError(f"勝者 CV 証跡が見つかりません: {ev_path}")
+    ev_doc = cast(dict[str, Any], json.loads(ev_path.read_text(encoding="utf-8")))
+    src_raw = ev_doc.get("source")
+    src_obj = json.loads(src_raw) if isinstance(src_raw, str) else src_raw
+    if not isinstance(src_obj, dict):
+        raise ValueError(f"{winner_id}: cv_evidence.json の source が不正です")
+    files_map = src_obj.get("files")
+    exec_obj = src_obj.get("execution")
+    if not isinstance(files_map, dict) or not isinstance(exec_obj, dict):
+        raise ValueError(f"{winner_id}: cv_evidence.json の source.files / execution が不正です")
+    if exec_obj.get("data_hash") != expected_data_hash:
+        raise ValueError(
+            f"{winner_id}: CV 証跡の data_hash が一致しません: "
+            f"{exec_obj.get('data_hash')!r} != {expected_data_hash!r}"
+        )
+    settings_obj = src_obj.get("settings")
+    import_roots_raw = src_obj.get("import_roots") or (
+        "src",
+        "competitions/064-rsna-breast-cancer-detection/src",
+    )
+    return SourceSpec(
+        root=REPO_ROOT,
+        files=tuple(str(k) for k in files_map),
+        settings=cast(dict[str, Any], settings_obj) if isinstance(settings_obj, dict) else {},
+        import_roots=tuple(str(r) for r in import_roots_raw),
+        execution=ExecutionContract(
+            data_hash=str(exec_obj["data_hash"]),
+            training=cast(dict[str, Any], exec_obj["training"]),
+        ),
+    )
+
+
 def _try_publish_official_export(
     *,
     export_id: str,
@@ -1471,14 +1508,7 @@ def _try_publish_official_export(
     receipt = COMPETITION_DIR / (
         P4_RECEIPT_REL if decision.adopted_phase == "p4" else P6_RECEIPT_REL
     )
-    source = build_source_spec(
-        extra_files=EXPORT_CODE_FILES,
-        settings={"export_id": export_id, "winner": winner_id, "weights_run": weights_run},
-        execution=ExecutionContract(
-            data_hash=tables_data_hash,
-            training={"export_id": export_id, "winner": winner_id, "weights_run": weights_run},
-        ),
-    )
+    source = build_winner_cv_source_spec(cv_store, winner_id, expected_data_hash=tables_data_hash)
 
     def _write_actual(stage: Path, rec: Any) -> None:
         if rec.run_id != winner_id:
@@ -1532,6 +1562,7 @@ def _try_publish_official_export(
         write=_write_actual,
         required_outputs=required,
         validate_outputs=lambda _: None,
+        export_files=EXPORT_CODE_FILES,
         artifact_contract=contract,
     )
     audit_export(

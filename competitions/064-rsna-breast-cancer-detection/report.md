@@ -2,7 +2,7 @@
 
 - コンペ URL: https://www.kaggle.com/competitions/rsna-breast-cancer-detection
 - 深さ: **Standard**（P4: 4 実験 + P6: 2 実験 + Baseline `E00` = 計 7 実験）
-- ステータス: **P0〜P6・P8 完了、P7 外部採点待ち（`PENDING`）**（最終更新: 2026-12-19）
+- ステータス: **P0〜P8 完了**（最終更新: 2026-12-19）
 - 作業ブランチ: `feature/comp-064-rsna-breast-cancer-detection`（分岐元: `main`）
 - Quality Gate: **v3**（`quality-gates.toml` 確定、全 7 run が `reserve_cv` / `publish_gated_cv` 通過・`verify_cv_run` 再照合済み）
 
@@ -40,7 +40,7 @@
 | **E03** | E00 | `pos_weight=5.0` | 0.03251 | 0.03251 | 0.50885 | 0.02122 | 0.02329 | 0.02329 | `+0.01057` `[+0.00920, +0.01191]` | — |
 | **E04** | E00 | `mean` → `max` 集約（E00 予測再利用） | 0.02243 | 0.02243 | 0.59492 | 0.02929 | 0.02018 | 0.02018 | `+0.00049` `[+0.00036, +0.00063]` | — |
 | **P6A** | E00 | バックボーン `tf_efficientnetv2_s.in21k_ft_in1k` | 0.08953 | 0.08953 | **0.78036** | **0.16603** | **0.01866** | **0.01866** | `+0.06759` `[+0.05566, +0.07991]` | — |
-| **P6B** | P6A | `mean` → `max` 集約（P6A 予測再利用） | **0.10621** | **0.10621** | 0.77562 | 0.14451 | 0.01950 | 0.01950 | **`+0.08427`** `[+0.07022, +0.09824]` | **最終勝者**（`submit-p6b` v1 提出済み・採点待ち `PENDING`） |
+| **P6B** | P6A | `mean` → `max` 集約（P6A 予測再利用） | **0.10621** | **0.10621** | 0.77562 | 0.14451 | 0.01950 | 0.01950 | **`+0.08427`** `[+0.07022, +0.09824]` | **最終勝者**（**Public `0.12` / Private `0.10`**、`submit-p6b` v1） |
 
 - 段階選定: P4 選定記録（`outputs/selection_p4.json`）を `verify_selection()` で検証し `E01`（`0.04934`）が勝者。事前採用規則（許容差 `0.002` 超で採用）に基づき、P6 勝者 **`P6B`（`0.10621`）** を最終採用（[final_selection.json](final_selection.json)）。
 - **P6A の比較条件（`E00` との差分）**: 実効バッチサイズは双方 `48` に揃えたが、`E00` は `batch_size=48` / accumulation `1` / gradient checkpointing なし、`P6A` は RTX 4090 の 24GB VRAM 制約に合わせて `batch_size=24` / `grad_accum_steps=2` / `grad_checkpointing=True` とした。`tf_efficientnetv2_s` は BatchNorm を使用するためマイクロバッチサイズ差（24 vs 48）を完全には相殺できない。したがって `P6A` は厳密なバックボーン単一因子比較ではなく、**GPU メモリ制約に合わせたバックボーン・学習レシピ比較** として位置付ける。
@@ -56,6 +56,11 @@
 
 ## 4. エラー分析（最終勝者 `P6B`）
 
+- **CV と外部評価（Late Submission）の整合性**:
+  - `P0` ダミー（OOF `0.02091`）→ Public `0.02` / Private `0.02`
+  - `E00` Baseline（OOF `0.02194`、`submit-e00` v3）→ Public `0.02` / Private `0.02`
+  - `P6B` 最終勝者（OOF `0.10621`、`submit-p6b` v1、`shion5/kumite-rsna-064-models-p6b`）→ **Public `0.12` / Private `0.10`**
+  - ローカル 5-fold 患者単位 CV での大幅改善（`0.02194 → 0.10621`、約 4.84 倍）が、隠しテストの Private LB でも `0.02 → 0.10`（5 倍、Kaggle の小数点以下 2 桁丸め範囲内で CV `0.106` と整合）として再現された。外部評価結果による再選定は行っていない。
 - **`site_id` 別**: `site_id=1`（`AUC=0.7926`, `pF1=0.0968`, `PR=0.1224`）は順位性能が高い一方、`site_id=2`（`AUC=0.7485`, `pF1=0.1165`, `PR=0.1691`）は上位精度と pF1 が高い。
 - **`machine_id` 別**: 陽性件数が多い主要 4 機種（`49`: `AUC=0.7747`, `48`: `0.7572`, `21`: `0.7562`, `29`: `0.7372`）はいずれも 0.73〜0.78。一方 `210`（468 乳房）・`197`（8 乳房）は陽性 0 件。
 - **`n_views` 別**: 2 枚 `pF1=0.1047` / 3 枚 `0.1098` / 4 枚 `0.1264` と増加し、5 枚は `0.0774`（陽性 7 件、`AUC=0.8575`）。
@@ -79,4 +84,4 @@
 - **未検証・次期課題**:
   - `P6A`（`tf_efficientnetv2_s`）への内側 3-fold OOF 閾値二値化の適用（計算予算上未検証）。
   - `square` リサイズではなくアスペクト比維持 / 高解像度（1024px+）/ YOLOX ベースの ROI 検出。
-  - `E00` の Late Submission は採点完了（Public `0.02` / Private `0.02`、`submit-e00` v3）。`P6B` の Late Submission 隠しテスト採点は Kaggle 側で約 4 万枚の DICOM デコードを行うため実行中（`PENDING`）。完了後に submission ID・Notebook version・モデルハッシュ・Public / Private スコアを追記する（採点結果による再選定は行わない）。
+  - `E00`（Public `0.02` / Private `0.02`、`submit-e00` v3）および `P6B`（Public `0.12` / Private `0.10`、`submit-p6b` v1）の Late Submission 採点は完了済み（採点結果による再選定は行っていない）。

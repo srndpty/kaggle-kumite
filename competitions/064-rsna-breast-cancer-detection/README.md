@@ -68,7 +68,7 @@ CV run の公開には Quality Gate v3 が必須である。手順は [Quality G
 - [x] P4. 自力の仮説検証（`E01`〜`E04` 実施・全 run `verify_cv_run` 通過。P4 勝者 `E01` OOF pF1 `0.04934`）
 - [x] P5. 上位解法の調査（1 位 `dangnh0611` 公開コード・writeup、2〜3 位の writeup / 検索抜粋を確認）
 - [x] P6. 上位解法の着眼点の再現（`P6A`: `tf_efficientnetv2_s` + `bs=24×accum=2` + grad checkpointing、`P6B`: `max` 集約。最終勝者 `P6B` OOF pF1 `0.10621`）
-- [ ] P7. 最終評価・エラー分析（`final_selection.json`・`analysis/error_analysis_v2.json`・`P6B` Export 監査・提出 Notebook push 完了。`E00` 採点完了 `0.02 / 0.02`、**`P6B` の Late Submission 外部採点待ち `PENDING`**）
+- [x] P7. 最終評価・エラー分析（`final_selection.json`・`analysis/error_analysis_v2.json`・`P6B` Export 監査・Late Submission 採点完了。`E00`: Public `0.02` / Private `0.02`、`P6B`: **Public `0.12` / Private `0.10`**。CV と外部評価の整合性を確認）
 - [x] P8. 知見の保存（[report.md](report.md)、[K087-pf1-scale-vs-discrimination.md](../../knowledge/K087-pf1-scale-vs-discrimination.md)）
 
 ## 仮説
@@ -93,7 +93,7 @@ CV run の公開には Quality Gate v3 が必須である。手順は [Quality G
 | E03 | E00 | 陽性クラス重み付き BCE（`pos_weight=5.0`） | 0.03251 | 0.50885 | — | 棄却（AUC 崩壊） |
 | E04 | E00 | `mean` → `max` 集約（E00 予測を再利用） | 0.02243 | 0.59492 | — | 採用せず |
 | P6A | E00 | `tf_efficientnetv2_s.in21k_ft_in1k`（`bs=24×accum=2` + grad ckpt） | 0.08953 | 0.78036 | — | 大幅改善（注: 非単一因子） |
-| **P6B** | P6A | `mean` → `max` 集約（P6A 予測を再利用） | **0.10621** | 0.77562 | 提出済み（`PENDING`） | **最終勝者** |
+| **P6B** | P6A | `mean` → `max` 集約（P6A 予測を再利用） | **0.10621** | 0.77562 | **Public 0.12 / Private 0.10** | **最終勝者** |
 
 ### P7 補助診断・詳細レポート
 - 定量集計正本（`AnalysisManifest` / `analysis_reproduced`）: [analysis/error_analysis_v2.json](analysis/error_analysis_v2.json)、最終選定証跡: [final_selection.json](final_selection.json)

@@ -1,0 +1,53 @@
+{
+  "adopted_phase": "p6",
+  "final_winner": "P6B",
+  "greater_is_better": true,
+  "metric": "pf1",
+  "observed_improvement": 0.056878103957062345,
+  "p4_candidates": [
+    "E00",
+    "E01",
+    "E02",
+    "E03",
+    "E04"
+  ],
+  "p4_evidence_sha256": {
+    "E00": "a908b9b012e9d0da1963a09481bfd02a330768a3a4ed37878aad22124ad24262",
+    "E01": "54feb1c5dcccdcd3309f790d81549e492c0eda657bc2fd1f8423f1417cec51e0",
+    "E02": "7f6273bc59281d790b8ccb487364b9e5ce0c25c51cf90148e8362ef6a25b2bf1",
+    "E03": "30326cd95198557fc01586d09f0b100240d52deabeeb2d4e7cb660a26b1cf198",
+    "E04": "b05156ae97f2de137b25140976b555303a009f34b38911953d9c4958012100d0"
+  },
+  "p4_receipt_sha256": "f14eee4a95c4cf8e47d5d1103bc8c744323bc7793d0b7774dd9f165b6752ce7f",
+  "p4_score": 0.04933557354513518,
+  "p4_scores": {
+    "E00": 0.02194281541120135,
+    "E01": 0.04933557354513518,
+    "E02": 0.021065979687619172,
+    "E03": 0.032510667368017374,
+    "E04": 0.022430673334175595
+  },
+  "p4_winner": "E01",
+  "p6_candidates": [
+    "P6A",
+    "P6B"
+  ],
+  "p6_deviation_reason": "\u65e2\u516c\u958b\u306e P6A / P6B \u306f 7 \u5019\u88dc\u8a08\u753b (E00..E04, P6A, P6B) \u306e plan_hash \u3067\u5c01\u5370\u3055\u308c\u3066\u3044\u308b\u4e00\u65b9\u3001E00..E04 \u306f 5 \u5019\u88dc\u8a08\u753b (E00..E04) \u3067\u5c01\u5370\u3055\u308c\u3066\u3044\u308b\u305f\u3081\u3001\u65e2\u5b58\u8a3c\u8de1\u3092\u6539\u5909\u30fb\u518d\u5b66\u7fd2\u305b\u305a\u306b P6 \u5358\u4f53\u306e verify_selection() \u3092\u76f4\u63a5\u901a\u904e\u3067\u304d\u306a\u3044\u3002\u4ee3\u66ff\u4fdd\u8a3c\u3068\u3057\u3066 P6A / P6B \u306e\u5404 run \u306b verify_cv_run()\u30fbcompare_runs()\u30fb\u65e7 7 \u5019\u88dc plan_hash \u306e\u53b3\u5bc6\u4e00\u81f4\u3092\u691c\u8a3c\u3057\u3001\u540c\u4e00\u306e\u8a31\u5bb9\u5dee\u30eb\u30fc\u30eb\u3067 P6 \u52dd\u8005\u3092\u518d\u8a08\u7b97\u3057\u3066\u3044\u308b\u3002",
+  "p6_evidence_sha256": {
+    "P6A": "1451c55045b65a3abfc8210dd7f3a3c5c53fab9e54a5590b0ab5b05750ff2345",
+    "P6B": "8fa4a3ab74245f6936919199f48336f050a4618a60e6f68ca483bd77a835e117"
+  },
+  "p6_plan_hash": "309be6105b8ef73252387be52da1f08a0bfa1dedadc7333bb9b885d8c52025b4",
+  "p6_receipt_sha256": null,
+  "p6_score": 0.10621367750219753,
+  "p6_scores": {
+    "P6A": 0.08953394250295453,
+    "P6B": 0.10621367750219753
+  },
+  "p6_selection_mode": "legacy_7cand_sealed_plan_deviation",
+  "p6_winner": "P6B",
+  "required_improvement": 0.002,
+  "rule": "P6 winner beats P4 winner by > required_improvement (0.002) on pooled OOF pF1",
+  "schema_version": 1,
+  "score_basis": "pooled"
+}

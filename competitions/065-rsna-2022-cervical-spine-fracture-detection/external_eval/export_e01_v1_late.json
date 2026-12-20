@@ -1,0 +1,41 @@
+{
+  "receipt_version": 1,
+  "export_id": "export_e01_v1",
+  "final_winner": "E01",
+  "adopted_phase": "p4",
+  "final_selection_sha256": "92b1c62ef411e775c6e9286ecfa69c52293345fc2bc5989f686a0044229c05b2",
+  "adopted_selection_sha256": "aebb8bc1f79d58fbd1da93171692d90587c32f4c2aae3e9144b05e6d889ff803",
+  "export_audit_level": "semantic_reverified",
+  "export_evidence_sha256": "ca25320e1fdc3e504d89d31cefb459612c39954fa00f1d4824946f42d58d91fa",
+  "export_notebook_sha256": "d6e43657f832b3700db8b9fc7b24be467c0e4fb576270afb98f96623397d5e91",
+  "export_kernel_metadata_sha256": "b83e33c2ab59e4024a5a8f4923f7cfc8bc4ebf6a40006fcdc3090bc6a96b49cc",
+  "canonical_weights_run": "E00",
+  "canonical_model_sha256": {
+    "model_fold_0.pt": "acc91b7683a6d6ae77cf6b6ec109c3423363c981f9792647fe01b483ceaf3a4f",
+    "model_fold_1.pt": "7e8b0c7a42fc463ce9d962c5dd96567d47e0de0fd84320368b9fe62dcb3150f1",
+    "model_fold_2.pt": "d66b7e87e0751eff306bab67e69ed9b8712dce5d678dfe837c239e4e02ca210b",
+    "model_fold_3.pt": "68a29824e8d1396bf52e5aded4f593e5b9a47c59b2b5fdc66420dd831e82915d",
+    "model_fold_4.pt": "d72d8cb0387cfec869c45f0c6e437ee7aea1ec7ab916b4d1d5e934688419ab4a"
+  },
+  "kaggle": {
+    "kernel_ref": "shion5/kumite-rsna-cspine-065-submit-e01-export-e01-v1",
+    "kernel_id_no": 153493826,
+    "kernel_version": 1,
+    "script_version_id": "385340952",
+    "metadata_id_in_export": "shion5/kumite-rsna-cspine-065-submit-export-e01-v1",
+    "pulled_notebook_sha256": "23fa2ecf30d2b0775f291dda902e9e53d56c55aa81e79c212db65ec4de06cb47",
+    "notebook_cell_sources_sha256": "7f3ce1c076baca41cffe522d8b0889ec256ee4f96f8e74b0c86f6c53cfd2bfd2",
+    "kernel_log_sha256": "66ccba6318f15257bec51456b957e2adb578b658d0161e9fbf368a52601b4e77",
+    "kernel_log_target_mode": "public_commit",
+    "model_dataset_ref": "shion5/kumite-rsna-cspine-065-models-e00",
+    "model_dataset_version": 1,
+    "submission_ref": "60149770",
+    "submission_status": "COMPLETE",
+    "submitted_at": "2026-12-20 05:31:36",
+    "public_score": 0.5243,
+    "private_score": 0.5817,
+    "observation_sha256": "c69bd9cbec175721b9205bae9538dc5e3b839ebbc54e353567bf767bafe2a25a",
+    "observed_at": "2026-12-20T11:47:41+00:00"
+  },
+  "verification_scope": "ローカル側（最終採用記録・選定・export 監査・正本チェックポイント・Notebook 埋め込みハッシュ）は再検証する。Kaggle 側は API の観測値で、Submission URL の scriptVersionId・取り直した Notebook のセル一致・実行ログ・Dataset 参照と更新時刻の整合までを照合する。Kaggle 上のモデルファイル自体はNotebook がロード時に埋め込みハッシュで照合して実行を完了したことで間接的に確認する。"
+}

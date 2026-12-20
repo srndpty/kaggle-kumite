@@ -102,7 +102,7 @@
 | [K065](K065-expert-vote-distributions.md) | 仮説 | #089 で専門家の投票分布を学習すると患者単位 OOF KL が0.966666 → 0.902361 |
 | [K066](K066-empty-image-gating.md) | 仮説 | #073 で船有無ゲートは空画像の誤検出を減らしたが、小型船の一致も減った |
 | [K067](K067-bio-decoding-and-span-recall.md) | 仮説 | #051 で BIO 制約は誤分割を減らした一方、区間 macro F1 は0.030258から0.008357に低下 |
-| [K068](K068-adjacent-mri-slices.md) | 仮説 | #080 で隣接スライスは陽性の Dice を改善し、空スライスの誤検出を増やした |
+| [K068](K068-adjacent-mri-slices.md) | 仮説 | #080 で隣接スライスは陽性の Dice を改善し、空スライスの誤検出を増やした。#065 の疎サンプリング CT（約 5 枚間隔の近傍）では分類 LogLoss +0.0077 と悪化 |
 | [K069](K069-cross-fold-auc-pairs.md) | 仮説 | #088 で fold 内と fold 間の正負ペアを分解すると順位性能の差が見えた |
 | [K070](K070-fixed-steps-recording-exposure.md) | 仮説 | #088 では固定1,000更新で短い録音の8.08%を抽出した |
 | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
@@ -116,7 +116,7 @@
 | [K080](K080-sed-temporal-attention-weak-audio.md) | 仮説 | #087 BirdCLEF 2023 で GlobalAvgPool（`E00` 0.389962 / 通常 AP 0.180976）を SED 時間アテンションヘッド（`E07`）へ単独置換すると OOF padded cMAP5 `0.487513`（`+0.097551`）・通常 AP `0.287235`（`+0.106259`）、Late Private `0.66235`（ダミー比 `+0.06017`） |
 | [K081](K081-one-frame-carry-false-positives.md) | 仮説 | 同じ検出への 1 フレーム補完で FN は 203 件減ったが FP は 6,372 件増え、プールした F2 は 0.013355 低下。動画別では効果の方向が分かれた |
 | [K082](K082-roi-nms-and-reader-overlap.md) | 仮説 | #075 で固定 ROI 候補の NMS 強化は主代理 mAP を +0.008325、旧正解では −0.018298。重複 FP と近接病変 recall はともに減少 |
-| [K083](K083-class-weighted-logloss-optimal-prediction.md) | 仮説 | クラス重み付き LogLoss では p ∝ w·q が最適。#067 で推論後の補正だけで OOF −0.0895、重み付き CE で −0.0825（両者の差は区間が 0 をまたぐ） |
+| [K083](K083-class-weighted-logloss-optimal-prediction.md) | 再現 | クラス重み付き LogLoss では p ∝ w·q が最適。#067 で推論後の補正だけで OOF −0.0895、重み付き CE で −0.0825。#065 で補正 −0.0512・重み付き BCE −0.0439（Late Private も改善）。ただし症例単位の正規化では補正の利得が −0.0005 に縮む |
 | [K084](K084-learned-localizer-crop-by-condition.md) | 仮説 | 学習した局所化器での切り出しは、#067 の外側陥凹で −0.105 改善、椎間孔で +0.068 悪化。全体 −0.0131 は区間が 0 をまたぐ |
 | [K085](K085-low-rank-target-basis-blend.md) | 仮説 | #095 の高次元多出力回帰で fold 別ターゲット低ランク基底をブロック結合すると原空間ブレンドと数学的に厳密一致し省容量で再採点可能（固定等重みは `E05` −0.000499、`S02` +0.000490 を観測） |
 | [K086](K086-alibi-conv2d-squeezeformer-length-extrapolation.md) | 仮説 | #097 の RNA 位置別予測で RoPE 系レシピ (`E04`) は Length-OOD A で +0.0132 劣化を観測。ALiBi + 2D ConvNet 対合バイアス (`S01`) + Squeezeformer DW-Conv (`S02`) で主 CV 0.162821（`−0.01631` vs `E00`）・Length-OOD A 0.169108・Late Private `0.16478`（`−0.01876`）へ改善 |

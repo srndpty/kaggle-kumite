@@ -1,0 +1,28 @@
+# #065 RSNA 2022 Cervical Spine Fracture Detection の Quality Gate v3 契約（P2 で確定）。
+# - 生 DICOM（約350GB）は Kaggle Notebook（方式A）で症例あたり等間隔 K スライスの決定論的
+#   tar シャード（骨ウィンドウ適用済みグレースケール JPEG）へ縮小し、ローカルでは
+#   DerivedAssetStore 管理の派生キャッシュのみを保持する。
+# - 公式指標は 8 ターゲット（patient_overall, C1..C7）の Weighted Multi-Label Logarithmic Loss
+#   （重み: C1..C7 陰性 1 / 陽性 2、patient_overall 陰性 7 / 陽性 14）。
+# - Code Competition のため、ローカル推論経路と Kaggle 提出 Notebook 経路のパリティを検査する。
+
+version = 3
+
+[v3]
+task_family = "vision_multilabel_3d_ct"
+uses_external_assets = true
+uses_pretrained_model = true
+uses_derived_cache = true
+has_postprocessing = true
+has_dual_execution_path = true
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = [
+    "study_group_disjoint",
+    "derived_study_coverage_complete",
+    "slice_order_deterministic",
+    "raw_logit_finite",
+    "probability_bounded",
+    "submission_id_alignment",
+]

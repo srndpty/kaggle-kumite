@@ -1,0 +1,16 @@
+{
+  "P6A": {
+    "calibrate_k083": true,
+    "changed_one_thing": "E01 構成 (E00 学習 + K083 補正) のスライス集約を mean -> biGRU + attention に変更",
+    "hypothesis": "P5 (上位 1〜3 位に共通): スライス特徴を平均せず biGRU + attention の系列モデルで集約すると、頭尾方向の位置関係を使えて P4 勝者 (E01 構成) より OOF が改善する",
+    "pool_mode": "bigru",
+    "recipe": "P6A"
+  },
+  "P6B": {
+    "calibrate_k083": true,
+    "changed_one_thing": "E01 構成 (E00 学習 + K083 補正) の入力スライス数を 32 -> 64 に変更",
+    "hypothesis": "P5 (上位解法は症例あたり 96〜105 スライス): 入力スライス数を 32 から 64 (キャッシュ全枚) に増やすと小さな骨折の見落としが減り、P4 勝者 (E01 構成) より OOF が改善する",
+    "recipe": "P6B",
+    "seq_len": 64
+  }
+}

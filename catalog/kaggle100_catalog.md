@@ -8,15 +8,20 @@
 
 **Late Submission事前確認**: ①公式OverviewにLate Submission表示 ②Rules承諾後にDataが読める ③正しい提出方法（File/Code/推論API）を確認 ④最小baselineでスコアが返る ⑤ダメなら評価用独立holdoutを固定して代替コンペへ回す。特に2020年頃以前のKernels-onlyや現在の推論APIでは挙動差の可能性がある。
 
-**大容量データの扱い**（2026-12-15 決定）: 生データが数百GB規模のコンペ（038/039/064/065/066）は、Kaggle Notebook で縮小した派生データだけを手元に置いて進める。Late Submission が閉じた 027/029/030/063 は差し替える。詳細と残作業は [大容量データコンペの進め方](../docs/large-data-strategy.md)。
+**大容量データの扱い**（2026-12-15 決定）: 生データが数百GB規模のコンペ（064/065/066）は、Kaggle Notebook で縮小した派生データだけを手元に置いて進める。Late Submission が閉じた 027/028/029/030/032/038/039/063 は 2026-12-21 に差し替えた。詳細と残作業は [大容量データコンペの進め方](../docs/large-data-strategy.md)。
 
 **Late Submission 確認メモ（後回し記録）**:
-- `#030 G-Research Crypto Forecasting`（2026-12-12 ユーザー確認）: Late Submission closed のためスキップする。
 - `#027 Jane Street Market Prediction`（2026-12-09 確認）: 公式ページ上の「Late Submission」ボタンが disabled（Late Submission closed）となっており、Private 検証ができないため一旦後回しとする。
 - `#029 Ubiquant Market Prediction`（2026-12-10 確認）: 公式ページで Late Submission closed を確認。Kaggle の隠しテストで採点できないためスキップする。
 - `#030 G-Research Crypto Forecasting`（2026-12-12 ユーザー確認）: Late Submission closed のためスキップする。
 - `#063 RSNA Intracranial Hemorrhage Detection`（2026-12-10 確認）: 公式ページの未ログイン表示で「Late Submission」ボタンが無効。認証済み Kaggle CLI のデータ一覧は空で、Stage 2 のサンプル提出 CSV の取得は HTTP 404 だった。ダミー提出による採点確認ができなかったため後回しとする。
 - `#075 VinBigData Chest X-ray Abnormalities Detection`（2026-12-12 確認）: Kaggle CLI のデータ一覧取得が DNS 名前解決エラーで失敗。公式サンプル CSV の取得とダミー提出による採点は未確認。
+- **一括確認と差し替え（2026-12-21）**: 未着手の候補を Kaggle API で確認した（`competitions_list` の `submissions_disabled` と `competition_list_files`）。
+  - 提出不可（`submissions_disabled=True`）: 旧 #027 Jane Street Market Prediction、旧 #028 Jane Street Real-Time Market Data Forecasting、旧 #029 Ubiquant Market Prediction（データは `readme.txt` のみ）、旧 #030 G-Research Crypto Forecasting、旧 #032 MITSUI&CO. Commodity Prediction Challenge、旧 #038 Google Landmark Retrieval 2020、旧 #039 Google Landmark Recognition 2020。
+  - 旧 #063 RSNA Intracranial Hemorrhage Detection は `submissions_disabled=False` だが、データ一覧は 0 件のまま（上の 2026-12-10 のメモと同じ）。取り組めないので差し替えた。
+  - 差し替え先 8 件（新 #027〜#030・#032・#038・#039・#063）は、どれも賞金付きで `submissions_disabled=False`、データ一覧が 1 件以上返ることを確認した。条件は [大容量データコンペの進め方](../docs/large-data-strategy.md) に従い 30GB 程度以内とした。ダミー提出による採点は各コンペの P0 で確認する。
+  - #066 は提出可でデータ一覧も返る。
+  - `#018 2019 Data Science Bowl` は `submissions_disabled=False` だが、データ一覧は 0 件で、`sample_submission.csv` の取得は HTTP 404 だった（旧 #063 と同じ症状）。次の差し替え候補とする（今回は差し替えていない）。
 
 
 ## A. 表形式・ビジネス予測（18）
@@ -54,12 +59,12 @@
 | 024 | [Recruit Restaurant Visitor Forecasting](https://www.kaggle.com/competitions/recruit-restaurant-visitor-forecasting) | 予約・来店・休日の系列結合 | 3 | M |
 | 025 | [Optiver Realized Volatility Prediction](https://www.kaggle.com/competitions/optiver-realized-volatility-prediction) | 板情報・秒単位の特徴量・RV | 4 | L |
 | 026 | [Optiver - Trading at the Close](https://www.kaggle.com/competitions/optiver-trading-at-the-close) | オンライン推論API・時系列検証 | 5 | L |
-| 027 | [Jane Street Market Prediction](https://www.kaggle.com/competitions/jane-street-market-prediction) | 期待効用・重み付き目的関数 | 5 | L |
-| 028 | [Jane Street Real-Time Market Data Forecasting](https://www.kaggle.com/competitions/jane-street-real-time-market-data-forecasting) | 非定常分布・遅延ラベル・オンラインAPI | 5 | XL |
-| 029 | [Ubiquant Market Prediction](https://www.kaggle.com/competitions/ubiquant-market-prediction) | 金融の分布変化・相関係数最適化 | 5 | L |
-| 030 | [G-Research Crypto Forecasting](https://www.kaggle.com/competitions/g-research-crypto-forecasting) | 暗号資産・時系列評価API・ドリフト | 5 | L |
+| 027 | [DRW - Crypto Market Prediction](https://www.kaggle.com/competitions/drw-crypto-market-prediction) | 匿名特徴・Pearson相関の最適化・時期による変化 | 4 | M |
+| 028 | [Web Traffic Time Series Forecasting](https://www.kaggle.com/competitions/web-traffic-time-series-forecasting) | 大量の系列・SMAPE・中央値系の予測 | 3 | M |
+| 029 | [Google Brain - Ventilator Pressure Prediction](https://www.kaggle.com/competitions/ventilator-pressure-prediction) | 呼吸の系列回帰・MAE・呼気区間の除外 | 4 | M |
+| 030 | [Grupo Bimbo Inventory Demand](https://www.kaggle.com/competitions/grupo-bimbo-inventory-demand) | 週次の需要・RMSLE・ラグ特徴 | 3 | L |
 | 031 | [LANL Earthquake Prediction](https://www.kaggle.com/competitions/LANL-Earthquake-Prediction) | 信号窓の統計量・時系列リーク防止 | 4 | L |
-| 032 | [MITSUI&CO. Commodity Prediction Challenge](https://www.kaggle.com/competitions/mitsui-commodity-prediction-challenge) | コモディティ・時系列安定性・ラグ制約 | 5 | XL |
+| 032 | [Santander Value Prediction Challenge](https://www.kaggle.com/competitions/santander-value-prediction-challenge) | 小標本・高次元・RMSLE・列に隠れた時系列 | 3 | S |
 
 ## C. 推薦・検索・ランキング（8）
 
@@ -70,8 +75,8 @@
 | 035 | [WSDM - KKBox's Music Recommendation Challenge](https://www.kaggle.com/competitions/kkbox-music-recommendation-challenge) | ユーザー×楽曲CTRと負例生成 | 3 | M |
 | 036 | [WSDM - KKBox's Churn Prediction Challenge](https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge) | 解約予測・契約更新系列 | 3 | M |
 | 037 | [Shopee - Price Match Guarantee](https://www.kaggle.com/competitions/shopee-product-matching) | 画像＋文書の埋め込み・類似検索 | 4 | L |
-| 038 | [Google Landmark Retrieval 2020](https://www.kaggle.com/competitions/landmark-retrieval-2020) | Metric Learning・近傍検索・mAP | 5 | XL |
-| 039 | [Google Landmark Recognition 2020](https://www.kaggle.com/competitions/landmark-recognition-2020) | 大規模分類・未知クラス拒否 | 5 | XL |
+| 038 | [Humpback Whale Identification](https://www.kaggle.com/competitions/humpback-whale-identification) | 距離学習・MAP@5・未知個体の拒否 | 4 | M |
+| 039 | [Quick, Draw! Doodle Recognition Challenge](https://www.kaggle.com/competitions/quickdraw-doodle-recognition) | 340クラスの大規模分類・MAP@3・ストローク表現 | 4 | L |
 | 040 | [OTTO – Multi-Objective Recommender System](https://www.kaggle.com/competitions/otto-recommender-system) | セッション推薦・Recall@Kと複数目的 | 5 | XL |
 
 ## D. NLP・LLM（18）
@@ -105,7 +110,7 @@
 | 060 | [State Farm Distracted Driver Detection](https://www.kaggle.com/competitions/state-farm-distracted-driver-detection) | 運転手単位GroupCVと見かけの高精度 | 3 | M |
 | 061 | [Planet: Understanding the Amazon from Space](https://www.kaggle.com/competitions/planet-understanding-the-amazon-from-space) | 衛星画像の多ラベル分類・F2閾値 | 3 | M |
 | 062 | [RSNA Pneumonia Detection Challenge](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge) | 医療画像物体検出・bboxとmAP | 4 | L |
-| 063 | [RSNA Intracranial Hemorrhage Detection](https://www.kaggle.com/competitions/rsna-intracranial-hemorrhage-detection) | CT多ラベル・患者単位CV | 4 | L |
+| 063 | [RANZCR CLiP - Catheter and Line Position Challenge](https://www.kaggle.com/competitions/ranzcr-clip-catheter-line-classification) | 胸部X線の多ラベル・患者単位CV・AUC | 4 | M |
 | 064 | [RSNA Breast Cancer Detection](https://www.kaggle.com/competitions/rsna-breast-cancer-detection) | 高解像度画像・強い不均衡 | 5 | XL |
 | 065 | [RSNA 2022 Cervical Spine Fracture Detection](https://www.kaggle.com/competitions/rsna-2022-cervical-spine-fracture-detection) | 3D CT・スライス集約 | 5 | XL |
 | 066 | [RSNA 2023 Abdominal Trauma Detection](https://www.kaggle.com/competitions/rsna-2023-abdominal-trauma-detection) | CT系列・患者レベル評価 | 5 | XL |

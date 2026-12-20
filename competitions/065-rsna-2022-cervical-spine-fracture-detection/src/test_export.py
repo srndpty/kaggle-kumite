@@ -7,6 +7,7 @@ Notebook 生成 → 生成済み .ipynb のコア部を独立名前空間で実�
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -275,15 +276,25 @@ def test_max_ratio_rejects_nan_shape_mismatch_and_scalar_broadcast() -> None:
         _max_ratio(good + 1.0, good, rtol=0.0, atol=0.0)
 
 
+PUBLIC_TEST_CSV_BYTES = (
+    b"row_id,StudyInstanceUID,prediction_type\n"
+    b"1.2.826.0.1.3680043.10197_C1,1.2.826.0.1.3680043.10197,C1\n"
+    b"1.2.826.0.1.3680043.10454_C1,1.2.826.0.1.3680043.10454,C1\n"
+    b"1.2.826.0.1.3680043.10690_C1,1.2.826.0.1.3680043.10690,C1\n"
+)
+
+
 def test_notebook_inference_targets_scoring_public_and_rejections(
     setup: dict[str, object], tmp_path: Path
 ) -> None:
     from export import load_notebook_core
-    from inputs import DATA_DIR
+    from inputs import TEST_CSV_SHA256
 
     resolve = load_notebook_core(Path(str(setup["nb"])))["resolve_inference_targets"]
-    public_test = (DATA_DIR / "test.csv").read_bytes()  # 既知の公開版 test.csv（SHA-256 固定）
-    test_df = pd.read_csv(DATA_DIR / "test.csv")
+    # 既知の公開版 test.csv（214 バイト）。data/ のない CI でも同じ条件で検査するため埋め込む
+    public_test = PUBLIC_TEST_CSV_BYTES
+    assert hashlib.sha256(public_test).hexdigest() == TEST_CSV_SHA256
+    test_df = pd.read_csv(io.BytesIO(public_test))
     sids = list(dict.fromkeys(test_df["StudyInstanceUID"].astype(str)))
 
     def make(root: Path, dirs: list[str], test_bytes: bytes) -> Path:

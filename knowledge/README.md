@@ -46,7 +46,7 @@
 | [K010](K010-map-rare-days-to-common-days.md) | 仮説 | 祝日のような少数の特殊な日は、土曜などの普通の日に対応付けると学べる |
 | [K011](K011-group-split-vs-random-split.md) | 条件付き | State Farmのランダム分割は19〜30倍楽観的。SpeechではAccuracyがグループ0.8563・ランダム0.7154と逆方向で、差の大きさ・方向は条件依存 |
 | [K012](K012-test-neighbour-averaging.md) | 仮説 | test の中の近傍と予測を平均すると logloss が下がる（State Farm Private -0.050）。OOF では効果を 2 倍に見積もる |
-| [K013](K013-categorical-splits-vs-numeric.md) | 仮説 | 名義カテゴリの数値扱いがLightGBMのカテゴリ分割より良かった（Porto Seguro、3 seed平均Gini +0.016054） |
+| [K013](K013-categorical-splits-vs-numeric.md) | 仮説 | 名義カテゴリの数値扱いがLightGBMのカテゴリ分割より良かった（Porto Seguro、3 seed平均Gini +0.016054）。#029 の BiLSTM でも物理量の R・C は数値の方が one-hot より良い（MAE −0.0023） |
 | [K014](K014-ranking-vs-probabilities.md) | 再現 | 順位と確率を分けて評価する。Porto Seguroの重み付けは両方悪化、JigsawではAUC改善でもLogLossは約2倍へ悪化 |
 | [K015](K015-feature-group-ablation.md) | 条件付き | 特徴群の除外で Porto Seguro の Gini と MoA の Log Loss は改善。Mercedes-Benz では R² が悪化 |
 | [K016](K016-character-features-in-text.md) | 再現 | 文字3〜5-gram 追加で #041 の macro AUC が約 +0.0052、#048 の範囲抽出の Jaccard が +0.00707、#042 の属性別 AUC を含む合成スコアが +0.01954 |
@@ -64,7 +64,7 @@
 | [K028](K028-evaluate-all-hierarchy-levels.md) | 再現 | #021 の点予測と #022 の分位点予測で、商品×店舗の損失と12階層平均の順位が逆転した |
 | [K029](K029-round-count-quantiles.md) | 仮説 | #022 の商品×店舗で分位点を丸めると WSPL が 0.30587 → 0.29824、50%区間の被覆率が 58.13% → 73.22% |
 | [K030](K030-missing-value-ablation.md) | 仮説 | #010 の数値欠損処理と #023 の気象欠測フラグで明確な改善なし |
-| [K031](K031-absolute-loss-for-mae.md) | 仮説 | #014 の時系列 CV で LightGBM の学習損失を二乗誤差から絶対誤差に変えると MAE が 0.07284 → 0.06913 |
+| [K031](K031-absolute-loss-for-mae.md) | 仮説 | #014 の時系列 CV で LightGBM の学習損失を二乗誤差から絶対誤差に変えると MAE が 0.07284 → 0.06913。#029 では逆に L2 が −0.0211 良い（反復回数の上限に到達、収束差と未分離） |
 | [K032](K032-class-weighting-and-per-class-recall.md) | 条件付き | #059 でクラス頻度の逆平方根を損失に掛けると Accuracy +0.02383（クラス別効果は混在）。#087 の 264 種音響認識では逆平方根サンプラーで希少種 AP +0.00759 の一方、頻出種 AP −0.00934 で全体 padded cMAP5 −0.00632 |
 | [K033](K033-shrink-probabilities-to-label-priors.md) | 仮説 | MoA で個別確率をラベルの出現率へ 10% 縮小すると、希少ラベル帯の OOF Log Loss が 0.005034 → 0.004564 |
 | [K034](K034-nms-threshold-for-dense-detection.md) | 再現 | 抑制幅を変えると誤検出と見逃しが逆方向に変わった。#062・#074 は空間、#090 は時間方向で確認 |
@@ -122,3 +122,8 @@
 | [K086](K086-alibi-conv2d-squeezeformer-length-extrapolation.md) | 仮説 | #097 の RNA 位置別予測で RoPE 系レシピ (`E04`) は Length-OOD A で +0.0132 劣化を観測。ALiBi + 2D ConvNet 対合バイアス (`S01`) + Squeezeformer DW-Conv (`S02`) で主 CV 0.162821（`−0.01631` vs `E00`）・Length-OOD A 0.169108・Late Private `0.16478`（`−0.01876`）へ改善 |
 | [K088](K088-correlation-cluster-medoids-under-drift.md) | 仮説 | #027 で相関クラスタの代表列（750→約105列）に絞ると、fold 平均は −0.0010 で同程度、最悪 fold +0.0167、分析用提出の Private +0.0107 |
 | [K089](K089-pearson-loss-mix-for-correlation-metric.md) | 仮説 | #027 の MLP で損失を 0.6 MSE + 0.4 (1 − Pearson) にしても fold 平均 −0.0022（区間は 0 をまたぐ）。MLP 自体が LightGBM より大きく弱い条件 |
+| [K090](K090-masked-loss-by-model-family.md) | 仮説 | 採点区間（吸気）だけに損失を入れると、#029 の行単位 LightGBM は MAE −0.0247、BiLSTM は +0.0048 と向きが逆 |
+| [K091](K091-sequence-model-vs-row-gbdt-for-history-dependence.md) | 仮説 | 入力の履歴で出力が決まる #029 で、同じ特徴の BiLSTM が行単位 LightGBM より MAE −0.433（0.630 → 0.197） |
+| [K092](K092-snap-to-discrete-target-grid.md) | 仮説 | 目標値が等間隔格子に乗る #029 で、予測を格子へ丸めると誤差が間隔の 2.8 倍でも MAE −0.0014〜−0.0015（2 モデルで同じ向き） |
+| [K093](K093-invert-known-controller-on-grid.md) | 仮説 | #029 で P 制御の式が格子に厳密に乗る breath（採点時刻の 1.5%）を照合値で置き換えると MAE −0.0054 |
+| [K094](K094-multitask-target-differences-for-sequences.md) | 仮説 | #029 の BiLSTM に pressure の 1〜4 時刻差分も予測させる多タスク L1 損失で MAE −0.0183 |

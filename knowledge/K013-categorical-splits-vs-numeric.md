@@ -13,13 +13,15 @@ Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold�
 
 #008 の LightGBM ではカテゴリ分割を使った基準に対し、頻度追加で fold 平均 AUC が −0.00081、希少既知値の集約で +0.00011、未知値数の追加で +0.00010 だった。定義ファイルの版を進める3分割で測り、後者2つは事前登録した同点幅 0.0005 に収まった。分割に使った版列を除く7列に未知値がある行では、基準の pooled AUC が 0.71587、未知値がない行では 0.72497 だった。辞書・頻度は各 fold の抽出学習行から作り、版番号を端末の取得順の代理として使った。
 
+#029 Ventilator の BiLSTM（木モデルではない）で、R（5/20/50）と C（10/20/50）を数値の 2 列から one-hot の 6 列に変えると、pooled OOF masked MAE が 0.19694 から 0.19925 に悪化した（+0.00231、breath 単位 bootstrap の 95% 区間 [+0.00059, +0.00394]）。R・C は物理量（抵抗・コンプライアンス）で、値の大小に意味がある。1 位・3 位の解法は one-hot を使っていたが、Mixup や別の構造と組み合わせており、条件は揃っていない。
+
 ## 適用条件
 
 匿名テーブル57特徴、陽性率3.64%、層化5分割、31葉、learning_rate=0.05、AUC early stoppingという今回の設定。カテゴリ方式以外を固定した。カテゴリ辞書は学習fold内だけで作った。
 
 ## 未検証
 
-原因が正則化・カテゴリ分割の実装・データ内の順序のどれかは不明。意味ある順序が存在すると証明したわけではない。one-hot、他モデル、カテゴリ数の違いは未検証。3 seedは同じデータの再分割で、独立データでの再現ではない。
+原因が正則化・カテゴリ分割の実装・データ内の順序のどれかは不明。意味ある順序が存在すると証明したわけではない。他モデル、カテゴリ数の違いは未検証（one-hot と系列 NN は #029 で 1 件）。#029 のカテゴリは物理量で、値の大小に意味がある点が匿名カテゴリと違う。3 seedは同じデータの再分割で、独立データでの再現ではない。
 
 ## 次の検証機会
 
@@ -31,3 +33,4 @@ Porto Seguro の LightGBM で、カテゴリ列を数値として使うとfold�
 |---|---|---|
 | [002 Porto Seguro](../competitions/002-porto-seguro-safe-driver-prediction/README.md) | E01/E04、各-s43/-s44 | fold平均Gini差の3 seed平均+0.016054 |
 | [008 Microsoft Malware Prediction](../competitions/008-microsoft-malware-prediction/report.md) | E00–E03、S00/S01 | 頻度追加 −0.00081、希少値集約 +0.00011、未知値数 +0.00010 |
+| [#029 Ventilator](../competitions/029-ventilator-pressure-prediction/report.md) | P00 → P01（BiLSTM、数値 → one-hot） | pooled OOF masked MAE +0.00231（数値の方が良い） |

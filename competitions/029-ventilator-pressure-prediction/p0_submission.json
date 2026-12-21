@@ -1,0 +1,14 @@
+{
+  "purpose": "P0 ダミー提出（公式 sample_submission.csv をそのまま提出し、採点されることの確認）",
+  "competition": "ventilator-pressure-prediction",
+  "submission_ref": 60198139,
+  "submitted_at_utc": "2026-12-21T03:44:25.897Z",
+  "description": "P0 dummy: official sample_submission",
+  "status": "COMPLETE",
+  "public_score": 17.6501,
+  "private_score": 17.6387,
+  "file_name": "sample_submission.csv",
+  "file_bytes": 39128908,
+  "file_sha256": "11c3a25ff7f183b0a0d7ce22d4f994a5022419a15e49a72aed905ad9643914dd",
+  "source": "Kaggle API competition_submissions（2026-12-21 取得）"
+}

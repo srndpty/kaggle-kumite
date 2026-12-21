@@ -1,0 +1,34 @@
+# #029 Ventilator Pressure の Quality Gate v3 契約。P2 で、このコンペの実験設計に合わせて確定した。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# breath（80 時刻）単位の系列回帰。入力は R・C・time_step・u_in・u_out、予測は各時刻の pressure。
+task_family = "time_series"
+# Kaggle の公式配布物（train.csv / test.csv / sample_submission.csv）だけを使う。
+uses_external_assets = false
+# 事前学習済みの重みは使わない（GBDT と初期値から学習する系列モデルのみ）。
+uses_pretrained_model = false
+# 原本の CSV を毎回読み、ハッシュを照合する。永続的な派生キャッシュは作らない。
+uses_derived_cache = false
+# H3 で予測を pressure の格子へ丸める。丸める前に生予測を pre_postprocess 境界で検査する
+# （postprocess.check_raw_predictions）。格子は fold の学習 breath の pressure だけで決める。
+has_postprocessing = true
+# ローカルで学習・推論した CSV を提出する。別の推論経路は持たない。
+has_dual_execution_path = false
+# P0 で公式 Late Submission の採点を確認済み（sample_submission: Public 17.6501 / Private 17.6387）。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# split_breath_group_disjoint: 分割が正規の breath 単位層化 5-fold と一致し、breath が割れない。
+# feature_label_independence: pressure を変えても特徴量が変わらない。
+# feature_breath_locality: ある breath の特徴量が他の breath の入力に依存しない。
+# train_state_validation_independence: 学習 breath 以外の入力と pressure を壊しても、
+#   学習側の状態（特徴行列・標準化・格子・内側 holdout）が変わらない。
+required_invariants = [
+  "split_breath_group_disjoint",
+  "feature_label_independence",
+  "feature_breath_locality",
+  "train_state_validation_independence",
+]

@@ -1,0 +1,93 @@
+# #029 P3〜P4 の事前計画。学習を始める前に固定した（2026-12-21）。
+#
+# 選定の指標は pooled OOF masked MAE（全採点時刻を等しく重み付け。小さいほど良い）。
+# candidates の順は「構成の単純さ」の順（GBDT < 系列モデル、全時刻 < 吸気だけ、後処理なし < あり）。
+# pooled MAE の差が tolerance 以下なら、順で前の候補を採る。tolerance 0.002 は格子間隔 0.0703 の約 3%。
+#
+# 比較（1 回に 1 つだけ変える）:
+#   E00 vs E01: H1（GBDT で損失を吸気区間だけにする）
+#   E01 vs E02: H4（L1 vs L2、吸気だけの GBDT）
+#   E00 vs E03: H2（全時刻 L1 で GBDT vs BiLSTM）
+#   E03 vs E04: H1（系列モデルで損失を吸気区間だけにする）
+#   E01 vs E04: H2（吸気だけ L1 で GBDT vs BiLSTM）
+#   E05 vs 親:  H3（同じ生予測に格子への丸めを足す。再学習しない）
+# E05 の親は、結果を見る前に決めた規則 best_pooled で選ぶ（E00〜E04 のうち pooled MAE 最小の run）。
+
+split_version = "breath-rc-strat5-s42-v1"
+metric = "masked_mae"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.002
+candidates = ["E00", "E01", "E02", "E03", "E04", "E05"]
+
+[common]
+seed = 42
+fit_rule = "fold の学習 breath から内側 holdout 10% を切り、残り 90% で学習する。木の数・エポックは内側 holdout の採点時刻 MAE が最小の点を採る。全量で学習し直さない。test は 5 fold の生予測の平均で、後処理は平均の後に 1 回だけ行う"
+
+[common.lgb_params]
+learning_rate = 0.1
+num_boost_round = 3000
+early_stopping_rounds = 100
+num_leaves = 255
+min_data_in_leaf = 200
+feature_fraction = 0.8
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[common.rnn_params]
+hidden = 256
+layers = 4
+dropout = 0.0
+epochs = 200
+batch_size = 512
+lr = 0.002
+weight_decay = 0.00001
+warmup_share = 0.05
+grad_clip = 5.0
+
+[recipes.E00]
+description = "Baseline: 行単位 LightGBM（breath 内の特徴 19 列）。全時刻・L1"
+changed_one_thing = "なし（基準）"
+model_kind = "lgb"
+train_rows = "all"
+loss = "l1"
+
+[recipes.E01]
+description = "H1: E00 の学習行を吸気区間（u_out == 0）の時刻だけにする"
+changed_one_thing = "学習対象の時刻（全時刻 → 吸気だけ）"
+model_kind = "lgb"
+train_rows = "insp"
+loss = "l1"
+
+[recipes.E02]
+description = "H4: E01 の損失を L2 にする"
+changed_one_thing = "損失（L1 → L2）"
+model_kind = "lgb"
+train_rows = "insp"
+loss = "l2"
+
+[recipes.E03]
+description = "H2: breath 単位の 4 層双方向 LSTM（標準化した同じ特徴 19 列）。全時刻・L1"
+changed_one_thing = "モデル（行単位 GBDT → breath 単位 BiLSTM）"
+model_kind = "rnn"
+train_rows = "all"
+loss = "l1"
+
+[recipes.E04]
+description = "H1（系列モデル）: E03 の損失を吸気区間の時刻だけにする"
+changed_one_thing = "学習対象の時刻（全時刻 → 吸気だけ）"
+model_kind = "rnn"
+train_rows = "insp"
+loss = "l1"
+
+[recipes.E05]
+description = "H3: E00〜E04 のうち pooled MAE 最小の run の生予測を、pressure の格子へ丸める"
+changed_one_thing = "後処理（格子への丸め。範囲への clip を含む）"
+model_kind = "snap"
+postprocess = "snap"
+parent_rule = "best_pooled:E00,E01,E02,E03,E04"

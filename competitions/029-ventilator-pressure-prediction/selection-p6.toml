@@ -1,0 +1,97 @@
+# #029 P6 の事前計画。上位解法（P5）を読んだ後、P6 の学習を始める前に固定した（2026-12-21）。
+#
+# 基準は P4 の勝者 E03（breath 単位の 4 層 BiLSTM、特徴 19 列、全時刻 L1）。P6 でコードを変える
+# （特徴量・損失・後処理の選択肢を足す）ので、E03 と同じ設定を新しいコードで学習し直した P00 を対照にする。
+# 比較（1 回に 1 つだけ変える。すべて P00 との比較）:
+#   P01: R・C を数値の 2 列から one-hot の 6 列にする（1 位・3 位の入力）
+#   P02: Mixup（各標本を確率 0.5 でバッチ内の別の標本と半分ずつ混ぜる。3 位。確率 0.5 は自分で決めた値）
+#   P03: pressure の 1〜4 時刻の差分も同時に予測する多タスク L1 損失（3 位）
+#   P05 vs 親: 格子への丸め（P4 の H3 を P6 の基準で再確認）
+#   P04 vs P05: 丸めの後に P 制御の照合（1 位・2 位の着眼点の最も単純な形）を足す
+# P04・P05 の親は、結果を見る前に決めた規則 best_pooled で選ぶ（P00〜P03 のうち pooled MAE 最小の run）。
+#
+# 選定: pooled OOF masked MAE。tolerance 0.002 は P4 と同じ。candidates の順は構成の単純さの順
+# （基準 < 入力の表現 < 後処理の丸め < 損失 < データ拡張 < 照合の後処理）。
+# P7 の最終モデルは、この計画の選定の勝者とする（P4 の run は再 export しない。P00 が E03 の代わり）。
+
+split_version = "breath-rc-strat5-s42-v1"
+metric = "masked_mae"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.002
+candidates = ["P00", "P01", "P05", "P03", "P02", "P04"]
+
+[common]
+seed = 42
+fit_rule = "fold の学習 breath から内側 holdout 10% を切り、残り 90% で学習する。木の数・エポックは内側 holdout の採点時刻 MAE が最小の点を採る。全量で学習し直さない。test は 5 fold の生予測の平均で、後処理は平均の後に 1 回だけ行う"
+
+[common.lgb_params]
+learning_rate = 0.1
+num_boost_round = 3000
+early_stopping_rounds = 100
+num_leaves = 255
+min_data_in_leaf = 200
+feature_fraction = 0.8
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[common.rnn_params]
+hidden = 256
+layers = 4
+dropout = 0.0
+epochs = 200
+batch_size = 512
+lr = 0.002
+weight_decay = 0.00001
+warmup_share = 0.05
+grad_clip = 5.0
+
+[recipes.P00]
+description = "対照: E03 と同じ設定（BiLSTM、特徴 19 列、全時刻 L1）を P6 のコードで学習し直す"
+changed_one_thing = "なし（P6 の基準。E03 の再実行）"
+model_kind = "rnn"
+train_rows = "all"
+loss = "l1"
+
+[recipes.P01]
+description = "P00 の R・C を one-hot の 6 列にする（特徴 23 列）"
+changed_one_thing = "R・C の表現（数値 → one-hot）"
+model_kind = "rnn"
+train_rows = "all"
+loss = "l1"
+rc_onehot = true
+
+[recipes.P02]
+description = "P00 に Mixup（確率 0.5、半分ずつ混ぜる。損失のマスクは 2 標本の積）を足す"
+changed_one_thing = "データ拡張（Mixup）"
+model_kind = "rnn"
+train_rows = "all"
+loss = "l1"
+mixup_prob = 0.5
+
+[recipes.P03]
+description = "P00 の損失に、pressure の 1〜4 時刻の差分を予測する補助の L1 損失を足す（5 出力の平均）"
+changed_one_thing = "損失（多タスク: pressure と差分 1〜4）"
+model_kind = "rnn"
+train_rows = "all"
+loss = "l1"
+aux_diff = 4
+
+[recipes.P05]
+description = "P00〜P03 のうち pooled MAE 最小の run の生予測を格子へ丸める"
+changed_one_thing = "後処理（格子への丸め）"
+model_kind = "snap"
+postprocess = "snap"
+parent_rule = "best_pooled:P00,P01,P02,P03"
+
+[recipes.P04]
+description = "P05 の丸めの後に、P 制御 pressure = kt - u_in / kp が吸気区間で格子に厳密に乗る breath を照合値で置き換える"
+changed_one_thing = "後処理（P 制御の照合を足す）"
+model_kind = "snap"
+postprocess = "pmatch_snap"
+parent_rule = "best_pooled:P00,P01,P02,P03"

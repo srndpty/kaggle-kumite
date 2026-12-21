@@ -1,0 +1,85 @@
+# #027 P6 の事前計画。P5 の調査のあと、学習を始める前に固定した（2026-12-21）。
+# 基準は P4 の選定結果 E01（selection.toml）。各レシピは E01 から 1 つだけ変える（P04 は P03 から 1 つ）。
+# run_id は attempt "p6" を付ける（例: E01-p6）。E01-p6 は E01 と同じ設定の再実行で、再現性の確認も兼ねる。
+# candidates の順は「変更の少なさ」の順。fold 平均 Pearson の差が tolerance 未満なら前の候補を採る。
+#
+# 上位解法のうち再現しないもの（理由は README の P5）:
+# - 2 位: Public LB を見ながら時間単位の行を除く → 外部評価でモデルを選ぶことになるので行わない
+# - 1 位: 相関がほぼ 0 の列の除去・SHAP による選択・列の組合せ探索・AutoEncoder → label を使う特徴選択は
+#   外側の学習行の中の内側検証が必要で、今回の範囲では行わない（未検証として記録）
+
+split_version = "time-60d-x3-gap1d-v1"
+metric = "pearson"
+higher_is_better = true
+score_basis = "mean_fold"
+tolerance = 0.002
+candidates = ["E01", "P01", "P05", "P02", "P03", "P04"]
+
+[common]
+seed = 42
+full_refit_rule = "全学習行で同じ設定・同じ反復回数（MLP は同じエポック数）を学習し直す"
+
+[common.lgb_params]
+objective = "regression"
+learning_rate = 0.02
+num_boost_round = 800
+num_leaves = 63
+min_data_in_leaf = 500
+feature_fraction = 0.3
+bagging_fraction = 0.7
+bagging_freq = 1
+lambda_l2 = 10.0
+max_bin = 63
+num_threads = 32
+deterministic = true
+force_row_wise = true
+
+# MLP（P03・P04）。1 位解法にならい SGD を使う。エポック数は固定（検証 label を early stopping に使わない）
+[common.mlp_params]
+hidden = [256, 64]
+dropout = 0.1
+epochs = 8
+batch_size = 4096
+lr = 0.01
+momentum = 0.9
+weight_decay = 0.0001
+
+[recipes.E01]
+description = "H1: 学習行の前半と後半で平均が 0.5 標準偏差を超えてずれる列を除く"
+changed_one_thing = "特徴選択（fold 内ドリフト列の除外、閾値 0.5）"
+drift_threshold = 0.5
+
+[recipes.P01]
+description = "1 位: 学習行での |相関| 0.6 以上の列をまとめ、各クラスタの medoid だけを残す"
+changed_one_thing = "特徴選択（相関クラスタの代表列、閾値 0.6）"
+drift_threshold = 0.5
+cluster_threshold = 0.6
+
+[recipes.P05]
+description = "19 位: 学習行を 4 つおきに間引いた 4 つの部分集合で別々に学習し、予測を平均する"
+changed_one_thing = "学習行の部分集合アンサンブル（n=4）"
+drift_threshold = 0.5
+n_subsets = 4
+
+[recipes.P02]
+description = "1・2・19 位: 線形モデル。学習行で標準化（±5 で切る）した特徴の Ridge（alpha = 0.1 × 学習行数）"
+changed_one_thing = "モデル（Ridge）"
+drift_threshold = 0.5
+standardize = true
+model_kind = "ridge"
+ridge_alpha_rel = 0.1
+
+[recipes.P03]
+description = "1 位: 3 層 MLP（256-64、SiLU、SGD）を MSE 損失で学習する（P04 の対照）"
+changed_one_thing = "モデル（MLP、MSE 損失）"
+drift_threshold = 0.5
+standardize = true
+model_kind = "mlp"
+
+[recipes.P04]
+description = "1 位: MLP の損失を 0.6 × MSE + 0.4 × (1 − バッチ内 Pearson) にする"
+changed_one_thing = "損失（P03 に Pearson 損失を 0.4 混ぜる）"
+drift_threshold = 0.5
+standardize = true
+model_kind = "mlp"
+loss_corr_weight = 0.4

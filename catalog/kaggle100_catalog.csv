@@ -25,19 +25,19 @@
 24,B,Recruit Restaurant Visitor Forecasting,recruit-restaurant-visitor-forecasting,https://www.kaggle.com/competitions/recruit-restaurant-visitor-forecasting,予約・来店・休日の系列結合,3,M
 25,B,Optiver Realized Volatility Prediction,optiver-realized-volatility-prediction,https://www.kaggle.com/competitions/optiver-realized-volatility-prediction,板情報・秒単位の特徴量・RV,4,L
 26,B,Optiver - Trading at the Close,optiver-trading-at-the-close,https://www.kaggle.com/competitions/optiver-trading-at-the-close,オンライン推論API・時系列検証,5,L
-27,B,Jane Street Market Prediction,jane-street-market-prediction,https://www.kaggle.com/competitions/jane-street-market-prediction,期待効用・重み付き目的関数,5,L
-28,B,Jane Street Real-Time Market Data Forecasting,jane-street-real-time-market-data-forecasting,https://www.kaggle.com/competitions/jane-street-real-time-market-data-forecasting,非定常分布・遅延ラベル・オンラインAPI,5,XL
-29,B,Ubiquant Market Prediction,ubiquant-market-prediction,https://www.kaggle.com/competitions/ubiquant-market-prediction,金融の分布変化・相関係数最適化,5,L
-30,B,G-Research Crypto Forecasting,g-research-crypto-forecasting,https://www.kaggle.com/competitions/g-research-crypto-forecasting,暗号資産・時系列評価API・ドリフト,5,L
+27,B,DRW - Crypto Market Prediction,drw-crypto-market-prediction,https://www.kaggle.com/competitions/drw-crypto-market-prediction,匿名特徴・Pearson相関の最適化・時期による変化,4,M
+28,B,Web Traffic Time Series Forecasting,web-traffic-time-series-forecasting,https://www.kaggle.com/competitions/web-traffic-time-series-forecasting,大量の系列・SMAPE・中央値系の予測,3,M
+29,B,Google Brain - Ventilator Pressure Prediction,ventilator-pressure-prediction,https://www.kaggle.com/competitions/ventilator-pressure-prediction,呼吸の系列回帰・MAE・呼気区間の除外,4,M
+30,B,Grupo Bimbo Inventory Demand,grupo-bimbo-inventory-demand,https://www.kaggle.com/competitions/grupo-bimbo-inventory-demand,週次の需要・RMSLE・ラグ特徴,3,L
 31,B,LANL Earthquake Prediction,LANL-Earthquake-Prediction,https://www.kaggle.com/competitions/LANL-Earthquake-Prediction,信号窓の統計量・時系列リーク防止,4,L
-32,B,MITSUI&CO. Commodity Prediction Challenge,mitsui-commodity-prediction-challenge,https://www.kaggle.com/competitions/mitsui-commodity-prediction-challenge,コモディティ・時系列安定性・ラグ制約,5,XL
+32,B,Santander Value Prediction Challenge,santander-value-prediction-challenge,https://www.kaggle.com/competitions/santander-value-prediction-challenge,小標本・高次元・RMSLE・列に隠れた時系列,3,S
 33,C,H&M Personalized Fashion Recommendations,h-and-m-personalized-fashion-recommendations,https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations,二段階推薦・候補生成とMAP@12,4,XL
 34,C,Santander Product Recommendation,santander-product-recommendation,https://www.kaggle.com/competitions/santander-product-recommendation,顧客別多ラベル・既存保有商品の除外,3,M
 35,C,WSDM - KKBox's Music Recommendation Challenge,kkbox-music-recommendation-challenge,https://www.kaggle.com/competitions/kkbox-music-recommendation-challenge,ユーザー×楽曲CTRと負例生成,3,M
 36,C,WSDM - KKBox's Churn Prediction Challenge,kkbox-churn-prediction-challenge,https://www.kaggle.com/competitions/kkbox-churn-prediction-challenge,解約予測・契約更新系列,3,M
 37,C,Shopee - Price Match Guarantee,shopee-product-matching,https://www.kaggle.com/competitions/shopee-product-matching,画像＋文書の埋め込み・類似検索,4,L
-38,C,Google Landmark Retrieval 2020,landmark-retrieval-2020,https://www.kaggle.com/competitions/landmark-retrieval-2020,Metric Learning・近傍検索・mAP,5,XL
-39,C,Google Landmark Recognition 2020,landmark-recognition-2020,https://www.kaggle.com/competitions/landmark-recognition-2020,大規模分類・未知クラス拒否,5,XL
+38,C,Humpback Whale Identification,humpback-whale-identification,https://www.kaggle.com/competitions/humpback-whale-identification,距離学習・MAP@5・未知個体の拒否,4,M
+39,C,"Quick, Draw! Doodle Recognition Challenge",quickdraw-doodle-recognition,https://www.kaggle.com/competitions/quickdraw-doodle-recognition,340クラスの大規模分類・MAP@3・ストローク表現,4,L
 40,C,OTTO – Multi-Objective Recommender System,otto-recommender-system,https://www.kaggle.com/competitions/otto-recommender-system,セッション推薦・Recall@Kと複数目的,5,XL
 41,D,Jigsaw Toxic Comment Classification Challenge,jigsaw-toxic-comment-classification-challenge,https://www.kaggle.com/competitions/jigsaw-toxic-comment-classification-challenge,TF-IDF vs Transformer・多ラベル毒性分類,2,S
 42,D,Jigsaw Unintended Bias in Toxicity Classification,jigsaw-unintended-bias-in-toxicity-classification,https://www.kaggle.com/competitions/jigsaw-unintended-bias-in-toxicity-classification,部分集団での公平性・バイアス評価,4,M
@@ -61,7 +61,7 @@
 60,E,State Farm Distracted Driver Detection,state-farm-distracted-driver-detection,https://www.kaggle.com/competitions/state-farm-distracted-driver-detection,運転手単位GroupCVと見かけの高精度,3,M
 61,E,Planet: Understanding the Amazon from Space,planet-understanding-the-amazon-from-space,https://www.kaggle.com/competitions/planet-understanding-the-amazon-from-space,衛星画像の多ラベル分類・F2閾値,3,M
 62,E,RSNA Pneumonia Detection Challenge,rsna-pneumonia-detection-challenge,https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge,医療画像物体検出・bboxとmAP,4,L
-63,E,RSNA Intracranial Hemorrhage Detection,rsna-intracranial-hemorrhage-detection,https://www.kaggle.com/competitions/rsna-intracranial-hemorrhage-detection,CT多ラベル・患者単位CV,4,L
+63,E,RANZCR CLiP - Catheter and Line Position Challenge,ranzcr-clip-catheter-line-classification,https://www.kaggle.com/competitions/ranzcr-clip-catheter-line-classification,胸部X線の多ラベル・患者単位CV・AUC,4,M
 64,E,RSNA Breast Cancer Detection,rsna-breast-cancer-detection,https://www.kaggle.com/competitions/rsna-breast-cancer-detection,高解像度画像・強い不均衡,5,XL
 65,E,RSNA 2022 Cervical Spine Fracture Detection,rsna-2022-cervical-spine-fracture-detection,https://www.kaggle.com/competitions/rsna-2022-cervical-spine-fracture-detection,3D CT・スライス集約,5,XL
 66,E,RSNA 2023 Abdominal Trauma Detection,rsna-2023-abdominal-trauma-detection,https://www.kaggle.com/competitions/rsna-2023-abdominal-trauma-detection,CT系列・患者レベル評価,5,XL

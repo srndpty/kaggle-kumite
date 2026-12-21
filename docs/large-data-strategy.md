@@ -38,24 +38,24 @@
 
 | # | コンペ | 生データ概算 | 方式 | メモ |
 |---:|---|---|---|---|
-| 038 | Landmark Retrieval 2020 | — | 差し替え | Late Submission closed（2026-12-18 確認） |
-| 039 | Landmark Recognition 2020 | — | 差し替え | Late Submission closed（2026-12-18 確認） |
+| 038 | Landmark Retrieval 2020 | — | 差し替え済み | Late Submission closed（2026-12-18 確認）。Humpback Whale Identification に差し替え（2026-12-21） |
+| 039 | Landmark Recognition 2020 | — | 差し替え済み | Late Submission closed（2026-12-18 確認）。Quick, Draw! Doodle Recognition Challenge に差し替え（2026-12-21） |
 | 064 | RSNA Breast Cancer Detection | 約300GB | A（適用済み） | Code Competition。512px JPEG 16 シャード（約 1.83GB）に縮小し P0〜P8 完了（2026-12-18） |
 | 065 | RSNA 2022 Cervical Spine Fracture | 約350GB | A（＋C） | |
 | 066 | RSNA 2023 Abdominal Trauma | 約450GB | A（＋C） | DICOM＋NIfTI セグメンテーション |
 | 095 | Open Problems Multimodal | 数十GB以下の見込み | 通常 | 着手時にサイズを確認 |
 | 097 | Stanford Ribonanza | 数十GB以下の見込み | 通常 | bpp ファイルは必要時のみ取得 |
-| 028 | Jane Street Real-Time | — | 差し替え | Late Submission closed（2026-12-15 確認） |
-| 032 | MITSUI Commodity | — | 差し替え | Late Submission closed（2026-12-15 確認） |
-| 027 | Jane Street Market Prediction | — | 差し替え | Late Submission closed |
-| 029 | Ubiquant Market Prediction | — | 差し替え | Late Submission closed |
-| 030 | G-Research Crypto Forecasting | — | 差し替え | Late Submission closed |
-| 063 | RSNA Intracranial Hemorrhage | — | 差し替え | Late Submission ボタン無効・データ一覧空 |
+| 028 | Jane Street Real-Time | — | 差し替え済み | Late Submission closed（2026-12-15 確認）。Web Traffic Time Series Forecasting に差し替え（2026-12-21） |
+| 032 | MITSUI Commodity | — | 差し替え済み | Late Submission closed（2026-12-15 確認）。Santander Value Prediction Challenge に差し替え（2026-12-21） |
+| 027 | Jane Street Market Prediction | — | 差し替え済み | Late Submission closed。DRW - Crypto Market Prediction に差し替え（2026-12-21） |
+| 029 | Ubiquant Market Prediction | — | 差し替え済み | Late Submission closed。Google Brain - Ventilator Pressure Prediction に差し替え（2026-12-21） |
+| 030 | G-Research Crypto Forecasting | — | 差し替え済み | Late Submission closed。Grupo Bimbo Inventory Demand に差し替え（2026-12-21） |
+| 063 | RSNA Intracranial Hemorrhage | — | 差し替え済み | Late Submission ボタン無効・データ一覧空。RANZCR CLiP - Catheter and Line Position Challenge に差し替え（2026-12-21） |
 
 ## 残作業（着手順）
 
 - [ ] 完了済みコンペの容量を棚卸しし、生データを削除する（残すファイルの一覧を先に作る）
-- [ ] 差し替え候補を選ぶ（027/028/029/030/032 は金融・時系列、038/039 は検索・大規模分類、063 は医療画像多ラベル。カタログ外の 30GB 以下・Late Submission open 実確認済みコンペから）。決めたらカタログを更新する
+- [x] 差し替え候補を選び、カタログを更新する（2026-12-21 完了。確認方法と結果はカタログの「Late Submission 確認メモ」）
 - [x] 方式A の共通基盤を `src/kumite` に作る（2026-12-18 完了）
   - `src/kumite` を Kaggle Notebook で import できるようにする（`shion5/kumite-wheel` v2、SHA-256 固定照合）
   - 縮小前処理の Notebook 雛形（`kaggle_notebook.py` の `NotebookSpec`・分割実行・Dataset 化）

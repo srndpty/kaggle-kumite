@@ -34,7 +34,7 @@
 
 | カード | 状態 | 要旨 |
 |---|---|---|
-| [K001](K001-oof-vs-fold-average.md) | 条件付き | OOF（単一モデル）と提出（fold 平均）は別物。Otto では平均で約 -0.02、NN の State Farm では -0.13（学習し直しの 1 本は Private +0.073）。時系列分割では平均が逆効果で、学習し直しが良い（Rossmann 約 0.004、Recruit 0.038） |
+| [K001](K001-oof-vs-fold-average.md) | 条件付き | OOF（単一モデル）と提出（fold 平均）は別物。Otto では平均で約 -0.02、NN の State Farm では -0.13（学習し直しの 1 本は Private +0.073）。時系列分割では平均が逆効果で、学習し直しが良い（Rossmann 約 0.004、Recruit 0.038）。#027 は Public +0.0036・Private −0.0048 と向きが分かれた |
 | [K002](K002-calibrate-on-submission-form.md) | 再現 | 較正は提出と同じ形の予測で決める。単一モデルの OOF で決めると平均予測には効きすぎ、逆効果になる（Otto +0.0009、State Farm +0.028） |
 | [K003](K003-monotone-transform-by-model.md) | 条件付き | log1p は線形モデルには効くが、木モデルと標準化した MLP には効かなかった |
 | [K004](K004-cross-fold-label-leak.md) | 仮説 | 全行で作った OOF 特徴を後段の CV に使うと、外側の検証ラベルが学習側に入る |
@@ -120,3 +120,5 @@
 | [K084](K084-learned-localizer-crop-by-condition.md) | 仮説 | 学習した局所化器での切り出しは、#067 の外側陥凹で −0.105 改善、椎間孔で +0.068 悪化。全体 −0.0131 は区間が 0 をまたぐ |
 | [K085](K085-low-rank-target-basis-blend.md) | 仮説 | #095 の高次元多出力回帰で fold 別ターゲット低ランク基底をブロック結合すると原空間ブレンドと数学的に厳密一致し省容量で再採点可能（固定等重みは `E05` −0.000499、`S02` +0.000490 を観測） |
 | [K086](K086-alibi-conv2d-squeezeformer-length-extrapolation.md) | 仮説 | #097 の RNA 位置別予測で RoPE 系レシピ (`E04`) は Length-OOD A で +0.0132 劣化を観測。ALiBi + 2D ConvNet 対合バイアス (`S01`) + Squeezeformer DW-Conv (`S02`) で主 CV 0.162821（`−0.01631` vs `E00`）・Length-OOD A 0.169108・Late Private `0.16478`（`−0.01876`）へ改善 |
+| [K088](K088-correlation-cluster-medoids-under-drift.md) | 仮説 | #027 で相関クラスタの代表列（750→約105列）に絞ると、fold 平均は −0.0010 で同程度、最悪 fold +0.0167、分析用提出の Private +0.0107 |
+| [K089](K089-pearson-loss-mix-for-correlation-metric.md) | 仮説 | #027 の MLP で損失を 0.6 MSE + 0.4 (1 − Pearson) にしても fold 平均 −0.0022（区間は 0 をまたぐ）。MLP 自体が LightGBM より大きく弱い条件 |

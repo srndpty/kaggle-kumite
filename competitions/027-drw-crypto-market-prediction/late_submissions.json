@@ -1,0 +1,234 @@
+{
+  "receipt_version": 1,
+  "competition": "drw-crypto-market-prediction",
+  "observation": {
+    "path": "outputs/late/kaggle_observation.json",
+    "sha256": "bf10aea35d5ee7ea368b428b88625885e9ff9bc338c11b5bb4730d90829e3654",
+    "source": "kaggle Python API 1.7.4.2 KaggleApi.competition_submissions('drw-crypto-market-prediction')",
+    "observed_at": "2026-12-20T23:44:06+00:00"
+  },
+  "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 はローカルに残した提出ファイルを照合時にハッシュした値で、Kaggle 側で計算した値ではない。提出物との対応は、ファイル名とバイト数の一致、更新時刻が提出時刻より前であること、元の成果物から同じバイト列を作り直せること（CV）または export の封印ハッシュとの一致（最終）で確かめた",
+  "selection": {
+    "first_receipt": "outputs/selection-p6.json",
+    "first_receipt_sha256": "96ecaae145ca3401b8b6053748d502fbb2478a2c68bdb1e244ffca8b576383a0",
+    "first_receipt_mtime_utc": "2026-12-20T19:38:27+00:00",
+    "rerun_receipt": "outputs/selection-p6r2.json",
+    "rerun_receipt_sha256": "251428cab4455010471e261dd966d87e99e983fead36d75ca260707a73ae2f5d",
+    "first_winner": "E01-p6",
+    "rerun_winner": "E01-p6r2",
+    "identical_candidates": [
+      {
+        "recipe": "E01",
+        "first": "E01-p6",
+        "rerun": "E01-p6r2"
+      },
+      {
+        "recipe": "P01",
+        "first": "P01-p6",
+        "rerun": "P01-p6r2"
+      },
+      {
+        "recipe": "P05",
+        "first": "P05-p6",
+        "rerun": "P05-p6r2"
+      },
+      {
+        "recipe": "P02",
+        "first": "P02-p6",
+        "rerun": "P02-p6r2"
+      },
+      {
+        "recipe": "P03",
+        "first": "P03-p6",
+        "rerun": "P03-p6r2"
+      },
+      {
+        "recipe": "P04",
+        "first": "P04-p6",
+        "rerun": "P04-p6r2"
+      }
+    ],
+    "compared": [
+      "recipe",
+      "fold_scores",
+      "selection_score",
+      "oof.npy",
+      "test_pred.npy",
+      "fold_states.json"
+    ],
+    "last_first_candidate_published_utc": "2026-12-20T19:38:04+00:00",
+    "first_diagnostic_submitted_utc": "2026-12-20T19:42:34+00:00",
+    "note": "selection-p6r2.json は export のソース照合のために同じ計画を attempt p6r2 で再実行した選定。候補の公開時刻は experiments.jsonl、選定記録の書き込み時刻はファイル更新時刻（補助で、暗号学的に保証された時刻ではない）"
+  },
+  "submissions": [
+    {
+      "phase": "P3",
+      "purpose": "baseline",
+      "kaggle": {
+        "submission_ref": 60178458,
+        "submitted_at_utc": "2026-12-20T18:18:33.247+00:00",
+        "description": "P3 E00 CV fold-average test_pred (LightGBM MSE baseline)",
+        "status": "COMPLETE",
+        "public_score": 0.07117,
+        "private_score": 0.06799,
+        "file_name": "E00-foldavg.csv",
+        "total_bytes": 14514884
+      },
+      "file_sha256": "c3bcd727312ac691d71854b0ce96408295705ed5ff2a281439adeafc29a0a26b",
+      "file_bytes": 14514884,
+      "file_mtime_utc": "2026-12-20T18:18:15+00:00",
+      "source": {
+        "kind": "cv_fold_average",
+        "run_id": "E00",
+        "run_created_at": "2026-12-21T03:17:31+09:00",
+        "test_pred_sha256": "70191f88fae4bafc3e564a41c6745ae0bd816ed0011535f2cbb248e0c87e2f7b",
+        "regenerated_from_test_pred": true
+      }
+    },
+    {
+      "phase": "P6",
+      "purpose": "diagnostic",
+      "kaggle": {
+        "submission_ref": 60181626,
+        "submitted_at_utc": "2026-12-20T19:42:34.657+00:00",
+        "description": "analysis-only: E01-p6 CV fold-average test_pred (not used for selection)",
+        "status": "COMPLETE",
+        "public_score": 0.07353,
+        "private_score": 0.07016,
+        "file_name": "E01-p6-foldavg.csv",
+        "total_bytes": 14509397
+      },
+      "file_sha256": "0e7ecc6afae34eb210db6e49c8c0924ea7398479f1d4769ef76c47864f49de9f",
+      "file_bytes": 14509397,
+      "file_mtime_utc": "2026-12-20T19:42:28+00:00",
+      "source": {
+        "kind": "cv_fold_average",
+        "run_id": "E01-p6",
+        "run_created_at": "2026-12-21T04:38:04+09:00",
+        "test_pred_sha256": "4a46f909e200c708cde67e66d432933564a6238a55f052e2500d1cb61488ee06",
+        "regenerated_from_test_pred": true
+      }
+    },
+    {
+      "phase": "P6",
+      "purpose": "diagnostic",
+      "kaggle": {
+        "submission_ref": 60181636,
+        "submitted_at_utc": "2026-12-20T19:42:59.133+00:00",
+        "description": "analysis-only: P01-p6 CV fold-average test_pred (not used for selection)",
+        "status": "COMPLETE",
+        "public_score": 0.07478,
+        "private_score": 0.08084,
+        "file_name": "P01-p6-foldavg.csv",
+        "total_bytes": 14540687
+      },
+      "file_sha256": "052ae0dcef337de6133eaf7f6e031867c97bfb969b63175c03858d977006afba",
+      "file_bytes": 14540687,
+      "file_mtime_utc": "2026-12-20T19:42:53+00:00",
+      "source": {
+        "kind": "cv_fold_average",
+        "run_id": "P01-p6",
+        "run_created_at": "2026-12-21T04:22:42+09:00",
+        "test_pred_sha256": "800cbf75a8bc2d22a74a8f6facebc3689eae955a8cabb3e8346d6c1acd6ddd88",
+        "regenerated_from_test_pred": true
+      }
+    },
+    {
+      "phase": "P7",
+      "purpose": "final",
+      "kaggle": {
+        "submission_ref": 60182872,
+        "submitted_at_utc": "2026-12-20T20:27:43.000+00:00",
+        "description": "P7 final F00: E01 full refit (selection-p6r2)",
+        "status": "COMPLETE",
+        "public_score": 0.0771,
+        "private_score": 0.06538,
+        "file_name": "submission.csv",
+        "total_bytes": 14491951
+      },
+      "file_sha256": "1509ed221b6dfdcbd502652690b0b2e2860b38af361da4b73945714c8a117bec",
+      "file_bytes": 14491951,
+      "file_mtime_utc": "2026-12-20T20:26:35+00:00",
+      "source": {
+        "kind": "export",
+        "export_id": "F00",
+        "export_created_at": "2026-12-21T05:27:31+09:00",
+        "export_audit_level": "sealed_identity",
+        "export_artifacts": {
+          "export_evidence.json": "f499df361f85ce09472951e5544818b8aa97e8dd907ee5baaf677e70eb2f2859",
+          "model.txt": "b3d9af43540e8143c90f29c4af6659631ec6d17070663c5ebd94a97b9b8e9c0e",
+          "model_meta.json": "edc00f16df99f48e4035751ca315c92e8255c22c1359a22bfe01c95b3b17d416",
+          "selection.json": "251428cab4455010471e261dd966d87e99e983fead36d75ca260707a73ae2f5d",
+          "submission.csv": "1509ed221b6dfdcbd502652690b0b2e2860b38af361da4b73945714c8a117bec"
+        },
+        "selection_receipt": "outputs/selection-p6r2.json",
+        "selection_receipt_sha256": "251428cab4455010471e261dd966d87e99e983fead36d75ca260707a73ae2f5d",
+        "selection_plan": "selection-p6.toml",
+        "selection_winner": "E01-p6r2",
+        "winner_run_created_at": "2026-12-21T04:48:25+09:00"
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "at_utc": "2026-12-20T18:17:31+00:00",
+      "event": "CV 公開 E00",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T18:18:33+00:00",
+      "event": "提出 E00（baseline）",
+      "source": "Kaggle API"
+    },
+    {
+      "at_utc": "2026-12-20T19:10:09+00:00",
+      "event": "CV 公開 P04-p6",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T19:22:42+00:00",
+      "event": "CV 公開 P01-p6",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T19:38:04+00:00",
+      "event": "CV 公開 E01-p6",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T19:38:27+00:00",
+      "event": "選定記録 selection-p6.json の書き込み",
+      "source": "ファイル更新時刻（補助）"
+    },
+    {
+      "at_utc": "2026-12-20T19:42:34+00:00",
+      "event": "提出 E01-p6（diagnostic）",
+      "source": "Kaggle API"
+    },
+    {
+      "at_utc": "2026-12-20T19:42:59+00:00",
+      "event": "提出 P01-p6（diagnostic）",
+      "source": "Kaggle API"
+    },
+    {
+      "at_utc": "2026-12-20T19:48:25+00:00",
+      "event": "CV 公開 E01-p6r2",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T20:24:31+00:00",
+      "event": "CV 公開 P04-p6r2",
+      "source": "experiments.jsonl"
+    },
+    {
+      "at_utc": "2026-12-20T20:24:58+00:00",
+      "event": "選定記録 selection-p6r2.json の書き込み",
+      "source": "ファイル更新時刻（補助）"
+    },
+    {
+      "at_utc": "2026-12-20T20:27:43+00:00",
+      "event": "提出 F00（final）",
+      "source": "Kaggle API"
+    }
+  ]
+}

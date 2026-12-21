@@ -1,0 +1,72 @@
+{
+ "receipt_version": 2,
+ "competition": "ventilator-pressure-prediction",
+ "observation": {
+  "path": "outputs/late/kaggle_observation.json",
+  "sha256": "d869656c2578ed5a175aca30c2fdaab0e461c295e89f1cb38515ddca5b880f8a",
+  "source": "kaggle Python API KaggleApi.competition_submissions('ventilator-pressure-prediction')",
+  "observed_at": "2026-12-21T11:44:40+00:00"
+ },
+ "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 はローカルに残した提出ファイルを提出前後にハッシュした値。提出物との対応は、ファイル名とバイト数の一致、更新時刻が提出時刻より前であること、元の成果物から同じバイト列を作り直せること（E00、2026-12-21 に再生成して一致）または export の封印ハッシュとの一致（F00、export_evidence.json）で確かめた",
+ "submissions": [
+  {
+   "phase": "P0",
+   "ref": 60198139,
+   "source": "公式 sample_submission.csv（p0_submission.json）",
+   "file_sha256": "11c3a25ff7f183b0a0d7ce22d4f994a5022419a15e49a72aed905ad9643914dd",
+   "file_bytes": 39128908,
+   "public": "17.6501",
+   "private": "17.6387"
+  },
+  {
+   "phase": "P3",
+   "ref": 60200613,
+   "source": "CV run E00 の test_pred.npy（5 fold の生予測の平均）を --submission-from-cv で CSV にした",
+   "run": "E00",
+   "local_path": "outputs/late/E00-foldavg.csv",
+   "file_sha256": "7ad76cc44d01e6961d8e6aa563ba64f46000fb4b86829bde96f85650f150095f",
+   "file_bytes": 104359623,
+   "file_mtime_local": "2026-12-21T13:47:11+09:00",
+   "submitted_at_utc": "2026-12-21 04:47:31.553000",
+   "public": "0.5876",
+   "private": "0.5920",
+   "artifact_links": {
+    "verified_by": "analysis/p7-late-receipt.json",
+    "max_abs_vs_test_pred": 0.0,
+    "run": "E00",
+    "test_pred_sha256": "940b48a011bc3fc719c9c6c2f5e2ce1b26166b0e1a8cc57c084ae89807afe8c1"
+   }
+  },
+  {
+   "phase": "P7",
+   "ref": 60217426,
+   "source": "export F00（selection-p6.json の勝者 P04。P03 の fold モデル 5 本の test 生予測の平均 → 格子へ丸め → P 制御の照合）",
+   "export": "F00",
+   "winner": "P04",
+   "model_run": "P03",
+   "selection_receipt": "outputs/selection-p6.json",
+   "local_path": "outputs/exports/outputs/runs/F00/submission.csv",
+   "file_sha256": "6631dd3aca4301ec2caf3b6cc0c37523534a432a884cd2e207297ba81fbb3f68",
+   "file_bytes": 104288800,
+   "file_mtime_local": "2026-12-21T20:38:20+09:00",
+   "submitted_at_utc": "2026-12-21 11:42:57",
+   "public": "0.1493",
+   "private": "0.1513",
+   "artifact_links": {
+    "verified_by": "analysis/p7-late-receipt.json",
+    "export": "F00",
+    "export_evidence_sha256": "792020fb16de427b43f5065f8b7ca411a54b75d385babceab2a95b9c3bac021b",
+    "export_raw_parity_max_abs": 0.0,
+    "export_selection_sha256": "ff8b2e41070803b8ab3fd99e5324f6a52a241630d2c8cdd3b603df3e7a6e46f8",
+    "export_submission_sha256": "6631dd3aca4301ec2caf3b6cc0c37523534a432a884cd2e207297ba81fbb3f68",
+    "max_abs_vs_test_pred": 0.0,
+    "model_run": "P03",
+    "model_run_test_raw_sha256": "9335de3bbdcf024e7baa9a6560299843da497ab0d0532ecf24970b6d4abf7d6d",
+    "selection_receipt_sha256": "ff8b2e41070803b8ab3fd99e5324f6a52a241630d2c8cdd3b603df3e7a6e46f8",
+    "winner": "P04",
+    "winner_test_pred_sha256": "ef857330c00f74e5d37fb4f1e6578882f4feb2e237f59d7dd14a8bc64966679e"
+   }
+  }
+ ],
+ "artifact_link_provenance": "各提出の artifact_links は analysis/p7-late-receipt.json（AnalysisManifest、analysis_reproduced で監査済み）の結果を写したもの。提出 CSV のハッシュが提出記録と一致し、CSV を読んだ値が元の成果物（CV run の test_pred.npy）と最大差 0.0 で一致することを、保存済み成果物から再計算して確かめた（2026-12-21）。receipt_version 2 で artifact_links を追加した（提出・スコアの記載は変えていない）"
+}

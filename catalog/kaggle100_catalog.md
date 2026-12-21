@@ -20,6 +20,7 @@
   - 提出不可（`submissions_disabled=True`）: 旧 #027 Jane Street Market Prediction、旧 #028 Jane Street Real-Time Market Data Forecasting、旧 #029 Ubiquant Market Prediction（データは `readme.txt` のみ）、旧 #030 G-Research Crypto Forecasting、旧 #032 MITSUI&CO. Commodity Prediction Challenge、旧 #038 Google Landmark Retrieval 2020、旧 #039 Google Landmark Recognition 2020。
   - 旧 #063 RSNA Intracranial Hemorrhage Detection は `submissions_disabled=False` だが、データ一覧は 0 件のまま（上の 2026-12-10 のメモと同じ）。取り組めないので差し替えた。
   - 差し替え先 8 件（新 #027〜#030・#032・#038・#039・#063）は、どれも賞金付きで `submissions_disabled=False`、データ一覧が 1 件以上返ることを確認した。条件は [大容量データコンペの進め方](../docs/large-data-strategy.md) に従い 30GB 程度以内とした。ダミー提出による採点は各コンペの P0 で確認する。
+  - 新 #027 DRW - Crypto Market Prediction は Kaggle 上の区分が Community（他の 7 件は Featured／Research）。賞金 $25k の本番コンペで、Pearson 相関を指標にした最適化を検証できるため、冒頭の除外基準の例外として採用した（2026-12-21 ユーザー承認）。
   - #066 は提出可でデータ一覧も返る。
   - `#018 2019 Data Science Bowl` は `submissions_disabled=False` だが、データ一覧は 0 件で、`sample_submission.csv` の取得は HTTP 404 だった（旧 #063 と同じ症状）。次の差し替え候補とする（今回は差し替えていない）。
 

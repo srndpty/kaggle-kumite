@@ -1,0 +1,14 @@
+{
+  "purpose": "P0 ダミー提出（公式 sample_submission.csv をそのまま提出し、採点されることの確認）",
+  "competition": "drw-crypto-market-prediction",
+  "submission_ref": 60176718,
+  "submitted_at_utc": "2026-12-20T17:24:18.367Z",
+  "description": "P0 dummy: official sample_submission",
+  "status": "COMPLETE",
+  "public_score": -0.00227,
+  "private_score": -0.00096,
+  "file_name": "sample_submission.csv",
+  "file_bytes": 14219741,
+  "file_sha256": "8d679343358ec4bf8f28d74b6296d3503cabb3f4a4b0c2dd7c922577ad9e66a9",
+  "source": "Kaggle API competition_submissions（2026-12-21 取得）"
+}

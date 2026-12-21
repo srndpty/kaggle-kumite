@@ -1,0 +1,30 @@
+# #027 DRW Crypto の Quality Gate v3 契約。P2 で、このコンペの実験設計に合わせて確定した。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# 分足の匿名特徴（785 列）から先の期間の label を回帰する。train は時刻順、test は時刻なしで並べ替え済み。
+task_family = "time_series"
+# Kaggle の公式配布物（train.parquet / test.parquet / sample_submission.csv）だけを使う。
+uses_external_assets = false
+# 事前学習済みの重みは使わない（GBDT と初期値から学習する MLP のみ）。
+uses_pretrained_model = false
+# 原本の Parquet を毎回読み、ハッシュを照合する。永続的な派生キャッシュは作らない。
+uses_derived_cache = false
+# 回帰の出力をそのまま提出する。指標は Pearson 相関なので、後段の変換は置かない。
+has_postprocessing = false
+# ローカルで学習・推論した CSV を提出する。別の推論経路は持たない。
+has_dual_execution_path = false
+# P0 で公式 Late Submission の採点を確認済み（sample_submission: Public -0.00227 / Private -0.00096）。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# CV 公開と export の両方で、学習に使う分割・特徴量・前処理の状態そのものを検査する。
+# train_state_validation_independence: 外側検証行（export では test）の特徴量と label を壊しても、
+# 学習側の状態（残す列・ドリフト判定・クリップ境界・重み・学習行の特徴行列）が変わらないこと。
+required_invariants = [
+  "split_time_order_with_embargo",
+  "feature_label_independence",
+  "train_state_validation_independence",
+]

@@ -1,0 +1,63 @@
+# #027 P3〜P4 の事前計画。学習を始める前に固定した（2026-12-21）。
+# candidates の順は「変更の少なさ」の順。fold 平均 Pearson の差が tolerance 未満なら前の候補を採る。
+
+split_version = "time-60d-x3-gap1d-v1"
+metric = "pearson"
+higher_is_better = true
+score_basis = "mean_fold"
+tolerance = 0.002
+candidates = ["E00", "E05", "E03", "E02", "E01", "E04"]
+
+[common]
+seed = 42
+# CV の各 fold も全量学習も、この反復回数で止める（検証 label を early stopping に使わない）
+full_refit_rule = "全学習行で同じ設定・同じ反復回数を学習し直す"
+
+[common.lgb_params]
+objective = "regression"
+learning_rate = 0.02
+num_boost_round = 800
+num_leaves = 63
+min_data_in_leaf = 500
+feature_fraction = 0.3
+bagging_fraction = 0.7
+bagging_freq = 1
+lambda_l2 = 10.0
+max_bin = 63
+num_threads = 32
+deterministic = true
+force_row_wise = true
+
+# 重複列（学習行で値が完全一致する列）の除去は全レシピ共通の前処理（features.py）。
+
+[recipes.E00]
+description = "Baseline: LightGBM・MSE・固定反復。重複列のみ除去"
+changed_one_thing = "なし（基準）"
+
+[recipes.E01]
+description = "H1: 学習行の前半と後半で平均が 0.5 標準偏差を超えてずれる列を除く"
+changed_one_thing = "特徴選択（fold 内ドリフト列の除外、閾値 0.5）"
+drift_threshold = 0.5
+
+[recipes.E02]
+description = "H2: 学習行の末尾からの経過日数に半減期 60 日の指数重みを付ける"
+changed_one_thing = "学習重み（半減期 60 日）"
+half_life_days = 60.0
+
+[recipes.E03]
+description = "H3: 学習 label を学習行の 0.5%/99.5% 分位点でクリップする（検証 label は元のまま）"
+changed_one_thing = "学習ラベル（分位点 0.005 でクリップ）"
+clip_quantile = 0.005
+
+[recipes.E04]
+description = "H4: 市場 5 列から不均衡・出来高の派生特徴 5 列を足す"
+changed_one_thing = "特徴量（市場派生 5 列を追加）"
+add_market_features = true
+
+[recipes.E05]
+description = "H5: 木を小さくする（num_leaves 15、min_data_in_leaf 3000）"
+changed_one_thing = "正則化（葉数と葉の最小件数）"
+
+[recipes.E05.lgb_overrides]
+num_leaves = 15
+min_data_in_leaf = 3000

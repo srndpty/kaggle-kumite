@@ -15,7 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          # PR の差分判定と、過去の commit のコードを読むテストに全履歴が要る。
+          fetch-depth: 0
       - name: PR の検査対象を判定
         if: github.event_name == 'pull_request'
         id: scope

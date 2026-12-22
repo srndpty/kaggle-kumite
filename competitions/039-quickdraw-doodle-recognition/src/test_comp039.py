@@ -9,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import analyze
+import balance
 import download
 import models
 import numpy as np
@@ -32,7 +34,7 @@ from pipeline import (
     check_train_state_validation_independent,
     prepare_fold,
 )
-from render import build_sequences, render_images
+from render import RESAMPLED_POINTS, build_sequences, render_images, resample_strokes
 from split import Repeat, build_repeats, training_rows, verify_drawing_groups_disjoint
 from synthetic import N_CLASSES, make_texts
 
@@ -43,6 +45,7 @@ COMMON = CommonConfig(
 IMAGE = RecipeConfig("I", "", "", "image", per_class=40)
 ORDER = RecipeConfig("O", "", "", "image", per_class=40, image_mode="order")
 SEQUENCE = RecipeConfig("S", "", "", "sequence", per_class=40)
+RASTER = RecipeConfig("R", "", "", "raster", per_class=40)
 
 
 @pytest.fixture(scope="module")
@@ -284,10 +287,109 @@ def test_sequence_features_and_truncation() -> None:
     assert n.tolist() == [2] and x.shape == (1, 2, 5)
 
 
+def test_resample_places_points_evenly() -> None:
+    drawings = parse_drawings(["[[[0, 10, 30], [0, 0, 0]], [[51], [255]]]"])  # 長さ 30 の線と点
+    x, n = resample_strokes(drawings, np.array([0]))
+    assert n.tolist() == [7]  # 0, 6, ..., 30 の 6 点 + 1 点
+    assert (x[0, :7, 0] * 255).tolist() == pytest.approx([0, 6, 12, 18, 24, 30, 51], abs=1e-4)
+    assert x[0, :7, 2].tolist() == [1, 1, 1, 1, 1, 1, 0]
+    assert x[0, :7, 4].tolist() == [0, 0, 0, 0, 0, 0, 1]
+    assert x[0, :7, 5].tolist() == pytest.approx([0, 0.2, 0.4, 0.6, 0.8, 1, 0])
+    assert x[0, :7, 6].tolist() == [1, 0, 0, 0, 0, 0, 1]
+    assert not x[0, 7:].any()
+
+
+def test_resample_fits_long_and_fragmented_drawings() -> None:
+    zigzag = json.dumps([[[0, 255] * 40, [0, 255] * 40], [[7], [9]]])
+    dots = json.dumps([[[i % 256], [i // 256]] for i in range(300)])
+    x, n = resample_strokes(parse_drawings([zigzag, dots]), np.arange(2))
+    assert 250 <= n[0] <= RESAMPLED_POINTS and n[1] == RESAMPLED_POINTS
+    assert x[0, n[0] - 1, 4] == 1  # 間隔を広げて最後の線まで入る
+    assert np.isfinite(x).all() and np.abs(x).max() <= 1
+
+
+def test_raster_grid_averages_points_in_a_cell() -> None:
+    import torch
+
+    values = torch.tensor([[1.0], [3.0], [5.0]])
+    total, count = models._sum_by_index(  # pyright: ignore[reportPrivateUsage]
+        values, torch.tensor([2, 2, 0]), 4
+    )
+    assert total[:, 0].tolist() == [5, 0, 4, 0] and count[:, 0].tolist() == [1, 0, 2, 0]
+
+
+# --- 後処理 ---
+
+
+def test_balance_equalizes_top1_counts() -> None:
+    """片寄った予測を直す。もともと均等なら何も変えない。"""
+    rng = np.random.default_rng(0)
+    label = np.repeat(np.arange(4), 100)
+    logit = rng.normal(size=(400, 4)) + 2 * np.eye(4)[label]
+    biased = logit + np.array([1.5, 0, 0, 0])
+
+    def softmax(z: np.ndarray) -> np.ndarray:
+        e = np.exp(z)
+        return (e / e.sum(1, keepdims=True)).astype(np.float32)
+
+    prob = softmax(biased)
+    before, after = top_classes(prob), top_classes(prob * balance.class_coefficients(prob))
+    assert np.bincount(before[:, 0]).max() > 130
+    assert np.abs(np.bincount(after[:, 0], minlength=4) - 100).max() <= 5
+    assert row_ap3(label, after).mean() > row_ap3(label, before).mean()
+    even = np.eye(4, dtype=np.float32)[label]
+    assert (balance.class_coefficients(even) == 1).all()
+    with pytest.raises(ValueError, match="NaN"):
+        balance.class_coefficients(np.full((4, 4), np.nan, np.float32))
+
+
+def _reference_coefficients(prob: np.ndarray, iterations: int) -> np.ndarray:
+    """1 位の公開コードの手順を、毎回全行を数え直して書いたもの。"""
+    n, k = prob.shape
+
+    def counts(c: np.ndarray) -> np.ndarray:
+        return np.bincount((prob * c).argmax(1), minlength=k)
+
+    def score(c: np.ndarray) -> float:
+        return float(np.minimum(counts(c), n / k).sum())
+
+    coef, alpha = np.ones(k), 0.01
+    last = score(coef)
+    while alpha >= 0.0001:
+        best, best_score, current = coef.copy(), score(coef), coef.copy()
+        for _ in range(iterations):
+            current[counts(current).argmax()] -= alpha
+            if score(current) > best_score:
+                best, best_score = current.copy(), score(current)
+        coef = best
+        if best_score <= last:
+            alpha *= 0.5
+        last = best_score
+    return coef
+
+
+def test_balance_matches_published_procedure() -> None:
+    """係数は確率に掛ける。引くと 2・3 位の小さい確率の順位が壊れる（P6 で一度そう誤った）。"""
+    rng = np.random.default_rng(3)
+    logit = 3 * rng.normal(size=(300, 6)) + np.array([1.5, 0.5, 0, 0, 0, -0.5])
+    prob = np.exp(logit)
+    prob = (prob / prob.sum(1, keepdims=True)).astype(np.float32)
+    expected = _reference_coefficients(prob.astype(np.float64), 60)
+    coef = balance.class_coefficients(prob, 60)
+    np.testing.assert_allclose(coef, expected, atol=1e-12)
+    assert (top_classes(prob * coef) != top_classes(prob - (1 - coef))).any()
+
+
+def test_confusion_counts_does_not_overflow_int16() -> None:
+    label = np.array([339, 339, 0], np.int16)
+    counts = analyze.confusion_counts(label, np.array([338, 338, 339]), 340)
+    assert counts[339, 338] == 2 and counts[0, 339] == 1 and counts.sum() == 3
+
+
 # --- リーク検査 ---
 
 
-@pytest.mark.parametrize("recipe", [IMAGE, ORDER, SEQUENCE], ids=lambda r: r.name)
+@pytest.mark.parametrize("recipe", [IMAGE, ORDER, SEQUENCE, RASTER], ids=lambda r: r.name)
 def test_invariants_pass(data: Dataset, repeats: list[Repeat], recipe: RecipeConfig) -> None:
     rows = repeats[0].valid
     check_input_label_independent(data, rows, recipe, COMMON)

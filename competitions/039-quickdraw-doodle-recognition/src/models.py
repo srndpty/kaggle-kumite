@@ -1,4 +1,5 @@
-"""モデルと学習。画像（ResNet-18）と点列（1D-CNN + BiLSTM）を、同じ学習手順・同じ更新回数で学習する。
+"""モデルと学習。画像（ResNet-18）、点列（1D-CNN + BiLSTM）、学習する格子化 + ResNet-18 の 3 種類を、
+同じ学習手順・同じ更新回数で学習する。
 
 - 重みは初期値から学習する（事前学習なし）
 - 更新回数は計画の samples_seen で全レシピ共通。学習行が少なければ同じ絵を繰り返し見る
@@ -18,13 +19,20 @@ import numpy as np
 import torch
 from data import Drawings
 from metric import check_probabilities, map3
-from render import SEQUENCE_FEATURES, build_sequences, render_images
+from render import (
+    RESAMPLED_FEATURES,
+    SEQUENCE_FEATURES,
+    build_sequences,
+    render_images,
+    resample_strokes,
+)
 from torch import Tensor, nn
 from torchvision.models import resnet18
 
 from kumite.provenance import file_sha256
 
-MODEL_KINDS = ("image", "sequence", "blend")
+MODEL_KINDS = ("image", "sequence", "raster", "blend")
+GRID = 32  # raster の格子。image の最初の畳み込み（stride 2）の出力と同じ大きさ
 
 
 @dataclass(frozen=True)
@@ -96,8 +104,55 @@ class SequenceNet(nn.Module):
         return self.head(torch.cat([mean, peak], 1))
 
 
+class RasterNet(nn.Module):
+    """線の上の点の特徴を 1D-CNN で学習し、32×32 の格子に平均して置いてから ResNet-18 に渡す。
+
+    8 位解法の着眼点。描画（手作りの 3 チャネル）と最初の畳み込みだけを置き換え、残りは image_net と同じ。
+    """
+
+    def __init__(self, n_classes: int) -> None:
+        super().__init__()
+        layers: list[nn.Module] = []
+        channels = RESAMPLED_FEATURES
+        for dilation in (1, 2, 4, 8):
+            layers += [
+                nn.Conv1d(channels, 32, 3, padding=dilation, dilation=dilation),
+                nn.BatchNorm1d(32),
+                nn.ReLU(),
+            ]
+            channels = 32
+        self.points = nn.Sequential(*layers, nn.Conv1d(channels, 64, 1))
+        self.net = image_net(n_classes)
+        self.net.conv1 = nn.Identity()
+
+    def forward(self, x: Tensor, lengths: Tensor) -> Tensor:
+        n, length, _ = x.shape
+        h = self.points(x.transpose(1, 2)).transpose(1, 2).float()
+        mask = torch.arange(length, device=x.device)[None] < lengths[:, None]
+        cell = (x[..., :2] * GRID).long().clamp_(max=GRID - 1)
+        base = torch.arange(n, device=x.device)[:, None] * GRID
+        index = ((base + cell[..., 1]) * GRID + cell[..., 0])[mask]
+        total, count = _sum_by_index(h[mask], index, n * GRID * GRID)
+        image = (total / count.clamp(min=1)).view(n, GRID, GRID, -1).permute(0, 3, 1, 2)
+        return self.net(image)
+
+
+def _sum_by_index(values: Tensor, index: Tensor, size: int) -> tuple[Tensor, Tensor]:
+    """同じ番号の行の和と件数。GPU の足す順序で値が揺れないよう、ここだけ決定的な実装を使う。"""
+    before = torch.are_deterministic_algorithms_enabled()
+    torch.use_deterministic_algorithms(True)
+    try:
+        total = values.new_zeros(size, values.shape[1]).index_add(0, index, values)
+    finally:
+        torch.use_deterministic_algorithms(before)
+    count = values.new_zeros(size, 1).index_add(0, index, values.new_ones(len(index), 1))
+    return total, count
+
+
 def build_model(recipe: RecipeConfig, n_classes: int) -> nn.Module:
-    return image_net(n_classes) if recipe.model_kind == "image" else SequenceNet(n_classes)
+    if recipe.model_kind == "image":
+        return image_net(n_classes)
+    return RasterNet(n_classes) if recipe.model_kind == "raster" else SequenceNet(n_classes)
 
 
 def make_inputs(
@@ -106,6 +161,8 @@ def make_inputs(
     """モデルへの入力。点列だけから作る（ラベルや付帯情報は引数にない）。"""
     if recipe.model_kind == "image":
         return (render_images(drawings, rows, common.image_size, recipe.image_mode),)
+    if recipe.model_kind == "raster":
+        return resample_strokes(drawings, rows)
     return build_sequences(drawings, rows, common.max_points)
 
 
@@ -187,7 +244,7 @@ def fit(
     torch.manual_seed(seed)
     where = device()
     model = build_model(recipe, n_classes).to(where)
-    if recipe.model_kind == "image":
+    if recipe.model_kind != "sequence":
         model = model.to(memory_format=torch.channels_last)  # pyright: ignore[reportCallIssue]
     steps = total_steps(common)
     optimizer = torch.optim.AdamW(
@@ -272,7 +329,7 @@ def load_model(path: Path, recipe: RecipeConfig, n_classes: int) -> nn.Module:
             raise ValueError(f"{path.name}: {name} に NaN または Inf があります")
     model.load_state_dict({k: torch.from_numpy(v) for k, v in arrays.items()}, strict=True)
     model = model.to(device())
-    if recipe.model_kind == "image":
+    if recipe.model_kind != "sequence":
         model = model.to(memory_format=torch.channels_last)  # pyright: ignore[reportCallIssue]
     return model
 

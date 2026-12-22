@@ -1,12 +1,15 @@
 {
   "purpose": "P0 ダミー提出（公式 sample_submission.csv をそのまま提出し、採点されることの確認）",
   "competition": "quickdraw-doodle-recognition",
-  "submitted_at_utc": "2026-12-22T09:41:03Z",
+  "submission_ref": 60269351,
+  "submitted_at_utc": "2026-12-22T09:41:03.280Z",
   "description": "P0 dummy: official sample_submission",
   "status": "COMPLETE",
   "public_score": 0.00524,
   "private_score": 0.00541,
   "file_name": "sample_submission.csv",
+  "file_bytes": 5497763,
   "file_sha256": "55c20530d0b30f06d800cb18bbf0327d061890c555c1e66039025abf7ba63dde",
-  "source": "Kaggle CLI competitions submissions -v（2026-12-22 取得）"
+  "source": "Kaggle CLI competitions submissions -v（2026-12-22 取得）",
+  "supplement": "submission_ref・file_bytes と提出日時のミリ秒は、P7 で取った提出一覧（kaggle_submissions.json）から補った。スコアとハッシュは P0 の記録のまま"
 }

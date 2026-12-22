@@ -25,7 +25,7 @@ metric = "map@3"
 higher_is_better = true
 score_basis = "pooled"
 tolerance = 0.001
-candidates = ["E00", "E02", "E04", "E05"]
+candidates = ["E00", "E02", "E04", "E06", "E05"]
 audit = "analysis/audit.json"
 
 [split]
@@ -63,11 +63,17 @@ changed_one_thing = "モデル"
 model_kind = "sequence"
 per_class = 60
 
+[recipes.E06]
+description = "raster"
+changed_one_thing = "入口"
+model_kind = "raster"
+per_class = 60
+
 [recipes.E05]
 description = "blend"
 changed_one_thing = "平均"
 model_kind = "blend"
-parents = ["E00", "E04"]
+parents = ["E00", "E04", "E06"]
 """
 
 
@@ -96,7 +102,7 @@ def runs(comp: Path, data: Dataset) -> RunStore:
         with pytest.raises(FileNotFoundError, match="監査記録"):
             run_cv("E00", data=data)
         audit_p2.run_audit(data)
-        for name in ("E00", "E02", "E04", "E05"):
+        for name in ("E00", "E02", "E04", "E06", "E05"):
             run_cv(name, data=data)
     return RunStore(comp)
 
@@ -131,8 +137,8 @@ def test_pipeline_learns_and_exports(
     # 4 クラスから 3 候補を選ぶので、でたらめでも平均 (1 + 1/2 + 1/3) / 4 = 0.46 になる
     assert runs.record("E00").oof_score > 0.75
     blend = runs.load_array("E05", "oof_prob.npy")
-    parts = [runs.load_array(r, "oof_prob.npy") for r in ("E00", "E04")]
-    np.testing.assert_allclose(blend, (parts[0] + parts[1]) / 2, atol=1e-6)
+    parts = [runs.load_array(r, "oof_prob.npy") for r in ("E00", "E04", "E06")]
+    np.testing.assert_allclose(blend, np.mean(parts, axis=0), atol=1e-6)
     assert not (comp / "outputs" / "work" / "E00").exists()
     audit = json.loads((comp / "analysis" / "audit.json").read_text(encoding="utf-8"))
     states = json.loads(runs.artifact_path("E00", "states.json").read_text(encoding="utf-8"))

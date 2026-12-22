@@ -1,0 +1,39 @@
+# #032 Santander Value Prediction の Quality Gate v3 契約。P2 で、このコンペの実験設計に合わせて確定した。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# 1 行 = 1 件の匿名の表形式回帰。列と行に隠れた時系列は、特徴量だけから復元して使う。
+task_family = "tabular"
+# Kaggle の公式配布物（train.csv / test.csv / sample_submission.csv）だけを使う。公開された列順は使わない。
+uses_external_assets = false
+uses_pretrained_model = false
+# 構造の復元は約 15 秒なので、毎回原本から計算する。永続的な派生キャッシュは作らない。
+uses_derived_cache = false
+# 復元値への置換（E04〜E07）と、log1p 空間の予測の非負化を行う。その前に生予測を検査する。
+has_postprocessing = true
+# ローカルで学習・推論した CSV を提出する。別の推論経路は持たない。
+has_dual_execution_path = false
+# P0 で公式 Late Submission の採点を確認済み（sample_submission: Public 2.08572 / Private 2.02130）。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# split_chain_group_disjoint: 同じ鎖（同じ顧客とみられる行）が複数の fold にまたがらない。5 fold が全て空でなく、全行を網羅する。
+# structure_label_free: 全行の target を書き換えても、復元した列順・行の対・鎖が変わらない。
+# target_lag_train_only: 外側の検証行の target を書き換えても、前処理の状態（列・target の位置・復元値）が変わらない。
+# inner_target_separation: 木の数を決める内側の 2 群が空でなく、外側の学習行をちょうど分け、鎖を共有しない。
+# inner_state_fit_only: 内側の stop 行と外側の検証行の target を書き換えても、内側の前処理の状態が変わらない。
+# trained_state_matches_checked: 学習で実際に使った状態が、上の 2 つで検査した状態と同じである。
+# fold_location_agreement: 5 fold で決めた target の (系列, 位置) が全て同じである。
+# submission_id_mapping: test の ID が一意で、sample_submission と同じ並びになる。
+required_invariants = [
+  "split_chain_group_disjoint",
+  "structure_label_free",
+  "target_lag_train_only",
+  "inner_target_separation",
+  "inner_state_fit_only",
+  "trained_state_matches_checked",
+  "fold_location_agreement",
+  "submission_id_mapping",
+]

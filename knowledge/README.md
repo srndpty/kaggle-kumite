@@ -131,3 +131,5 @@
 | [K096](K096-year-ago-week-in-global-gbdt.md) | 仮説 | #028 の全記事共通 LightGBM に前年同期の週の水準 2 列を足すと SMAPE −1.472。lag 364 の自己相関は 0.13 と弱くても効いた |
 | [K097](K097-clipped-log-l1-for-smape.md) | 条件付き | #028 の MLP で log1p 残差の L1 を 1 で頭打ちにすると SMAPE −0.178（エポック数を選ぶ指標も同時に変更）。ただし 5 起点中 2 起点では悪化 |
 | [K098](K098-round-model-output-near-zero-for-smape.md) | 仮説 | #028 でモデルの予測を整数へ丸めると SMAPE −0.965。改善の約 9 割は、採点セルの約 1% のほぼ 0 の記事から来る。中央値のベースラインでは −0.018 だけ |
+| [K099](K099-recover-hidden-order-from-anonymized-rows.md) | 仮説 | #032 で、珍しい値の完全一致から匿名の列順と行のつながりを復元できた。読めた target への置換で RMSLE −0.818、順序の特徴量は −0.034 だけ |
+| [K100](K100-select-on-rows-leak-cannot-answer.md) | 仮説 | リークで答えが分かる行は後で置き換えるので、分からない行で比べる。#032 の学習行の追加は、全行 −0.0125 でも分からない行では −0.0011 |

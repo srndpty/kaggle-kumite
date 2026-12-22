@@ -66,6 +66,10 @@
   - ただし、主分割の各 fold 学習分子数は `300,198〜301,531`（BB 除外あり）なのに対し、ランダム分割は `540,000`（約 1.8 倍）と学習量も異なるため、この差の全量を BB 共有のみには帰属しない（学習量と BB 共有の交絡を含む観測値）
   - 主分割で選定した `F-P4`（`E00`, OOF `0.35284`）→ `F-P6`（`P6B`, OOF `0.37045`）の改善は、Public LB がほぼ横ばい（`0.37101` → `0.37007`）の中でも最終評価 Private LB（`0.18577` → `0.19863`, `+0.01286`）で一貫して再現した
 
+- #032 Santander Value Prediction（匿名の表形式回帰、RMSLE）
+  - 時系列の窓が重なる行を「鎖」とし、同じ LightGBM（E00）を鎖単位 5-fold と行単位 5-fold で採点した。1.4707 と 1.4258 で、行単位は 0.045 楽観的。train と test をまたぐ鎖は 0
+  - 鎖単位の値は Late（Public 1.46792 / Private 1.40409）の範囲の少し上。Private は行単位の値の方に近く、Late だけではどちらの分割が正しいかを決められない。seed 42 の 1 回だけ。[検証と振り返り](../competitions/032-santander-value-prediction-challenge/report.md)
+
 ## 適用条件
 
 - グループの中の行がほぼ重複していて（動画のコマ、同じ患者の複数枚など）、test のグループが学習と重ならない場合
@@ -100,3 +104,4 @@
 | [#081 Happywhale](../competitions/081-happy-whale-and-dolphin/experiments.jsonl) | E00・E00R、`analysis/p7.json` | 既知 MAP は画像分割 0.1529、個体分割 0.1189。テストの未知割合で重み付けすると個体分割の方が Late に近い |
 | [#096 Single-Cell Perturbations](../competitions/096-open-problems-single-cell-perturbations/experiments.jsonl) | E00・E00R・E04・P6A、`analysis/p7.json` | 同一 514 非アンカー行で、ランダム分割（1.070667）は非対称外挿分割（1.526703）より −0.456036 楽観的。主分割の `E04`→`P6A` 改善は Late Private（0.885→0.839）でも再現 |
 | [#098 BELKA](../competitions/098-leash-BELKA/experiments.jsonl) | `E02`・`E02-rand`・`E00`・`P6B`、`analysis/p7-v2.json` | 同一 300,000 OOF 分子でランダム分割（`0.44286`, 学習 540k）は BB グループ分割（`0.31979`, 学習約 300.8k）より `+0.12307` 高い（`non-share` 集合では `0.46681` vs `0.12085`、学習量と BB 共有の交絡あり）。主分割の `E00`→`P6B` 改善は Late Private（`0.18577`→`0.19863`）でも再現 |
+| [#032 Santander Value](../competitions/032-santander-value-prediction-challenge/report.md) | E00、`analysis/p3-row-split-r3.json` | 行単位分割の OOF RMSLE は鎖単位より 0.0449 低い。seed 1 回だけ |

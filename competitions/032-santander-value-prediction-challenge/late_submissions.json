@@ -1,0 +1,56 @@
+{
+  "receipt_version": 2,
+  "competition": "santander-value-prediction-challenge",
+  "official": "kaggle_submissions.json",
+  "official_sha256": "356e218c307ef331732454e393816ff252e36b2ad14583c76d2065d77186a9ef",
+  "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 は手元の提出ファイルの値。提出したものとの対応は、提出番号・ファイル名・バイト数・日時・説明・採点状態・スコアが提出一覧と一致し、ファイルの更新日時が提出日時より前であることで確かめた",
+  "note": "P0 のダミー提出は p0_submission.json。値はモデル選定に使っていない",
+  "submissions": [
+    {
+      "phase": "P3",
+      "run": "E00",
+      "submission_ref": 60250955,
+      "submitted_at_utc": "2026-12-22T02:46:57.000Z",
+      "description": "P3 E00 baseline LightGBM 5-fold average",
+      "status": "COMPLETE",
+      "public_score": 1.46792,
+      "private_score": 1.40409,
+      "file_name": "E00-foldavg.csv",
+      "file_bytes": 1410585,
+      "file_mtime_utc": "2026-12-22T02:46:52+00:00",
+      "file_sha256": "3f980f968dc7e8873835ae386750b5dc8930e9e52ecffa4decee3f307d4a9cb9",
+      "local_path": "outputs/late/E00-foldavg.csv"
+    },
+    {
+      "phase": "P7",
+      "run": "R00",
+      "export": "F00",
+      "submission_ref": 60254094,
+      "submitted_at_utc": "2026-12-22T03:54:13.000Z",
+      "description": "P7 F00: final R00 = P00 + recovered values",
+      "status": "COMPLETE",
+      "public_score": 0.54309,
+      "private_score": 0.58524,
+      "file_name": "F00-submission.csv",
+      "file_bytes": 1400905,
+      "file_mtime_utc": "2026-12-22T03:54:08+00:00",
+      "file_sha256": "7c0ecaa4cbe774354503f72746ba01751ba049e9b120436fcb562761670e1811",
+      "local_path": "outputs/late/F00-submission.csv"
+    },
+    {
+      "phase": "P7（診断。最終モデルから復元値の置換だけを外したもの）",
+      "run": "P00",
+      "submission_ref": 60254098,
+      "submitted_at_utc": "2026-12-22T03:54:19.963Z",
+      "description": "P7 diagnostic: P00 without replacement",
+      "status": "COMPLETE",
+      "public_score": 1.38639,
+      "private_score": 1.33756,
+      "file_name": "P00-foldavg.csv",
+      "file_bytes": 1405721,
+      "file_mtime_utc": "2026-12-22T03:54:08+00:00",
+      "file_sha256": "f23def8341140e92bba2e0f1e5730a8d529d08bd6b983fab6466da21e773d723",
+      "local_path": "outputs/late/P00-foldavg.csv"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "code_files": {
+    "competitions/032-santander-value-prediction-challenge/src/data.py": "a0eedced17543d1803905a65acfea59e4ff12c7b10845a0a89523d8d03a96bc7",
+    "competitions/032-santander-value-prediction-challenge/src/report_io.py": "cf150c1bfc5fdc5d9e24d5492b2699182e561d130719fb32faedcdcded117f53",
+    "competitions/032-santander-value-prediction-challenge/src/scored_rows.py": "12a4d0f05213bfe0c56bdd1460ed3e694354915f4d5936fb32dad5ed3e187e9b",
+    "src/kumite/__init__.py": "df34aaeb3e7b0153726b2912a96845cfd4968fd2f340395dae8925dd7ec3edd2",
+    "src/kumite/checks.py": "4f6f298b47182eea3f4244627a3d7cfa33dd845169ca58ed41d37451c56dbd6d",
+    "src/kumite/paths.py": "6559a6e96c6c0afbeae6bf55a26af7ef02c82ddd6b1e1b001a914494c52497e6",
+    "src/kumite/provenance.py": "15926c4fcd80b41a4dc048b2351b2572f2f575b63ff63348ceefe6917cf5135d"
+  },
+  "inputs": {
+    "p7-late-r2.json": "41ed82efea0f1116e81d76354611323fc2ce73b02c95953e61892f0bfb0883e1",
+    "p6-selection-r2.json": "de440152cfc83497d66e23188ea2f9a8f2cf9dd3a08d7ca66f1578b22c6e5fe3"
+  },
+  "cv_ratio_unrecovered_to_recovered": 0.9976714930493727,
+  "cv_check": 0.16662928907826868,
+  "unrecovered_share": {
+    "public": 0.15405873121301467,
+    "private": 0.19216661970729632
+  },
+  "unrecovered_share_by_ratio": {
+    "0.8": {
+      "public": 0.2207172670906043,
+      "private": 0.2700501087890265
+    },
+    "0.9": {
+      "public": 0.1828648053742738,
+      "private": 0.22619290203885128
+    },
+    "1.0": {
+      "public": 0.1534520794347845,
+      "private": 0.1914438669830525
+    },
+    "1.1": {
+      "public": 0.13028980168963022,
+      "private": 0.16365566135742024
+    },
+    "1.2": {
+      "public": 0.11180633460558045,
+      "private": 0.14120729592014478
+    }
+  },
+  "unrecovered_rmsle": {
+    "public": 1.3836576473348563,
+    "private": 1.3350422999183897
+  }
+}

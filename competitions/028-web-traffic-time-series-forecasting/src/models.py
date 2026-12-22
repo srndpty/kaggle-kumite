@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -31,7 +31,7 @@ from features import (
     weekday_ratio,
     window_median,
 )
-from mlp import Block, MlpEnsemble, fit_ensemble, page_matrix
+from mlp import Block, MlpEnsemble, Net, fit_ensemble, n_page_inputs, page_matrix
 from split import Factory, History, Origin, build_inner, verify_inner
 
 from kumite.provenance import array_sha256, file_sha256
@@ -201,9 +201,11 @@ class GbdtFitted:
     recipe: RecipeConfig
     inputs_hash: dict[str, str]
     info: dict[str, object]
+    predicted_on: dict[str, str] = field(default_factory=dict)  # predict が実際に使った行列
 
     def predict(self, horizon: pd.DatetimeIndex) -> np.ndarray:
         x = predict_matrix(self.history, horizon, self.recipe)
+        self.predicted_on["predict_x"] = array_sha256(x)
         residual = np.asarray(self.booster.predict(x), dtype=np.float64)
         return from_residual(self.history, residual.reshape(-1, len(horizon)))
 
@@ -212,7 +214,7 @@ class GbdtFitted:
 
     def fingerprint(self) -> dict[str, str]:
         model = np.frombuffer(self.booster.model_to_string().encode("utf-8"), dtype=np.uint8)
-        return {**self.inputs_hash, "model": array_sha256(model)}
+        return {**self.inputs_hash, **self.predicted_on, "model": array_sha256(model)}
 
 
 def _lgb_dataset(block: Block, names: list[str], reference: lgb.Dataset | None) -> lgb.Dataset:
@@ -264,9 +266,11 @@ class MlpFitted:
     recipe: RecipeConfig
     inputs_hash: dict[str, str]
     info: dict[str, object]
+    predicted_on: dict[str, str] = field(default_factory=dict)  # predict が実際に使った行列
 
     def predict(self, horizon: pd.DatetimeIndex) -> np.ndarray:
         x = predict_matrix(self.history, horizon, self.recipe)
+        self.predicted_on["predict_x"] = array_sha256(x)
         return from_residual(self.history, self.ensemble.predict(x))
 
     def fingerprint(self) -> dict[str, str]:
@@ -275,7 +279,7 @@ class MlpFitted:
             for k, state in enumerate(self.ensemble.states)
             for name, value in state.items()
         }
-        return {**self.inputs_hash, **weights}
+        return {**self.inputs_hash, **self.predicted_on, **weights}
 
     def save(self, path: Path) -> None:
         self.ensemble.save(path)
@@ -313,6 +317,41 @@ def observe_inputs(
     }
 
 
+def checked_keys(kind: str) -> frozenset[str]:
+    """未来独立性検査で観測し、実行時にも照合しなければならないハッシュの名前。"""
+    if kind in STAT_KINDS:
+        return frozenset({"level", "ratio", "prediction"})
+    return frozenset(
+        {"predict_x", *(f"{n}_{part}" for n in ("fit", "stop", "refit") for part in ("x", "y"))}
+    )
+
+
+def check_used_inputs(
+    kind: str,
+    origin_name: str,
+    observed: Mapping[str, Mapping[str, str]],
+    used: Mapping[str, str],
+) -> None:
+    """検査で観測したハッシュと、実際に使ったもののハッシュが、必須の名前すべてで一致すること。
+
+    観測がない・名前が欠けている場合も、検査できていないので止める。
+    """
+    if origin_name not in observed:
+        raise ValueError(f"{origin_name}: 未来独立性検査の観測がありません")
+    expected = observed[origin_name]
+    required = checked_keys(kind)
+    if frozenset(expected) != required:
+        raise ValueError(
+            f"{origin_name}: 観測したハッシュの名前が必須の組と違います: "
+            f"{sorted(required ^ set(expected))}"
+        )
+    for name in sorted(required):
+        if name not in used:
+            raise ValueError(f"{origin_name}: 実行時のハッシュ {name} がありません")
+        if used[name] != expected[name]:
+            raise ValueError(f"{origin_name}: {name} が検査したものと違います")
+
+
 def make_factory(recipe: RecipeConfig, common: CommonConfig) -> Factory:
     """レシピから予測器の生成関数を作る。Series は受け取らない。"""
     if recipe.model_kind in STAT_KINDS:
@@ -343,19 +382,38 @@ def load_fitted(path: Path, history: History, recipe: RecipeConfig) -> GbdtFitte
     return GbdtFitted(load_booster(path), history, recipe, {}, {})
 
 
+def validate_ensemble(ensemble: MlpEnsemble, settings: Mapping[str, Any], label: str) -> None:
+    """構造が計画どおりで、全 seed の重みが過不足なくその構造に入り、有限な予測を出すこと。"""
+    arch = {
+        "n_inputs": n_page_inputs(),
+        "n_outputs": HORIZON_DAYS,
+        "hidden": settings["hidden"],
+        "dropout": settings["dropout"],
+    }
+    if ensemble.arch != arch:
+        raise ValueError(f"{label}: 構造 {ensemble.arch} が計画 {arch} と違います")
+    if len(ensemble.states) != settings["n_seeds"]:
+        raise ValueError(f"{label}: seed の数が想定と違います")
+    for state in ensemble.states:
+        try:
+            Net(**arch).load_state_dict(state, strict=True)
+        except RuntimeError as e:
+            raise ValueError(f"{label}: 重みの名前か形が構造と合いません: {e}") from e
+        if not all(bool(v.isfinite().all()) for v in state.values()):
+            raise ValueError(f"{label}: 重みに NaN/Inf があります")
+    probe = ensemble.predict(
+        np.stack([np.zeros(arch["n_inputs"]), np.ones(arch["n_inputs"])]).astype(np.float32)
+    )
+    if probe.shape != (2, HORIZON_DAYS) or not np.isfinite(probe).all():
+        raise ValueError(f"{label}: 小さな入力への予測の形か値が不正です")
+
+
 def validate_model_file(path: Path, settings: Any = None) -> dict[str, str]:
-    """`ValidatorContract` 用: モデルを読み込め、特徴量・出力・seed 数が設定と一致すること。"""
+    """`ValidatorContract` 用: モデルを読み込め、特徴量・構造・重み・seed 数が設定と一致すること。"""
     if settings is None:
         raise ValueError("validate_model_file には settings が必要です")
     if settings["kind"] == "mlp":
-        ensemble = MlpEnsemble.load(path)
-        if len(ensemble.states) != settings["n_seeds"]:
-            raise ValueError(f"{path.name}: seed の数が想定と違います")
-        if ensemble.arch["n_outputs"] != HORIZON_DAYS:
-            raise ValueError(f"{path.name}: 出力の数が予測日数と違います")
-        for state in ensemble.states:
-            if not all(bool(v.isfinite().all()) for v in state.values()):
-                raise ValueError(f"{path.name}: 重みに NaN/Inf があります")
+        validate_ensemble(MlpEnsemble.load(path), settings, path.name)
     else:
         booster = load_booster(path)
         if booster.num_trees() < 1:

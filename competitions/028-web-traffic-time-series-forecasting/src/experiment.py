@@ -45,6 +45,7 @@ from models import (
     GbdtFitted,
     MlpFitted,
     RecipeConfig,
+    check_used_inputs,
     dumps,
     load_fitted,
     make_factory,
@@ -57,6 +58,7 @@ from split import (
     RAW_UPPER_BOUND,
     SPLIT_VERSION,
     Origin,
+    block_splits,
     build_inner,
     build_origins,
     check_future_independence,
@@ -65,6 +67,7 @@ from split import (
     forecast_test_origin,
     history_view,
     observe_forecast,
+    stacked_target,
     target_view,
     verify_inner,
     verify_origins,
@@ -79,7 +82,7 @@ from kumite.contracts import (
     TableSchema,
     ValidatorContract,
 )
-from kumite.crossfit import Split, split_roles
+from kumite.crossfit import split_roles
 from kumite.experiments import ExperimentRecord
 from kumite.paths import REPO_ROOT
 from kumite.provenance import array_sha256, code_version, peak_memory_mb
@@ -221,19 +224,6 @@ def build_source_spec(data: Dataset, recipe: RecipeConfig, bundle: PlanBundle) -
 # --- OOF の行配置と採点 ---
 
 
-def block_splits(n_pages: int, n_origins: int) -> list[Split]:
-    """期間ブロック × 記事の行の分割。起点 k は、前のブロックすべてを履歴に持ちブロック k+1 を検証する。"""
-    return [
-        (np.arange((k + 1) * n_pages), np.arange((k + 1) * n_pages, (k + 2) * n_pages))
-        for k in range(n_origins)
-    ]
-
-
-def stacked_target(series: Series, origins: Sequence[Origin]) -> np.ndarray:
-    history = np.full((len(series.pages), HORIZON_DAYS), np.nan)
-    return np.concatenate([history, *(target_view(series, o) for o in origins)])
-
-
 def make_assess(data: Dataset) -> AssessOOF:
     origins = build_origins()
     y = stacked_target(data.series, origins)
@@ -254,9 +244,9 @@ def make_assess(data: Dataset) -> AssessOOF:
 def model_validator(recipe: RecipeConfig, common: CommonConfig) -> ValidatorContract:
     settings: dict[str, Any] = {"kind": recipe.model_kind, "year_ago": recipe.year_ago}
     if recipe.model_kind == "mlp":
-        settings["n_seeds"] = common.mlp_params["n_seeds"]
+        settings.update({k: common.mlp_params[k] for k in ("n_seeds", "hidden", "dropout")})
     return ValidatorContract(
-        validator_id="web028_model_v2",
+        validator_id="web028_model_v3",
         source=SourceSpec(
             root=CODE_DIR,
             files=(
@@ -266,7 +256,7 @@ def model_validator(recipe: RecipeConfig, common: CommonConfig) -> ValidatorCont
                 "src/models.py",
                 "src/split.py",
             ),
-            settings={"validator": "web028_model_v2"},
+            settings={"validator": "web028_model_v3"},
             import_roots=("src",),
         ),
         validate=validate_model_file,
@@ -317,7 +307,10 @@ def check_key_mapping(data: Dataset) -> dict[str, object]:
 
 
 def observer(recipes: Sequence[RecipeConfig], common: CommonConfig):
-    """未来独立性検査で、Series から作り直して観測するもの。複数なら名前にレシピ名を付ける。"""
+    """未来独立性検査で、Series から作り直して観測するもの。複数なら名前にレシピ名を付ける。
+
+    観測したハッシュは、後で `observed_for` でレシピごとに取り出して実行時のハッシュと照合する。
+    """
 
     def observe_one(series: Series, origin: Origin, recipe: RecipeConfig) -> dict[str, str]:
         if recipe.model_kind in STAT_KINDS:
@@ -332,6 +325,17 @@ def observer(recipes: Sequence[RecipeConfig], common: CommonConfig):
         }
 
     return observe
+
+
+def observed_for(
+    observed: Mapping[str, Mapping[str, str]], recipe: RecipeConfig, recipes: Sequence[RecipeConfig]
+) -> dict[str, dict[str, str]]:
+    """`observer(recipes, ...)` の観測から、1 つのレシピの分を元の名前で取り出す。"""
+    prefix = "" if len(recipes) == 1 else f"{recipe.name}_"
+    return {
+        o: {k.removeprefix(prefix): v for k, v in names.items() if k.startswith(prefix)}
+        for o, names in observed.items()
+    }
 
 
 def record_invariants(
@@ -439,7 +443,10 @@ def forecast_all(
     observed: Mapping[str, Mapping[str, str]],
     run_id: str,
 ) -> RawResult:
-    """全起点と test の生予測。学習入力が、不変条件の検査で観測したものと同じことを確かめる。"""
+    """全起点と test の生予測。学習・予測の入力が、不変条件の検査で観測したものと同じことを確かめる。
+
+    test の起点には入力の末尾より後の値が存在せず、壊して比べる検査ができない。ハッシュの記録だけ残す。
+    """
     factory = make_factory(recipe, common)
     n = len(data.series.pages)
     blocks = [np.full((n, HORIZON_DAYS), np.nan, dtype=np.float32)]
@@ -449,10 +456,9 @@ def forecast_all(
     for origin in (*build_origins(), forecast_test_origin()):
         t0 = time.perf_counter()
         pred, fitted = forecast_origin(data.series, origin, factory)
-        used = fitted.fingerprint()
-        for name, digest in observed.get(origin.name, {}).items():
-            if name in used and used[name] != digest:
-                raise ValueError(f"{origin.name}: 学習入力 {name} が検査したものと違います")
+        used = {**fitted.fingerprint(), "prediction": array_sha256(pred)}
+        if origin.name != "test":
+            check_used_inputs(recipe.model_kind, origin.name, observed, used)
         state: dict[str, object] = {"fingerprint": used}
         if isinstance(fitted, GbdtFitted | MlpFitted):
             models[origin.name] = fitted
@@ -467,6 +473,19 @@ def forecast_all(
         state["seconds"] = round(time.perf_counter() - t0, 1)
         states[origin.name] = state
     return RawResult(np.concatenate(blocks), test, models, states)
+
+
+def check_parent_inputs(
+    store: RunStore,
+    parent: str,
+    recipe: RecipeConfig,
+    observed: Mapping[str, Mapping[str, str]],
+) -> None:
+    """親 run が記録した実行時のハッシュを、この run の検査で観測したものと照合する。"""
+    path = store.artifact_path(parent, "states.json")  # ログのハッシュと照合してから読む
+    states = json.loads(path.read_text(encoding="utf-8"))["origins"]
+    for o in build_origins():
+        check_used_inputs(recipe.model_kind, o.name, observed, states[o.name]["fingerprint"])
 
 
 def run_cv(
@@ -514,6 +533,9 @@ def run_cv(
         if not parents:
             raw = forecast_all(data, recipe, bundle.common, observed, run_id)
         else:
+            for parent, parent_recipe in zip(parents, model_recipes, strict=True):
+                checked = observed_for(observed, parent_recipe, model_recipes)
+                check_parent_inputs(store, parent, parent_recipe, checked)
             raw = RawResult(
                 combine_raw([store.load_array(p, "oof_raw.npy") for p in parents]),
                 combine_raw([store.load_array(p, "test_raw.npy") for p in parents]),

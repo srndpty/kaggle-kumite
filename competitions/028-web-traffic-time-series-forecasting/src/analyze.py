@@ -17,12 +17,11 @@ import json
 from collections.abc import Sequence
 
 import numpy as np
-from data import HORIZON_DAYS, load_train
+from data import COMPETITION_DIR, HORIZON_DAYS, load_train
 from data import data_hash as cv_data_hash
-from experiment import COMPETITION_DIR, block_splits, stacked_target
 from features import ACCESSES, AGENTS, PROJECTS, base_level, page_codes
 from metric import pooled_smape, smape_terms
-from split import SPLIT_VERSION, build_origins, history_view
+from split import SPLIT_VERSION, block_splits, build_origins, history_view, stacked_target
 
 from kumite.bootstrap import group_bootstrap_diff
 from kumite.contracts import (

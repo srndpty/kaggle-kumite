@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -139,6 +139,20 @@ def target_view(series: Series, origin: Origin) -> np.ndarray:
     a = series.day_index(origin.valid_first)
     b = series.day_index(origin.valid_last) + 1
     return series.values[:, a:b]
+
+
+def block_splits(n_pages: int, n_origins: int) -> list[tuple[np.ndarray, np.ndarray]]:
+    """期間ブロック × 記事の行の分割。起点 k は、前のブロックすべてを履歴に持ちブロック k+1 を検証する。"""
+    return [
+        (np.arange((k + 1) * n_pages), np.arange((k + 1) * n_pages, (k + 2) * n_pages))
+        for k in range(n_origins)
+    ]
+
+
+def stacked_target(series: Series, origins: Sequence[Origin]) -> np.ndarray:
+    """OOF と同じ行配置の正解。先頭のブロック（最初の起点の入力期間）は検証しないので NaN。"""
+    history = np.full((len(series.pages), HORIZON_DAYS), np.nan)
+    return np.concatenate([history, *(target_view(series, o) for o in origins)])
 
 
 def check_raw_prediction(pred: np.ndarray, shape: tuple[int, int], label: str) -> None:

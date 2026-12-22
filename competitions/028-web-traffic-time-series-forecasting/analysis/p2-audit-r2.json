@@ -1,0 +1,542 @@
+{
+  "data_hash": "f0cbe5065154ca874863ea2163f1d4bb2ec35c408e55101c0888c266dfbac4fc",
+  "input_files": {
+    "train_2.csv": "8858e532a7fd6e7b01846357ddead30d35f4b4229aff867a6389969e50493578",
+    "key_2.csv": "55d09c96e6d06d6082951715de831882925b45e42b154af85e6ffd99919c335a",
+    "sample_submission_2.csv": "742c2aa775fd08541e0ea8c79e1a1f61ff322c21428e4151864fd38ed7d3aaa0"
+  },
+  "code_files": {
+    "quality-gates.toml": "a77e4eb79b573b73abe72a288253a0993cd9b6c9e6f39cd825b0fe6a3991dd69",
+    "src/data.py": "55cad2b995c91d16b399b23afcf2818ae97ff86d9f0feca496db5b021dbdd70e",
+    "src/experiment.py": "cfb5e4aeb78d3dcaf863edaf9f1012a3fc7d7e442bf848d977df75a240cab1c6",
+    "src/features.py": "3a0c9ebf08f6d9f668d6e6e462ff21c1c1e800de525fafe76ce628c9456c4d9f",
+    "src/metric.py": "ba88182ce61d27fe8048e3ea9d9503386d4d8e6d82a253cd8eb024b6e3243f6b",
+    "src/mlp.py": "70e5617642176d92a9e4e0e89e04f9109a5a33813b718278be59bf28097b8a69",
+    "src/models.py": "1f6660807ef8d8faed1d9f7c896b70a33a380c2174cc7af7767170ce84c1ce26",
+    "src/postprocess.py": "1c95bc227a4e4820e63f2f3c8e2de550df58b66b3d107d478aaf2e60e134083f",
+    "src/split.py": "9059a71a409f01ae123e7bbbfcf0ed08c2bb1996172db851f67493c659fff879",
+    "selection.toml": "9dcee4759fe0afba121b2f2fbcecb2d32622c22d0d5bd9de0c66ea8d47c03d73",
+    "src/audit_p2.py": "a65ee59297ee237937f02999c3556a12057541e63cb61c6eb69070370d9064c9"
+  },
+  "split_time_order_with_gap": {
+    "split_version": "origin-recent4x64-season2016-v1",
+    "split_hash": "cde61a58ef420a6cf6ea73fa1da9ed7fe675f86e9d87f7a3a6c41c969f0b5610",
+    "origins": [
+      {
+        "name": "season2016",
+        "input_last": "2016-09-10",
+        "valid": [
+          "2016-09-13",
+          "2016-11-13"
+        ]
+      },
+      {
+        "name": "recent0",
+        "input_last": "2016-12-28",
+        "valid": [
+          "2016-12-31",
+          "2017-03-02"
+        ]
+      },
+      {
+        "name": "recent1",
+        "input_last": "2017-03-02",
+        "valid": [
+          "2017-03-05",
+          "2017-05-05"
+        ]
+      },
+      {
+        "name": "recent2",
+        "input_last": "2017-05-05",
+        "valid": [
+          "2017-05-08",
+          "2017-07-08"
+        ]
+      },
+      {
+        "name": "recent3",
+        "input_last": "2017-07-08",
+        "valid": [
+          "2017-07-11",
+          "2017-09-10"
+        ]
+      }
+    ]
+  },
+  "inner_target_separation": {
+    "season2016": {
+      "outer_input_last": "2016-09-10",
+      "fit": [
+        [
+          "2016-05-05",
+          "2016-05-08",
+          "2016-07-08"
+        ],
+        [
+          "2016-04-03",
+          "2016-04-06",
+          "2016-06-06"
+        ],
+        [
+          "2016-03-02",
+          "2016-03-05",
+          "2016-05-05"
+        ],
+        [
+          "2016-01-30",
+          "2016-02-02",
+          "2016-04-03"
+        ]
+      ],
+      "stop": [
+        "2016-07-08",
+        "2016-07-11",
+        "2016-09-10"
+      ],
+      "refit": [
+        [
+          "2016-07-08",
+          "2016-07-11",
+          "2016-09-10"
+        ],
+        [
+          "2016-06-06",
+          "2016-06-09",
+          "2016-08-09"
+        ],
+        [
+          "2016-05-05",
+          "2016-05-08",
+          "2016-07-08"
+        ],
+        [
+          "2016-04-03",
+          "2016-04-06",
+          "2016-06-06"
+        ]
+      ],
+      "min_history_days": 214
+    },
+    "recent0": {
+      "outer_input_last": "2016-12-28",
+      "fit": [
+        [
+          "2016-08-22",
+          "2016-08-25",
+          "2016-10-25"
+        ],
+        [
+          "2016-07-21",
+          "2016-07-24",
+          "2016-09-23"
+        ],
+        [
+          "2016-06-19",
+          "2016-06-22",
+          "2016-08-22"
+        ],
+        [
+          "2016-05-18",
+          "2016-05-21",
+          "2016-07-21"
+        ]
+      ],
+      "stop": [
+        "2016-10-25",
+        "2016-10-28",
+        "2016-12-28"
+      ],
+      "refit": [
+        [
+          "2016-10-25",
+          "2016-10-28",
+          "2016-12-28"
+        ],
+        [
+          "2016-09-23",
+          "2016-09-26",
+          "2016-11-26"
+        ],
+        [
+          "2016-08-22",
+          "2016-08-25",
+          "2016-10-25"
+        ],
+        [
+          "2016-07-21",
+          "2016-07-24",
+          "2016-09-23"
+        ]
+      ],
+      "min_history_days": 323
+    },
+    "recent1": {
+      "outer_input_last": "2017-03-02",
+      "fit": [
+        [
+          "2016-10-25",
+          "2016-10-28",
+          "2016-12-28"
+        ],
+        [
+          "2016-09-23",
+          "2016-09-26",
+          "2016-11-26"
+        ],
+        [
+          "2016-08-22",
+          "2016-08-25",
+          "2016-10-25"
+        ],
+        [
+          "2016-07-21",
+          "2016-07-24",
+          "2016-09-23"
+        ]
+      ],
+      "stop": [
+        "2016-12-28",
+        "2016-12-31",
+        "2017-03-02"
+      ],
+      "refit": [
+        [
+          "2016-12-28",
+          "2016-12-31",
+          "2017-03-02"
+        ],
+        [
+          "2016-11-26",
+          "2016-11-29",
+          "2017-01-29"
+        ],
+        [
+          "2016-10-25",
+          "2016-10-28",
+          "2016-12-28"
+        ],
+        [
+          "2016-09-23",
+          "2016-09-26",
+          "2016-11-26"
+        ]
+      ],
+      "min_history_days": 387
+    },
+    "recent2": {
+      "outer_input_last": "2017-05-05",
+      "fit": [
+        [
+          "2016-12-28",
+          "2016-12-31",
+          "2017-03-02"
+        ],
+        [
+          "2016-11-26",
+          "2016-11-29",
+          "2017-01-29"
+        ],
+        [
+          "2016-10-25",
+          "2016-10-28",
+          "2016-12-28"
+        ],
+        [
+          "2016-09-23",
+          "2016-09-26",
+          "2016-11-26"
+        ]
+      ],
+      "stop": [
+        "2017-03-02",
+        "2017-03-05",
+        "2017-05-05"
+      ],
+      "refit": [
+        [
+          "2017-03-02",
+          "2017-03-05",
+          "2017-05-05"
+        ],
+        [
+          "2017-01-29",
+          "2017-02-01",
+          "2017-04-03"
+        ],
+        [
+          "2016-12-28",
+          "2016-12-31",
+          "2017-03-02"
+        ],
+        [
+          "2016-11-26",
+          "2016-11-29",
+          "2017-01-29"
+        ]
+      ],
+      "min_history_days": 451
+    },
+    "recent3": {
+      "outer_input_last": "2017-07-08",
+      "fit": [
+        [
+          "2017-03-02",
+          "2017-03-05",
+          "2017-05-05"
+        ],
+        [
+          "2017-01-29",
+          "2017-02-01",
+          "2017-04-03"
+        ],
+        [
+          "2016-12-28",
+          "2016-12-31",
+          "2017-03-02"
+        ],
+        [
+          "2016-11-26",
+          "2016-11-29",
+          "2017-01-29"
+        ]
+      ],
+      "stop": [
+        "2017-05-05",
+        "2017-05-08",
+        "2017-07-08"
+      ],
+      "refit": [
+        [
+          "2017-05-05",
+          "2017-05-08",
+          "2017-07-08"
+        ],
+        [
+          "2017-04-03",
+          "2017-04-06",
+          "2017-06-06"
+        ],
+        [
+          "2017-03-02",
+          "2017-03-05",
+          "2017-05-05"
+        ],
+        [
+          "2017-01-29",
+          "2017-02-01",
+          "2017-04-03"
+        ]
+      ],
+      "min_history_days": 515
+    },
+    "test": {
+      "outer_input_last": "2017-09-10",
+      "fit": [
+        [
+          "2017-05-05",
+          "2017-05-08",
+          "2017-07-08"
+        ],
+        [
+          "2017-04-03",
+          "2017-04-06",
+          "2017-06-06"
+        ],
+        [
+          "2017-03-02",
+          "2017-03-05",
+          "2017-05-05"
+        ],
+        [
+          "2017-01-29",
+          "2017-02-01",
+          "2017-04-03"
+        ]
+      ],
+      "stop": [
+        "2017-07-08",
+        "2017-07-11",
+        "2017-09-10"
+      ],
+      "refit": [
+        [
+          "2017-07-08",
+          "2017-07-11",
+          "2017-09-10"
+        ],
+        [
+          "2017-06-06",
+          "2017-06-09",
+          "2017-08-09"
+        ],
+        [
+          "2017-05-05",
+          "2017-05-08",
+          "2017-07-08"
+        ],
+        [
+          "2017-04-03",
+          "2017-04-06",
+          "2017-06-06"
+        ]
+      ],
+      "min_history_days": 579
+    }
+  },
+  "feature_future_independence": {
+    "E00": [
+      {
+        "origin": "season2016",
+        "mutated_days": 365,
+        "observed": {
+          "level": "fe03683533ad064a20d951a3dad54f025af9caf6133f05244e3a56c102ba1bdd",
+          "ratio": "5e6bebdb74c742fbd2cd34dc0edff8f2abe82bf40f7d17147abe2822caf05025",
+          "prediction": "6293713ced7d5295edf990470ca0be3da9913cb6cbc1ee0be2bad3309139b8dd"
+        }
+      },
+      {
+        "origin": "recent0",
+        "mutated_days": 256,
+        "observed": {
+          "level": "8451d2f8942c4abce2ad0d00096a0361a6ed6aeedc6fd78aa19174de106e67da",
+          "ratio": "5e6bebdb74c742fbd2cd34dc0edff8f2abe82bf40f7d17147abe2822caf05025",
+          "prediction": "ba024256006df4f731043955e1ebfaa521c2e1c9b4ca665afe2dbd36dac90718"
+        }
+      },
+      {
+        "origin": "recent1",
+        "mutated_days": 192,
+        "observed": {
+          "level": "914dd80b78fc3bc1d337577c4c2edf482e1049dae49e2913966571ed462d1d29",
+          "ratio": "5e6bebdb74c742fbd2cd34dc0edff8f2abe82bf40f7d17147abe2822caf05025",
+          "prediction": "d733d4e3aecece6a6e72b393509e2d614e20f55300816608898c2fb41cc04a55"
+        }
+      },
+      {
+        "origin": "recent2",
+        "mutated_days": 128,
+        "observed": {
+          "level": "3db4bb61bf415960ab325c1d9edb00d70c34dea9d4d3f5c43cc4fd1f37102237",
+          "ratio": "5e6bebdb74c742fbd2cd34dc0edff8f2abe82bf40f7d17147abe2822caf05025",
+          "prediction": "449371ddc7e98776e6dc25605ec7fba52075887ca5920568b1cd57ee31c35108"
+        }
+      },
+      {
+        "origin": "recent3",
+        "mutated_days": 64,
+        "observed": {
+          "level": "c75233d4c4bd85c7372df7ad6322ad1a3e39134c150aa605187e1da52b5dccf8",
+          "ratio": "5e6bebdb74c742fbd2cd34dc0edff8f2abe82bf40f7d17147abe2822caf05025",
+          "prediction": "2c90eb919156cf988df5e586c7d524dbab62260b789af199b5c6445a90a6ccb3"
+        }
+      }
+    ],
+    "E04": [
+      {
+        "origin": "season2016",
+        "mutated_days": 365,
+        "observed": {
+          "fit_x": "87f3c6c5ced5b5ca504c93e71bdfc93849e6bf5f73e9de1d66a6ba2fcae63b74",
+          "fit_y": "80055fea4f7183272581bac7b48b3e0eb5454ccb0595aedc70b2a10c651beabd",
+          "stop_x": "a40940bab27beec77239a7f896cd48ac8e1a82bdd88fddea6d165c305d1b6a6c",
+          "stop_y": "28abc21664d929e1a671e34e0e79c9d8722c6eebd17a5d2d5f9d938840283086",
+          "refit_x": "d740e1293ec47433deda7ff8f21a4de9da93dd3df1bfdcdb44e13540b4d8be8c",
+          "refit_y": "a3ec5ea60b3f1c26b655f91159b1bed5789dd2ca2b48586d395a47499ae2e0f9",
+          "predict_x": "4cc327062f1ff8e32427f2388f50634a157052cbca0e74034228173acd5ad094"
+        }
+      },
+      {
+        "origin": "recent0",
+        "mutated_days": 256,
+        "observed": {
+          "fit_x": "54481760f5b965927b87af37e5e5b9533fe5fc2b8dad86034d6c61f46d94bb64",
+          "fit_y": "14b0b72e063f67966934887b02a6e934c35ce0700d906e3c4415c39f9b70cd50",
+          "stop_x": "060ac444b800578609e43147904252aeb45fb4673635daa95457cc6e59f5af97",
+          "stop_y": "7e2047d73fe63ad540ea9752357d198038d8efdd326197058d9e1b22cdc24513",
+          "refit_x": "e5689250b3e0ace66e574c086deea1480aa00516ce430057c7ce3adf203225d4",
+          "refit_y": "beb39d2bbcdd6846b933ae791021e87cac6010e8cd1dcc0185a11ea6e819fe21",
+          "predict_x": "28b37eff3bb78a09ea25656fe8babdbb92775bc388434457a909bbf53488be05"
+        }
+      },
+      {
+        "origin": "recent1",
+        "mutated_days": 192,
+        "observed": {
+          "fit_x": "e5689250b3e0ace66e574c086deea1480aa00516ce430057c7ce3adf203225d4",
+          "fit_y": "beb39d2bbcdd6846b933ae791021e87cac6010e8cd1dcc0185a11ea6e819fe21",
+          "stop_x": "bf9bcc0cac70d23e64b202d2c9304088527448139e4b7f25287912b463549b7f",
+          "stop_y": "7077355de7ca3a7d5f7fe8814959356b9363d4b015443555c990aea2d4ae3db5",
+          "refit_x": "d893939697a5d7aeac7fc99e63d8df3789b3b1c03a82c92d92c62ec09da4f640",
+          "refit_y": "2f2e2ae11a76143773b17b15822fa677b6a50dbe0304f26d999916d76b135ce1",
+          "predict_x": "7a355700c18a6a49690fac05511bba9457d912875c935e26c204f4bafae12e1d"
+        }
+      },
+      {
+        "origin": "recent2",
+        "mutated_days": 128,
+        "observed": {
+          "fit_x": "d893939697a5d7aeac7fc99e63d8df3789b3b1c03a82c92d92c62ec09da4f640",
+          "fit_y": "2f2e2ae11a76143773b17b15822fa677b6a50dbe0304f26d999916d76b135ce1",
+          "stop_x": "fd226142d63d8971f48f383b588ac4d5846b8efe95c42c4edc81480269220ba6",
+          "stop_y": "ebb790769ad810932075734366dc6fbc52635d34b2c261e901b751bce17e049c",
+          "refit_x": "cd92180cf26fd6a930ed4167efee30cfaea654cebb23c65b911ae3a2e2cec262",
+          "refit_y": "6c1b5412587cfda468975bb182f936825904e32ccecc195c37c5894999e99a09",
+          "predict_x": "3286d1253f807e4fcd71d99310c40ba99bac827f96e91936591c38de1761df2b"
+        }
+      },
+      {
+        "origin": "recent3",
+        "mutated_days": 64,
+        "observed": {
+          "fit_x": "cd92180cf26fd6a930ed4167efee30cfaea654cebb23c65b911ae3a2e2cec262",
+          "fit_y": "6c1b5412587cfda468975bb182f936825904e32ccecc195c37c5894999e99a09",
+          "stop_x": "91a963c617c79f0e06abc020d2c728fdad358678f2184666aff04a507f4728d1",
+          "stop_y": "8acf9f015818fde7d788f11b8138f0bd6054b324763014f0f89b36041f833291",
+          "refit_x": "63e23e50670dd6481ef6a95fd2ed0e174ed227febc7ab8f30a963d7ea3beadc5",
+          "refit_y": "724c916b46c4b2d3144c9e75a5ecf4b9f99aacf93e9c5d132aa42b4eb5b5b9aa",
+          "predict_x": "a19548c0a9ecc9b9cab6913094eab679d83b27bec84a4869ba40c4ed43187669"
+        }
+      }
+    ]
+  },
+  "metric_zero_convention": {
+    "cases": 4,
+    "nan_target_excluded": true
+  },
+  "submission_key_mapping": {
+    "rows": 8993906
+  },
+  "per_origin": {
+    "season2016": {
+      "valid_cells": 8681882,
+      "nan_share": 0.0347,
+      "zero_share_observed": 0.0132,
+      "smape_all_zero_pred": 197.3679
+    },
+    "recent0": {
+      "valid_cells": 8789092,
+      "nan_share": 0.0228,
+      "zero_share_observed": 0.0129,
+      "smape_all_zero_pred": 197.4278
+    },
+    "recent1": {
+      "valid_cells": 8799266,
+      "nan_share": 0.0216,
+      "zero_share_observed": 0.0121,
+      "smape_all_zero_pred": 197.5703
+    },
+    "recent2": {
+      "valid_cells": 8776820,
+      "nan_share": 0.0241,
+      "zero_share_observed": 0.0138,
+      "smape_all_zero_pred": 197.2497
+    },
+    "recent3": {
+      "valid_cells": 8792947,
+      "nan_share": 0.0223,
+      "zero_share_observed": 0.0148,
+      "smape_all_zero_pred": 197.0381
+    }
+  }
+}

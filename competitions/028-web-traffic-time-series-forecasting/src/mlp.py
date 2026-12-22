@@ -3,6 +3,7 @@
 入力は記事単位の水準（週ごとの中央値・長い窓の中央値・曜日別の水準・前年同期の週・種別）、出力は
 log1p(閲覧数) − log1p(直近 56 日の中央値) の 62 日分。GBDT と同じ内側の起点で学習・早期打ち切り・再学習を
 行い、seed を変えたモデルの平均を取る。損失は L1 か、残差 1 で頭打ちにした L1（SMAPE の飽和に近い形）。
+エポック数を選ぶ指標も学習損失と同じにする（頭打ち L1 で学習するモデルは、頭打ち L1 で選ぶ）。
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import torch
+from data import GAP_DAYS, HORIZON_DAYS
 from features import (
     ACCESSES,
     AGENTS,
@@ -76,6 +78,14 @@ def page_matrix(
         axis=1,
     )
     return x.astype(np.float32)
+
+
+def n_page_inputs() -> int:
+    """`page_matrix` の列数。値にも記事数にも依存しない。"""
+    last = pd.Timestamp("2017-01-01")
+    horizon = pd.date_range(last + pd.Timedelta(days=GAP_DAYS + 1), periods=HORIZON_DAYS)
+    empty = np.zeros((1, BASE_WINDOW))
+    return page_matrix(empty, last, horizon, np.zeros((1, 3), dtype=np.int64)).shape[1]
 
 
 class Net(nn.Module):

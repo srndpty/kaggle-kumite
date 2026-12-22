@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-11
+更新日 2026-12-22
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -9,12 +9,12 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 52 |
+| 完了 | 53 |
 | 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 43 |
+| 未着手 | 42 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -59,7 +59,7 @@
 | 029 | Ubiquant Market Prediction | 未着手 | — |
 | 030 | G-Research Crypto Forecasting | 未着手 | — |
 | 031 | [LANL Earthquake Prediction](competitions/031-LANL-Earthquake-Prediction/README.md) | 完了 | E04 の OOF MAE 2.24701、F00 の Late Private MAE 2.62490。 |
-| 032 | MITSUI&CO. Commodity Prediction Challenge | 未着手 | — |
+| 032 | [Santander Value Prediction Challenge](competitions/032-santander-value-prediction-challenge/README.md) | 完了 | R00 の OOF RMSLE 0.5622、F00 の Late Private 0.58524（復元値の置換を含む）。 |
 
 ## C. 推薦・検索・ランキング（8）
 

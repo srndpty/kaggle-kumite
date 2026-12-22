@@ -1,0 +1,112 @@
+{
+  "split_version": "chain-stratified-group5-v1",
+  "split_hash": "fceafe404a9282bd756a39088f5e536a5a41705fb66a59ff1e07b2833d8f610f",
+  "split_chain_group_disjoint": {
+    "n_groups": 678,
+    "fold_sizes": [
+      892,
+      892,
+      893,
+      891,
+      891
+    ]
+  },
+  "structure_label_free": {
+    "structure": {
+      "order": "6fd8ea653cce431865a87cf2833eda32cc2b0c0f9611f58ccf260704e278dfde",
+      "links": "90a4f624da9bd89e0e79d7a4fad7120f48c0dedbadd23c8aeac499dacab709f4",
+      "chain": "eeb5f70329079776245785712fc94c06a2a5afafe808f88d0303e866432ca617"
+    }
+  },
+  "target_lag_train_only": {
+    "locations": [
+      {
+        "series": 75,
+        "position": -2,
+        "support": 30107,
+        "match": 0.9999667851330255
+      },
+      {
+        "series": 75,
+        "position": -2,
+        "support": 30989,
+        "match": 0.9999677304850109
+      },
+      {
+        "series": 75,
+        "position": -2,
+        "support": 28854,
+        "match": 0.9999653427601026
+      },
+      {
+        "series": 75,
+        "position": -2,
+        "support": 31282,
+        "match": 0.9999680327344799
+      },
+      {
+        "series": 75,
+        "position": -2,
+        "support": 30076,
+        "match": 1.0
+      }
+    ]
+  },
+  "folds": [
+    {
+      "valid_rows": 892,
+      "log1p_target_mean": 14.4882,
+      "log1p_target_std": 1.769,
+      "recovered_rate": 0.8352,
+      "recovered_exact_rate": 1.0,
+      "inner": {
+        "n_fit": 2853,
+        "n_stop": 714
+      }
+    },
+    {
+      "valid_rows": 892,
+      "log1p_target_mean": 14.5021,
+      "log1p_target_std": 1.7608,
+      "recovered_rate": 0.8251,
+      "recovered_exact_rate": 1.0,
+      "inner": {
+        "n_fit": 2853,
+        "n_stop": 714
+      }
+    },
+    {
+      "valid_rows": 893,
+      "log1p_target_mean": 14.5008,
+      "log1p_target_std": 1.7327,
+      "recovered_rate": 0.8287,
+      "recovered_exact_rate": 1.0,
+      "inner": {
+        "n_fit": 2850,
+        "n_stop": 716
+      }
+    },
+    {
+      "valid_rows": 891,
+      "log1p_target_mean": 14.4904,
+      "log1p_target_std": 1.7356,
+      "recovered_rate": 0.8249,
+      "recovered_exact_rate": 1.0,
+      "inner": {
+        "n_fit": 2844,
+        "n_stop": 724
+      }
+    },
+    {
+      "valid_rows": 891,
+      "log1p_target_mean": 14.4697,
+      "log1p_target_std": 1.7552,
+      "recovered_rate": 0.853,
+      "recovered_exact_rate": 1.0,
+      "inner": {
+        "n_fit": 2854,
+        "n_stop": 714
+      }
+    }
+  ]
+}

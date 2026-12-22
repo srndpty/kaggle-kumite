@@ -1,0 +1,112 @@
+{
+  "code_files": {
+    "competitions/032-santander-value-prediction-challenge/src/data.py": "a4822f70b2f1779d00dc1bd92b5cf98a3aa28705822e65da5c6a50a4cfa29c39",
+    "competitions/032-santander-value-prediction-challenge/src/eda.py": "d207b22ab98941584b9a527628906ceb68970bcea3130fa51f7f51c26af57a42",
+    "competitions/032-santander-value-prediction-challenge/src/report_io.py": "cf150c1bfc5fdc5d9e24d5492b2699182e561d130719fb32faedcdcded117f53",
+    "competitions/032-santander-value-prediction-challenge/src/structure.py": "edc721fe300014514f66929e76c22db3196a98e8bace42fe197f6dcae5463a14",
+    "competitions/032-santander-value-prediction-challenge/src/target_link.py": "08e25f787dd08fb32fdc1b5fb4fe8aed23b32575b90c789da094e34f1871ff09",
+    "src/kumite/__init__.py": "df34aaeb3e7b0153726b2912a96845cfd4968fd2f340395dae8925dd7ec3edd2",
+    "src/kumite/paths.py": "6559a6e96c6c0afbeae6bf55a26af7ef02c82ddd6b1e1b001a914494c52497e6",
+    "src/kumite/provenance.py": "15926c4fcd80b41a4dc048b2351b2572f2f575b63ff63348ceefe6917cf5135d"
+  },
+  "data_hash": "854acbb6aaaf618df1d8feea6721aa9b4b3be2601295ee834b475476d4fb42f1",
+  "columns": 4991,
+  "train": {
+    "rows": 4459,
+    "zero_rate": 0.968541,
+    "nonzero_per_row": {
+      "0.0": 1.0,
+      "0.25": 34.0,
+      "0.5": 103.0,
+      "0.75": 197.0,
+      "0.99": 1069.42,
+      "1.0": 1989.0
+    },
+    "constant_columns": 256,
+    "rows_all_values_within_2_decimals": 4459
+  },
+  "test": {
+    "rows": 49342,
+    "zero_rate": 0.985948,
+    "nonzero_per_row": {
+      "0.0": 1.0,
+      "0.25": 11.0,
+      "0.5": 36.0,
+      "0.75": 89.0,
+      "0.99": 456.0,
+      "1.0": 1042.0
+    },
+    "constant_columns": 0,
+    "rows_all_values_within_2_decimals": 17550
+  },
+  "train_duplicate_columns": 260,
+  "target": {
+    "quantiles": {
+      "0.0": 30000.0,
+      "0.25": 600000.0,
+      "0.5": 2260000.0,
+      "0.75": 8000000.0,
+      "0.99": 38571428.58,
+      "1.0": 40000000.0
+    },
+    "unique": 1413,
+    "log1p_std": 1.7508,
+    "corr_log1p_with_log1p_nonzero_count": -0.0592
+  },
+  "structure": {
+    "series": 84,
+    "width": 40,
+    "links": 123293,
+    "links_between_train_and_test": 0,
+    "train": {
+      "linked_rows": 4086,
+      "linked_rate": 0.9163,
+      "chains": 305,
+      "chain_size": {
+        "0.0": 2.0,
+        "0.25": 3.0,
+        "0.5": 6.0,
+        "0.75": 17.0,
+        "0.99": 73.92,
+        "1.0": 104.0
+      }
+    },
+    "test": {
+      "linked_rows": 8368,
+      "linked_rate": 0.1696,
+      "chains": 586,
+      "chain_size": {
+        "0.0": 2.0,
+        "0.25": 3.0,
+        "0.5": 6.5,
+        "0.75": 18.0,
+        "0.99": 75.0,
+        "1.0": 113.0
+      }
+    }
+  },
+  "null_control": {
+    "series": 0,
+    "links": 0
+  },
+  "target_location": {
+    "series": 75,
+    "position": -2,
+    "support": 37827,
+    "rows": 3717,
+    "chains": 298,
+    "match": 0.9999735638565046
+  },
+  "recovered_target": {
+    "train_rows": 3716,
+    "train_rate": 0.8334,
+    "train_exact_rate": 1.0,
+    "test_rows": 7587,
+    "test_rate": 0.1538,
+    "test_rate_within_2_decimals_rows": 0.4323,
+    "train_log1p_target_mean": {
+      "recovered": 14.4805,
+      "not_recovered": 14.5391
+    }
+  }
+}

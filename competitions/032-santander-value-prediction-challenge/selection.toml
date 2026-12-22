@@ -1,0 +1,123 @@
+# #032 P3〜P4 の事前計画。学習を始める前に固定した（2026-12-22。同日の P2 レビューで選定規則と学習境界を改訂）。
+#
+# 選定の考え方: 復元できる割合が train 83%・test 15% と大きく違う。そこで、学習モデルは
+# 「復元できない学習行」の RMSLE で選び、復元値の置換は全ての学習モデルに付ける。
+#   - E00〜E03 のそれぞれに、置換だけを足した候補（E05・E06・E07・E04）を用意する（再学習しない）
+#   - 置換後は復元できた行の誤差がどれもほぼ 0 なので、pooled OOF RMSLE の順位は
+#     復元できない行の RMSLE の順位と一致する。共通ゲートの pooled 選定は弱めずにそのまま使う
+#   - この前提と、復元できない行だけで決めた勝者との一致を evaluation.check_selection_contract で
+#     必ず確かめる。一致しなければ選定を止める
+#
+# candidates の順は、置換ありを先に、その中では「構成の単純さ」の順
+#（行統計量だけ < 元の列 < 両方 < 時間順の特徴）。pooled RMSLE の差が tolerance 以下なら前の候補を採る。
+# pooled の 0.005 は、復元できない行（4,459 行中 743 行）の RMSLE では約 0.012 にあたる。
+#
+# 比較（1 回に 1 つだけ変える）:
+#   E00 vs E01: H1（列順に依らない行統計量を足す）
+#   E01 vs E02: H2（元の約 4,700 列を除く）
+#   E01 vs E03: H3（復元した時間順の特徴を足す）
+#   E03 vs E04: H4（同じ生予測のうち、復元できた行だけを復元値に置換する。再学習しない）
+# E05〜E07 は選定のための候補で、新しい仮説は検証しない。
+
+split_version = "chain-stratified-group5-v1"
+metric = "rmsle"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.005
+candidates = ["E07", "E05", "E06", "E04", "E02", "E00", "E01", "E03"]
+
+[common]
+seed = 42
+fit_rule = "外側の学習行を鎖単位の内側 5 分割の 1 つで分け、内側検証の RMSE（log1p 空間）で木の数を決める。その木の数で外側の学習行全体を学習し直し、外側の検証行を予測する。test は 5 fold の生予測（log1p 空間）の平均で、非負化と置換は平均の後に 1 回だけ行う"
+
+# 学習境界。前処理の状態（定数・重複列の除去、target の系列・位置・時間の向き、復元値）は
+# fold_state.fit_state だけで作り、境界ごとに fit し直す。
+[common.boundaries]
+inner = "inner_fit の行と target だけで状態を fit し、モデルを学習する。inner_stop の target は木の数を決める RMSE にだけ使う"
+outer = "outer_train の行と target だけで状態を fit し直し、木の数を固定して再学習する。outer_valid の target は採点にだけ使う"
+label_independence = "fit の行以外の target を全て書き換えても状態が同じことを、内側と外側の両方で確かめる"
+used_state = "学習が返した状態のフィンガープリントを、検査した状態と照合する。モデルに渡した特徴行列と学習ラベルのハッシュも、全レシピで照合する"
+no_location = "どこかの境界で target の位置を決められなければ、run を止める"
+
+# test の復元値の決め方。全学習行での位置の再推定はしない。
+[common.test_recovery]
+agreement = "5 つの outer_train で決めた (系列, 位置) が全て同じことを必須にする"
+on_disagreement = "多数決や一部の fold での代用はせず、run と export を止める。直すときは計画と run_id を改める"
+record = "位置・復元できた行のマスク・復元値のハッシュを保存する"
+
+# 全候補で保存する評価（evaluation.evaluate_oof）
+[common.evaluation]
+official = "全行の pooled RMSLE。H1〜H4 の予想はこの値で判定する"
+model_selection = "復元できない行の RMSLE"
+stability = "fold ごとの復元できない行の RMSLE"
+recovery = "復元できた行の RMSLE・復元率・正解との一致率"
+sensitivity = "復元できる割合を test 全体と、test の小数 2 桁以内の行に置き換えた加重 RMSLE。採点対象の構成は確認できていないので、test の推定値とは扱わず選定にも使わない"
+bootstrap = "差の確認は鎖単位のペア bootstrap（全行と、復元できない行のそれぞれ）"
+
+[common.lgb_params]
+objective = "regression"
+learning_rate = 0.02
+num_boost_round = 3000
+early_stopping_rounds = 100
+num_leaves = 31
+min_data_in_leaf = 20
+feature_fraction = 0.2
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[recipes.E00]
+description = "Baseline: 学習行で定数・重複の列を除いた全列の LightGBM。目的変数は log1p(target)"
+changed_one_thing = "なし（基準）"
+raw_columns = true
+row_stats = false
+time_features = false
+
+[recipes.E01]
+description = "H1: E00 に、列順に依らない行統計量（非ゼロ数、非ゼロ値の対数の平均・標準偏差・最大・最小・分位点、値の種類数）を足す"
+changed_one_thing = "行統計量（なし → あり）"
+raw_columns = true
+row_stats = true
+time_features = false
+
+[recipes.E02]
+description = "H2: E01 から元の列を除き、行統計量だけにする"
+changed_one_thing = "元の列（あり → なし）"
+raw_columns = false
+row_stats = true
+time_features = false
+
+[recipes.E03]
+description = "H3: E01 に、復元した時間順の特徴（target の系列の直近値、全系列の直近の窓集約、最後の非ゼロからの距離）を足す。時間の向きと target の系列は外側の学習行だけで決める"
+changed_one_thing = "時間順の特徴（なし → あり）"
+raw_columns = true
+row_stats = true
+time_features = true
+
+[recipes.E04]
+description = "H4: E03 の生予測のうち、target を別の行の特徴量から復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "E03"
+
+[recipes.E05]
+description = "選定用: E00（元の列だけ）の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "E00"
+
+[recipes.E06]
+description = "選定用: E01（元の列＋行統計量）の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "E01"
+
+[recipes.E07]
+description = "選定用: E02（行統計量だけ）の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "E02"

@@ -1,0 +1,14 @@
+{
+  "purpose": "P0 ダミー提出（公式 sample_submission.csv をそのまま提出し、採点されることの確認）",
+  "competition": "santander-value-prediction-challenge",
+  "submission_ref": 60246044,
+  "submitted_at_utc": "2026-12-22T01:03:24.743Z",
+  "description": "P0 dummy: official sample_submission",
+  "status": "COMPLETE",
+  "public_score": 2.08572,
+  "private_score": 2.0213,
+  "file_name": "sample_submission.csv",
+  "file_bytes": 1381586,
+  "file_sha256": "1136e4d7038b5255b3b1ca8759c695a98a2185a27908355543ffceae71814f64",
+  "source": "Kaggle API competition_submissions（2026-12-22 取得）"
+}

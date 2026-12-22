@@ -1,0 +1,118 @@
+# #032 P6 の事前計画。上位解法（P5）を読んだ後、P6 の学習を始める前に固定した（2026-12-22）。
+#
+# 基準は P4 の勝者 E04 の学習モデル E03（全列＋行統計量＋時間順の特徴）。P6 でコードを変えるので、
+# 同じ設定を新しいコードで学習し直した P00 を対照にする。
+#   P00 vs P01: 系列ごとの集約を足す（2 位・3 位の特徴量）
+#   P00 vs P02: target を復元できた test 行を学習に足す（2 位・3 位・21 位の学習行）
+#   P03: 両方。P01・P02 のそれぞれと比べる
+# R00〜R03 は P00〜P03 に復元値の置換だけを付けた候補（再学習しない）。
+#
+# 選定規則・学習境界・評価は P4 と同じ（selection.toml）。P7 の最終モデルは、この計画の勝者とする。
+# candidates の順は、置換ありを先に、その中では「基準 < 学習行 < 特徴量 < 両方」の順。
+
+split_version = "chain-stratified-group5-v1"
+metric = "rmsle"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.005
+candidates = ["R00", "R02", "R01", "R03", "P00", "P02", "P01", "P03"]
+
+[common]
+seed = 42
+fit_rule = "外側の学習行を鎖単位の内側 5 分割の 1 つで分け、内側検証の RMSE（log1p 空間）で木の数を決める。その木の数で外側の学習行全体を学習し直し、外側の検証行を予測する。test は 5 fold の生予測（log1p 空間）の平均で、非負化と置換は平均の後に 1 回だけ行う"
+
+# 学習境界。前処理の状態（定数・重複列の除去、target の系列・位置・時間の向き、復元値）は
+# fold_state.fit_state だけで作り、境界ごとに fit し直す。
+[common.boundaries]
+inner = "inner_fit の行と target だけで状態を fit し、モデルを学習する。inner_stop の target は木の数を決める RMSE にだけ使う"
+outer = "outer_train の行と target だけで状態を fit し直し、木の数を固定して再学習する。outer_valid の target は採点にだけ使う"
+label_independence = "fit の行以外の target を全て書き換えても状態が同じことを、内側と外側の両方で確かめる"
+used_state = "学習が返した状態のフィンガープリントを、検査した状態と照合する。モデルに渡した特徴行列と学習ラベルのハッシュも、全レシピで照合する"
+no_location = "どこかの境界で target の位置を決められなければ、run を止める"
+
+# test の復元値の決め方。全学習行での位置の再推定はしない。
+[common.test_recovery]
+agreement = "5 つの outer_train で決めた (系列, 位置) が全て同じことを必須にする"
+on_disagreement = "多数決や一部の fold での代用はせず、run と export を止める。直すときは計画と run_id を改める"
+record = "位置・復元できた行のマスク・復元値のハッシュを保存する"
+
+# 全候補で保存する評価（evaluation.evaluate_oof）
+[common.evaluation]
+official = "全行の pooled RMSLE。P4 の仮説の予想を判定した値"
+model_selection = "復元できない行の RMSLE"
+stability = "fold ごとの復元できない行の RMSLE"
+recovery = "復元できた行の RMSLE・復元率・正解との一致率"
+sensitivity = "復元できる割合を test 全体と、test の小数 2 桁以内の行に置き換えた加重 RMSLE。採点対象の構成は確認できていないので、test の推定値とは扱わず選定にも使わない"
+bootstrap = "差の確認は鎖単位のペア bootstrap（全行と、復元できない行のそれぞれ）"
+
+[common.lgb_params]
+objective = "regression"
+learning_rate = 0.02
+num_boost_round = 3000
+early_stopping_rounds = 100
+num_leaves = 31
+min_data_in_leaf = 20
+feature_fraction = 0.2
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[recipes.P00]
+description = "対照: E03 と同じ設定を P6 のコードで学習し直す"
+changed_one_thing = "なし（P6 の基準。E03 の再実行）"
+raw_columns = true
+row_stats = true
+time_features = true
+
+[recipes.P01]
+description = "P00 に、系列ごとの集約（最も新しい非ゼロ値、直近 14 時刻と全 40 時刻の非ゼロ数・対数平均、最大。84 系列 × 6）を足す"
+changed_one_thing = "系列ごとの集約（なし → あり）"
+raw_columns = true
+row_stats = true
+time_features = true
+series_stats = true
+
+[recipes.P02]
+description = "P00 の学習行（内側・外側とも）に、target を復元できた test 行を足す。復元値が学習行の target の範囲に収まる行だけを使う"
+changed_one_thing = "学習行（復元できた test 行を足す）"
+raw_columns = true
+row_stats = true
+time_features = true
+augment_test = true
+
+[recipes.P03]
+description = "P01 と P02 の両方を入れる"
+changed_one_thing = "P01・P02 の組み合わせ"
+raw_columns = true
+row_stats = true
+time_features = true
+series_stats = true
+augment_test = true
+
+[recipes.R00]
+description = "P00 の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "P00"
+
+[recipes.R01]
+description = "P01 の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "P01"
+
+[recipes.R02]
+description = "P02 の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "P02"
+
+[recipes.R03]
+description = "P03 の生予測のうち、復元できた行だけを復元値に置換する"
+changed_one_thing = "後処理（復元値への置換）"
+postprocess = "replace_recovered"
+parent = "P03"

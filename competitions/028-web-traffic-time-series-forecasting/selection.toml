@@ -1,0 +1,81 @@
+# #028 P3〜P4 の事前計画。P2 で作り、P0〜P2 のレビュー対応で内側分割・欠損の扱い・計算量の上限を
+# 具体化してから、学習を始める前に固定した（2026-12-22）。
+#
+# 選定の指標は pooled SMAPE（5 起点の検証窓で、正解が NaN でない全セルを等しく重み付け。小さいほど良い）。
+# candidates の順は「構成の単純さ」の順（統計量 < 後処理 < 統計量＋補正 < 特徴の少ない GBDT < 多い GBDT）。
+# pooled SMAPE の差が tolerance 以下なら、順で前の候補を採る。tolerance 0.05 は、P0 の LB 上位 10% と
+# 中央値の差（約 2.6）の約 2%。
+#
+# 比較（1 回に 1 つだけ変える）:
+#   E00 vs E01: H1（直近 56 日の中央値 → 複数窓の中央値の中央値）
+#   E00 vs E02: H2（同じ中央値に曜日比の補正を掛ける）
+#   E00 vs E03: H3（同じ生予測を整数に丸める。予測し直さない）
+#   E00 vs E04: H4（統計量 → log1p 空間 L1 の全記事共通 LightGBM）
+#   E04 vs E05: H5（E04 から前年同期の特徴 2 列を除く。学習例・内側の起点・設定は同一）
+#
+# 固定した扱い:
+# - 前年同期の特徴は、履歴が足りない日を NaN にする（学習例は除かない）。有効率を起点ごとに記録する
+# - 曜日比は、56 日の中央値が 0 の記事と、その曜日がすべて NaN のセルを 1 とし、[0.5, 2] に収める
+# - 学習例は (記事, 予測日) のセルを確率 sample_rate で選ぶ。選び方は seed と起点の日付だけで決まる
+# - 内側の起点は 4 個、特徴行列は float32。候補ごとに学習量を変えない
+
+split_version = "origin-recent4x64-season2016-v1"
+metric = "smape"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.05
+candidates = ["E00", "E03", "E01", "E02", "E05", "E04"]
+
+[common]
+seed = 42
+sample_rate = 0.25
+fit_rule = "外側の入力の末尾を L とする。学習例は入力の末尾 L-128 から 32 日おきの 4 起点（目的日付は L-64 以前）、early stopping は入力の末尾 L-64 の起点（目的日付 L-61〜L、log1p 残差の L1）。決めた木の数で、入力の末尾 L-64 から 32 日おきの 4 起点（目的日付は L 以前）を使って再学習し、L から予測する。test も L = 2017-09-10 で同じ規則を使う"
+
+[common.lgb_params]
+learning_rate = 0.1
+num_boost_round = 800
+early_stopping_rounds = 40
+num_leaves = 255
+min_data_in_leaf = 500
+feature_fraction = 0.8
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[recipes.E00]
+description = "Baseline: 直近 56 日の中央値（NaN を除く。全 NaN の記事は 0）を 62 日すべてに使う"
+changed_one_thing = "なし（基準）"
+model_kind = "median"
+
+[recipes.E01]
+description = "H1: 窓長 7・14・28・56・112・224 日のそれぞれの中央値の中央値"
+changed_one_thing = "集約（単一窓の中央値 → 複数窓の中央値の中央値）"
+model_kind = "multi_median"
+
+[recipes.E02]
+description = "H2: E00 に、記事ごとの曜日比（直近 56 日の曜日別中央値 / 全体の中央値）を予測日の曜日で掛ける"
+changed_one_thing = "曜日の補正"
+model_kind = "weekday"
+
+[recipes.E03]
+description = "H3: E00 の生予測を整数に丸める"
+changed_one_thing = "後処理（整数への丸め）"
+model_kind = "post"
+postprocess = "round"
+parent = "E00"
+
+[recipes.E04]
+description = "H4: log1p(閲覧数) − log1p(直近 56 日の中央値) を L1 で学習する全記事共通 LightGBM（前年同期の特徴 2 列を含む 19 列）"
+changed_one_thing = "モデル（統計量 → 全記事共通 GBDT）"
+model_kind = "lgb"
+year_ago = true
+
+[recipes.E05]
+description = "H5: E04 から前年同期（364 日前の週）の特徴 2 列を除く"
+changed_one_thing = "前年同期の特徴（あり → なし）"
+model_kind = "lgb"
+year_ago = false

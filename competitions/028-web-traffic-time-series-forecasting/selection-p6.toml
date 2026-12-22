@@ -1,0 +1,87 @@
+# #028 P6 の事前計画。上位解法（P5）を読んだ後、P6 の学習を始める前に固定した（2026-12-22）。
+#
+# 対照は P4 の勝者 E04。P6 でコードを変える（MLP と、2 つの生予測の平均を足す）ので、同じ設定を新しい
+# コードで学習し直した P00 を対照にする。比較（1 回に 1 つだけ変える）:
+#   P00 vs P01: モデル（セル単位の GBDT → 記事ごとに 62 日をまとめて出す MLP。2 位の公開コードの着眼点）。
+#               目的変数・内側の起点・学習に使うセルは同一。入力の作り方はモデルに付随して変わる
+#   P01 vs P02: 損失（log1p 残差の L1 → 絶対値を 1 で頭打ちにした L1。2 位の公開コードの損失）
+#   P00・P02 vs P03: 平均（GBDT と MLP の生予測の log1p 空間の平均）
+#   P03 vs P04: 後処理（整数への丸め。P4 の H3 を P6 の基準で再確認。1 位・2 位とも最後に丸めている）
+# P03 の相手を P02 にすることは、結果を見る前に決めた。
+#
+# 予想: P01 は P00 と同程度、P02 は P01 より良い（SMAPE が飽和する大外れを追わない）、P03 は両方より
+#       良い、P04 は P03 より 0.05 未満だけ良い。
+#
+# 選定: pooled SMAPE。tolerance 0.05 は P4 と同じ。candidates の順は構成の単純さの順
+# （単一モデル < 平均 < 平均 + 丸め。単一モデルの中では、追加の依存がない GBDT を先にする）。
+# P7 の最終モデルは、この計画の選定の勝者とする。
+# MLP の設定（幅・層・エポックなど）は 1 組だけを事前に決め、外側の検証窓を見て調整しない。
+
+split_version = "origin-recent4x64-season2016-v1"
+metric = "smape"
+higher_is_better = false
+score_basis = "pooled"
+tolerance = 0.05
+candidates = ["P00", "P01", "P02", "P03", "P04"]
+
+[common]
+seed = 42
+sample_rate = 0.25
+fit_rule = "外側の入力の末尾を L とする。学習例は入力の末尾 L-128 から 32 日おきの 4 起点（目的日付は L-64 以前）、early stopping は入力の末尾 L-64 の起点（目的日付 L-61〜L、log1p 残差の L1）。決めた木の数で、入力の末尾 L-64 から 32 日おきの 4 起点（目的日付は L 以前）を使って再学習し、L から予測する。test も L = 2017-09-10 で同じ規則を使う"
+
+[common.lgb_params]
+learning_rate = 0.1
+num_boost_round = 800
+early_stopping_rounds = 40
+num_leaves = 255
+min_data_in_leaf = 500
+feature_fraction = 0.8
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_bin = 255
+num_threads = 24
+deterministic = true
+force_row_wise = true
+
+[common.mlp_params]
+hidden = 512
+dropout = 0.3
+epochs = 30
+batch_size = 4096
+lr = 0.002
+weight_decay = 0.0001
+n_seeds = 5
+
+[recipes.P00]
+description = "対照: E04 と同じ設定の LightGBM を P6 のコードで学習し直す"
+changed_one_thing = "なし（P6 の基準。E04 の再実行）"
+model_kind = "lgb"
+year_ago = true
+
+[recipes.P01]
+description = "記事ごとに 62 日をまとめて出力する MLP（5 seed の平均、log1p 残差の L1）"
+changed_one_thing = "モデル（セル単位の GBDT → 記事単位の多出力 MLP）"
+model_kind = "mlp"
+loss = "l1"
+
+[recipes.P02]
+description = "P01 の損失を、残差の絶対値を 1 で頭打ちにした L1 にする"
+changed_one_thing = "損失（L1 → 頭打ち L1）"
+model_kind = "mlp"
+loss = "clipped_l1"
+
+[recipes.P03]
+description = "P00 と P02 の生予測を log1p 空間で平均する"
+changed_one_thing = "2 モデルの平均"
+model_kind = "post"
+parent = "P00"
+blend_with = "P02"
+
+[recipes.P04]
+description = "P03 と同じ平均を整数に丸める"
+changed_one_thing = "後処理（整数への丸め）"
+model_kind = "post"
+postprocess = "round"
+parent = "P00"
+blend_with = "P02"

@@ -1,0 +1,38 @@
+# #028 Web Traffic Time Series Forecasting の Quality Gate v3 契約。P2 で、このコンペの実験設計に合わせて確定した。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# 約 14.5 万記事の日別閲覧数（wide 形式）から、2 日空けた先の 62 日を記事ごとに予測する。
+task_family = "time_series"
+# Kaggle の公式配布物（train_2.csv / key_2.csv / sample_submission_2.csv）だけを使う。
+uses_external_assets = false
+# 事前学習済みの重みは使わない。
+uses_pretrained_model = false
+# 原本の CSV を毎回読み、ハッシュを照合する。永続的な派生キャッシュは作らない。
+uses_derived_cache = false
+# 負値の切り捨て・整数丸め（H3）を予測の後処理として行う。後処理の前に生予測を検査する。
+has_postprocessing = true
+# ローカルで予測した CSV を提出する。別の推論経路は持たない。
+has_dual_execution_path = false
+# P0 で公式 Late Submission の採点を確認済み（sample_submission_2: Public 197.0216 / Private 197.0216）。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+# split_time_order_with_gap: 起点が正規の分割（前年同季節 1 + 直近 4）と一致し、入力の末尾から
+#   2 日空けた 62 日を検証する。検証窓どうしは重ならない。
+# inner_target_separation: 内側の起点の目的日付が外側の入力期間に収まり、学習の目的日付が early stopping の
+#   入力の末尾以前にある（予測窓が重ならない）。
+# feature_future_independence: 起点の入力の末尾より後の値を壊し、予測器の生成からやり直しても、学習入力・
+#   状態・予測が変わらない。GBDT は学習に入る全行列と予測の行列を比べ、学習時に同じ行列かを照合する。
+# metric_zero_convention: SMAPE で実値・予測がともに 0 のセルを 0 とし、NaN の正解セルは採点しない。
+# submission_key_mapping: key_2 の全記事 × 全予測日が 1 回ずつ現れ、提出の Id が sample_submission_2 と
+#   同じ並びになる。
+required_invariants = [
+  "split_time_order_with_gap",
+  "inner_target_separation",
+  "feature_future_independence",
+  "metric_zero_convention",
+  "submission_key_mapping",
+]

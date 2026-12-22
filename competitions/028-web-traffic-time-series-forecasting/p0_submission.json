@@ -1,0 +1,14 @@
+{
+  "purpose": "P0 ダミー提出（公式 sample_submission_2.csv をそのまま提出し、採点されることの確認）",
+  "competition": "web-traffic-time-series-forecasting",
+  "submission_ref": 60223770,
+  "submitted_at_utc": "2026-12-21T14:26:54.397Z",
+  "description": "P0 dummy: official sample_submission_2",
+  "status": "COMPLETE",
+  "public_score": 197.0216,
+  "private_score": 197.0216,
+  "file_name": "sample_submission_2.csv",
+  "file_bytes": 134908600,
+  "file_sha256": "742c2aa775fd08541e0ea8c79e1a1f61ff322c21428e4151864fd38ed7d3aaa0",
+  "source": "Kaggle API competition_submissions（2026-12-21 取得）"
+}

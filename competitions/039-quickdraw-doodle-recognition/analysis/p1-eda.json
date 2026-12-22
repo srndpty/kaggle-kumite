@@ -1,0 +1,179 @@
+{
+ "data_hash": "c7ff739cf7d3fe2b9555bb6f45d3a0e7bcdd783b420c8c46b5f8e96aa6058dfc",
+ "train_rows": 49707579,
+ "train_points": 2226018716,
+ "test_rows": 112199,
+ "classes": 340,
+ "rows_per_class": {
+  "min": {
+   "panda": 113613,
+   "bed": 113862,
+   "ceiling fan": 115413,
+   "screwdriver": 116313,
+   "whale": 116502
+  },
+  "median": 130327.0,
+  "max": {
+   "banana": 307936,
+   "marker": 319136,
+   "calendar": 321981,
+   "potato": 329204,
+   "snowman": 340029
+  }
+ },
+ "recognized_share": {
+  "all": 0.91561,
+  "lowest": {
+   "stove": 0.8116,
+   "bat": 0.8141,
+   "eraser": 0.8144,
+   "string bean": 0.816,
+   "hot tub": 0.8176,
+   "lion": 0.8183,
+   "cow": 0.8214,
+   "dresser": 0.8222
+  },
+  "highest": {
+   "pear": 0.9792,
+   "bucket": 0.9796,
+   "line": 0.9814,
+   "clock": 0.9843,
+   "rainbow": 0.9875
+  }
+ },
+ "period": [
+  "2017-01-01T00:00:01+00:00",
+  "2017-04-05T15:41:16+00:00"
+ ],
+ "days": 67,
+ "groups": {
+  "train_recognized": {
+   "points": {
+    "p1": 9.0,
+    "p25": 26.0,
+    "p50": 38.0,
+    "p75": 53.0,
+    "p90": 70.0,
+    "p95": 84.0,
+    "p99": 125.0,
+    "p99.9": 216.0,
+    "p100": 3712.0
+   },
+   "points_mean": 42.47,
+   "strokes": {
+    "p1": 1.0,
+    "p25": 2.0,
+    "p50": 4.0,
+    "p75": 7.0,
+    "p90": 10.0,
+    "p95": 12.0,
+    "p99": 18.0,
+    "p99.9": 29.0,
+    "p100": 1847.0
+   },
+   "strokes_mean": 4.95,
+   "country_top": {
+    "US": 0.4468,
+    "GB": 0.0721,
+    "CA": 0.0369,
+    "DE": 0.0322,
+    "AU": 0.0237,
+    "RU": 0.0236,
+    "BR": 0.0184,
+    "SE": 0.0172
+   }
+  },
+  "train_unrecognized": {
+   "points": {
+    "p1": 12.0,
+    "p25": 43.0,
+    "p50": 60.0,
+    "p75": 82.0,
+    "p90": 112.0,
+    "p95": 141.0,
+    "p99": 275.0,
+    "p99.9": 554.0,
+    "p100": 3568.0
+   },
+   "points_mean": 69.86,
+   "strokes": {
+    "p1": 1.0,
+    "p25": 5.0,
+    "p50": 8.0,
+    "p75": 12.0,
+    "p90": 17.0,
+    "p95": 20.0,
+    "p99": 30.0,
+    "p99.9": 59.0,
+    "p100": 1000.0
+   },
+   "strokes_mean": 9.32,
+   "country_top": {
+    "US": 0.4438,
+    "GB": 0.0757,
+    "CA": 0.0334,
+    "SA": 0.0295,
+    "AU": 0.0225,
+    "DE": 0.0203,
+    "RU": 0.02,
+    "HU": 0.0196
+   }
+  },
+  "test": {
+   "points": {
+    "p1": 12.0,
+    "p25": 34.0,
+    "p50": 49.0,
+    "p75": 69.0,
+    "p90": 91.0,
+    "p95": 109.0,
+    "p99": 151.0,
+    "p99.9": 229.0,
+    "p100": 574.0
+   },
+   "points_mean": 54.53,
+   "strokes": {
+    "p1": 1.0,
+    "p25": 3.0,
+    "p50": 6.0,
+    "p75": 10.0,
+    "p90": 14.0,
+    "p95": 17.0,
+    "p99": 25.0,
+    "p99.9": 39.0,
+    "p100": 76.0
+   },
+   "strokes_mean": 7.26,
+   "country_top": {
+    "US": 0.3644,
+    "GB": 0.0671,
+    "AU": 0.0583,
+    "IN": 0.0507,
+    "CA": 0.047,
+    "PH": 0.0217,
+    "DE": 0.0196,
+    "RU": 0.0182
+   }
+  }
+ },
+ "duplicates": {
+  "rows_in_duplicate_groups": 27217,
+  "duplicate_groups": 7001,
+  "largest_group": 643,
+  "groups_with_conflicting_labels": 1990,
+  "rows_with_conflicting_labels": 16705,
+  "top_classes_by_duplicate_share": {
+   "line": 0.0973,
+   "broom": 0.0015,
+   "leg": 0.0014,
+   "octagon": 0.0009,
+   "string bean": 0.0008,
+   "pliers": 0.0008,
+   "camouflage": 0.0008,
+   "peas": 0.0007
+  },
+  "test_rows_seen_in_train": 72,
+  "train_rows_seen_in_test": 5226,
+  "test_rows_duplicated_within_test": 36
+ }
+}

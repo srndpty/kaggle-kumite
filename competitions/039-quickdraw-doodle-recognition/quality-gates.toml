@@ -1,0 +1,28 @@
+# #039 Quick, Draw! の Quality Gate v3 契約。P2 で、このコンペの実験設計に合わせて確定した。
+# 検査を避けるために [v3.not_applicable] は足さない。
+
+version = 3
+
+[v3]
+# 1 枚の落書き（点列）を 340 クラスに分類する。画像に描いて CNN に入れるのが基準で、E04 は点列のまま使う。
+task_family = "vision"
+# Kaggle の公式配布物（train_simplified / test_simplified / sample_submission）だけを使う。
+uses_external_assets = false
+# どのモデルも初期値から学習する。
+uses_pretrained_model = false
+# 原本 24GB の JSON を点列に変換したキャッシュを使う。画像は保存せず、使うたびに描く。
+uses_derived_cache = true
+# 確率を上位 3 候補の順位へ変換する。順位にすると NaN や範囲外が見えなくなるので、変換前に検査する。
+has_postprocessing = true
+# ローカルで学習・推論した CSV を提出する。別の推論経路は持たない。
+has_dual_execution_path = false
+# P0 で Late Submission の採点を確認済み（sample_submission: Public 0.00524 / Private 0.00541）。
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = [
+  "split_drawing_group_disjoint",
+  "input_label_independence",
+  "render_row_locality",
+  "train_state_validation_independence",
+]

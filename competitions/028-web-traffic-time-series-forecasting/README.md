@@ -44,7 +44,7 @@ CV run の公開には Quality Gate v3 が必須である。`quality-gates.toml`
 
 ## EDA（P1）
 
-`src/eda.py` の出力（`analysis/p1-eda.json`）から転記した。
+`src/eda.py` の出力（`analysis/p1-eda.json`）から転記した。既存の記録は上書きせず、`--write <新しい ID>` で別に残し、`--audit <ID>` で読み取り専用の照合をする。`p1-eda-r2.json` はこの変更後のコードで集計し直したもので、結果は元と同じ。
 
 - 145,063 記事 × 803 日（2015-07-01〜2017-09-10）。`Page` は一意
 - train_1（〜2016-12-31）は記事・並びとも train_2 と同じで、重なる期間の値は NaN の位置まで完全に一致する。train_2 だけを使えばよい

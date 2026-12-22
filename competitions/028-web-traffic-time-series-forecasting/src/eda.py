@@ -1,12 +1,17 @@
 """P1 の EDA。README に載せる数値をこのスクリプトの出力から転記する。
 
-uv run python competitions/028-web-traffic-time-series-forecasting/src/eda.py
+    uv run python competitions/028-web-traffic-time-series-forecasting/src/eda.py --write p1-eda-r2
+    ... --audit p1-eda-r2     # 保存した集計を再計算して照合（読み取り専用）
+
+保存先は `analysis/<ID>.json`。既存の ID には書かない。コードを変えて集計し直すときは新しい ID を使う。
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -72,7 +77,7 @@ def spikiness(s: Series, span: int = 365) -> dict[str, float]:
     }
 
 
-def main() -> None:
+def compute() -> dict[str, object]:
     s = load_train()
     s1 = load_train_1()
     v = s.values
@@ -81,7 +86,7 @@ def main() -> None:
     parts = [page_parts(p) for p in s.pages]
     same_pages = bool(np.array_equal(s1.pages, s.pages))
     overlap = v[:, : s1.values.shape[1]]
-    out: dict[str, object] = {
+    return {
         "data_hash": data_hash(),  # CV 用の識別子（train_1 を含まない）
         "input_files": {name: EXPECTED_SHA256[name] for name in ("train_1.csv", "train_2.csv")},
         "code_files": {name: file_sha256(SRC_DIR / name) for name in CODE_FILES},
@@ -127,12 +132,40 @@ def main() -> None:
             "median_log1p_last62": round(float(np.nanmedian(np.log1p(tail))), 4),
         },
     }
-    path = SRC_DIR.parent / "analysis" / "p1-eda.json"
-    path.write_text(
-        json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
-    print(path.read_text(encoding="utf-8"))
+
+
+def write_record(path: Path, out: Mapping[str, object]) -> None:
+    """新しい記録を書く。既存のファイルがあれば FileExistsError（内容は変えない）。"""
+    text = json.dumps(out, ensure_ascii=False, indent=2) + "\n"
+    with path.open("x", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def audit_record(path: Path, out: Mapping[str, object]) -> None:
+    """保存した記録を再計算した集計と照合する。入力・コード・結果のどれが違っても止める。"""
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    changed = sorted(k for k in saved.keys() | out.keys() if saved.get(k) != out.get(k))
+    if changed:
+        raise ValueError(f"{path.name}: 再計算した集計と違う項目があります: {changed}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--write", metavar="ANALYSIS_ID")
+    group.add_argument("--audit", metavar="ANALYSIS_ID")
+    args = parser.parse_args(argv)
+    path = SRC_DIR.parent / "analysis" / f"{args.write or args.audit}.json"
+    if args.write:
+        if path.exists():  # 集計の前に止める
+            raise FileExistsError(f"既存の集計は上書きしません: {path}")
+        write_record(path, compute())
+        print(path.read_text(encoding="utf-8"))
+    else:
+        audit_record(path, compute())
+        print(f"audited: {path}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

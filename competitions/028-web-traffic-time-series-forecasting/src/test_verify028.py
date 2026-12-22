@@ -12,6 +12,7 @@ from typing import Any
 
 import analyze
 import audit_inputs
+import eda
 import experiment
 import pytest
 import verify_p7
@@ -52,6 +53,33 @@ def local_imports(path: Path) -> set[str]:
 def test_analysis_code_files_cover_all_local_imports(module: Any) -> None:
     recorded = {Path(f).name for f in module.CODE_FILES if f.endswith(".py")}
     assert recorded == local_imports(Path(module.__file__))
+
+
+# --- EDA の記録 ---
+
+
+def test_eda_record_is_never_overwritten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """本番の入口で、新しい ID だけに書け、照合は読み取り専用で、違いがあれば止まる。"""
+    (tmp_path / "analysis").mkdir()
+    monkeypatch.setattr(eda, "SRC_DIR", tmp_path / "src")
+    result = {"code_files": {"eda.py": "a"}, "pages": 3}
+    monkeypatch.setattr(eda, "compute", lambda: dict(result))
+    assert eda.main(["--write", "p1"]) == 0
+    path = tmp_path / "analysis" / "p1.json"
+    before = path.read_bytes()
+    assert eda.main(["--audit", "p1"]) == 0
+
+    for key, value in (("code_files", {"eda.py": "b"}), ("pages", 4)):
+        monkeypatch.setattr(eda, "compute", lambda k=key, v=value: {**result, k: v})
+        with pytest.raises(ValueError, match=key):
+            eda.main(["--audit", "p1"])
+        with pytest.raises(FileExistsError):
+            eda.main(["--write", "p1"])
+        with pytest.raises(FileExistsError):
+            eda.write_record(path, eda.compute())
+    with pytest.raises(FileNotFoundError):
+        eda.main(["--audit", "missing"])
+    assert path.read_bytes() == before
 
 
 # --- Late Submission ---

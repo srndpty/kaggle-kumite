@@ -1,0 +1,51 @@
+{
+ "receipt_version": 2,
+ "competition": "web-traffic-time-series-forecasting",
+ "observation": {
+  "path": "outputs/late/kaggle_observation.json",
+  "sha256": "a5b715c930c0b8ff44958ce157e46cf716dd55d2829018f042fc68c11ea3b0c3",
+  "source": "kaggle Python API KaggleApi.competition_submissions('web-traffic-time-series-forecasting')",
+  "observed_at": "2026-12-21T22:14:18+00:00"
+ },
+ "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 はローカルの提出ファイルの値。提出物との対応は、ファイル名とバイト数が提出一覧と一致すること、ファイルの更新時刻が提出時刻より前であること、中身が元の run の test_pred.npy と一致すること（analysis/p7-late-receipt.json）で確かめた",
+ "submissions": [
+  {
+   "phase": "P0",
+   "ref": 60223770,
+   "source": "公式 sample_submission_2.csv（p0_submission.json）",
+   "file_sha256": "742c2aa775fd08541e0ea8c79e1a1f61ff322c21428e4151864fd38ed7d3aaa0",
+   "file_bytes": 134908600,
+   "public": "197.02160",
+   "private": "197.02160"
+  },
+  {
+   "phase": "P3",
+   "ref": 60236495,
+   "source": "CV run E00 の test_pred.npy を --submission-from-cv で CSV にした",
+   "run": "E00",
+   "local_path": "outputs/late/E00.csv",
+   "file_sha256": "68d4a7db3a588fccfe6f7087adb047772f65d717a09987bf1e2681c020c884e9",
+   "file_bytes": 165985418,
+   "file_mtime_local": "2026-12-22T05:58:44+09:00",
+   "submitted_at_utc": "2026-12-21 20:59:13",
+   "public": "41.85662",
+   "private": "41.85662"
+  },
+  {
+   "phase": "P7",
+   "ref": 60238743,
+   "source": "export F00（selection-p6.json の勝者 P04。P00 と P02 の test 生予測の log1p 空間の平均 → 整数へ丸め）",
+   "export": "F00",
+   "winner": "P04",
+   "model_runs": ["P00", "P02"],
+   "selection_receipt": "outputs/selection-p6.json",
+   "local_path": "outputs/exports/outputs/runs/F00/submission.csv",
+   "file_sha256": "a3e32edf2824d616dffeaba211b3e67783df742d3f1bb674bbef453650924937",
+   "file_bytes": 165759681,
+   "file_mtime_local": "2026-12-22T07:03:48+09:00",
+   "submitted_at_utc": "2026-12-21 22:13:45.597000",
+   "public": "37.17097",
+   "private": "37.17097"
+  }
+ ]
+}

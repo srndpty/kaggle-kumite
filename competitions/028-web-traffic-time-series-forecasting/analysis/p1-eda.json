@@ -1,0 +1,87 @@
+{
+  "data_hash": "f0cbe5065154ca874863ea2163f1d4bb2ec35c408e55101c0888c266dfbac4fc",
+  "input_files": {
+    "train_1.csv": "55b82dfbc3d93518390292003f6c656f6577d552c05e27fbf5bcb1a5b59781d6",
+    "train_2.csv": "8858e532a7fd6e7b01846357ddead30d35f4b4229aff867a6389969e50493578"
+  },
+  "code_files": {
+    "data.py": "55cad2b995c91d16b399b23afcf2818ae97ff86d9f0feca496db5b021dbdd70e",
+    "eda.py": "fea2f4a1c0a60b2124aefb6dcd758a316407e59ec7a21542f1a0be44732bc71b",
+    "features.py": "3a0c9ebf08f6d9f668d6e6e462ff21c1c1e800de525fafe76ce628c9456c4d9f",
+    "metric.py": "ba88182ce61d27fe8048e3ea9d9503386d4d8e6d82a253cd8eb024b6e3243f6b"
+  },
+  "pages": 145063,
+  "days": [
+    "2015-07-01",
+    "2017-09-10",
+    803
+  ],
+  "missing": {
+    "nan_share": 0.0603,
+    "leading_nan_share_of_nan": 0.674,
+    "all_nan_pages": 0,
+    "pages_with_any_nan": 29979
+  },
+  "zero_share_observed": 0.0141,
+  "visits_quantiles_observed": {
+    "0.1": 5.0,
+    "0.5": 145.0,
+    "0.9": 1808.0,
+    "0.99": 10614.0
+  },
+  "visits_max": 67264258.0,
+  "last62": {
+    "nan_share": 0.0223,
+    "zero_share_observed": 0.0148,
+    "smape_all_zero_pred": 197.0381
+  },
+  "project": {
+    "en.wikipedia.org": 24108,
+    "ja.wikipedia.org": 20431,
+    "de.wikipedia.org": 18547,
+    "fr.wikipedia.org": 17802,
+    "zh.wikipedia.org": 17229,
+    "ru.wikipedia.org": 15022,
+    "es.wikipedia.org": 14069,
+    "commons.wikimedia.org": 10555,
+    "www.mediawiki.org": 7300
+  },
+  "access": {
+    "all-access": 74315,
+    "mobile-web": 35939,
+    "desktop": 34809
+  },
+  "agent": {
+    "all-agents": 110150,
+    "spider": 34913
+  },
+  "train_1": {
+    "same_pages_and_order": true,
+    "overlap_equal_with_nan": true,
+    "overlap_cells_differ": 0
+  },
+  "weekday_log1p_centered": {
+    "月": 0.025,
+    "火": 0.0045,
+    "水": -0.0041,
+    "木": -0.0143,
+    "金": -0.0363,
+    "土": -0.0111,
+    "日": 0.0363
+  },
+  "lag_correlation_log1p": {
+    "1": 0.6611,
+    "7": 0.4293,
+    "364": 0.1275,
+    "365": 0.1071
+  },
+  "spikiness_last365": {
+    "ratio_median": 13.64,
+    "share_ratio_gt_10": 0.5865,
+    "share_ratio_gt_100": 0.1385
+  },
+  "season_window_vs_year_before": {
+    "median_log1p_2016_09_13_to_11_13": 5.0689,
+    "median_log1p_last62": 4.8283
+  }
+}

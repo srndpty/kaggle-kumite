@@ -127,3 +127,7 @@
 | [K092](K092-snap-to-discrete-target-grid.md) | 仮説 | 目標値が等間隔格子に乗る #029 で、予測を格子へ丸めると誤差が間隔の 2.8 倍でも MAE −0.0014〜−0.0015（2 モデルで同じ向き） |
 | [K093](K093-invert-known-controller-on-grid.md) | 仮説 | #029 で P 制御の式が格子に厳密に乗る breath（採点時刻の 1.5%）を照合値で置き換えると MAE −0.0054 |
 | [K094](K094-multitask-target-differences-for-sequences.md) | 仮説 | #029 の BiLSTM に pressure の 1〜4 時刻差分も予測させる多タスク L1 損失で MAE −0.0183 |
+| [K095](K095-median-of-medians-multi-window.md) | 仮説 | #028 の 62 日先予測で、単一窓（56 日）の中央値を 6 つの窓長の中央値の中央値に変えると SMAPE −1.936。曜日比の補正は +0.101 と悪化 |
+| [K096](K096-year-ago-week-in-global-gbdt.md) | 仮説 | #028 の全記事共通 LightGBM に前年同期の週の水準 2 列を足すと SMAPE −1.472。lag 364 の自己相関は 0.13 と弱くても効いた |
+| [K097](K097-clipped-log-l1-for-smape.md) | 条件付き | #028 の MLP で log1p 残差の L1 を 1 で頭打ちにすると SMAPE −0.178。ただし 5 起点中 2 起点では悪化 |
+| [K098](K098-round-model-output-near-zero-for-smape.md) | 仮説 | #028 でモデルの予測を整数へ丸めると SMAPE −0.965。改善の約 9 割は、採点セルの約 1% のほぼ 0 の記事から来る。中央値のベースラインでは −0.018 だけ |

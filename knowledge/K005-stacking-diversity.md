@@ -19,6 +19,8 @@
 
 OOFの改善は長文で大きい一方、6ラベルすべてでLogLossは悪化した。単純平均が最良単体の全指標を改善するわけではない。
 
+#028 Web Traffic では、記事単位の MLP（P02、単体で LightGBM の P00 より SMAPE +0.307 悪い）を P00 と 1:1 で log1p 空間の平均にすると、P00 比 −0.146（P03、95% 区間 [−0.159, −0.133]）。ただし 5 起点のうち 3 起点では P00 単体より悪い。係数は事前に固定した。
+
 ## 適用条件
 
 - 1 段目のモデルの誤り方が異なること（木・線形・近傍など原理の違うモデル）
@@ -42,3 +44,4 @@ OOFの改善は長文で大きい一方、6ラベルすべてでLogLossは悪化
 | #001 Otto | E10（旧）・E12（nested） | E01 比 -0.0301（旧）、-0.0329（nested）。旧 E10 は Late（Private）-0.0294 |
 | #001 Otto | E12→E16 | MLP 追加で CV -0.0036（5/5 fold）、Late（Private）-0.0024 |
 | [#041 Jigsaw](../competitions/041-jigsaw-toxic-comment-classification-challenge/README.md) | E05→E06（固定平均）、seed42/43 | macro AUC +0.000274 / +0.000142。スタッキングではなく固定平均での関連観測 |
+| [#028 Web Traffic](../competitions/028-web-traffic-time-series-forecasting/report.md) | P00・P02 → P03 | 単純平均で P00 比 SMAPE −0.146（2/5 起点で改善） |

@@ -12,6 +12,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # 全コンペの検査で通常 18 分前後。テストが止まったときに既定の 6 時間まで待たない。
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,0 +1,54 @@
+{
+ "data_hash": "078349ba63b0dc92edb0d5643f651322f8ca28b07202afcf25484b88fbe44f3b",
+ "train_rows": 25361,
+ "test_rows": 7960,
+ "ids": 5004,
+ "new_whale_rows": 9664,
+ "ids_by_image_count": {
+  "1": 2073,
+  "2": 1285,
+  "3-4": 841,
+  "5-9": 532,
+  "10+": 273
+ },
+ "rows_of_ids_with_2_or_more": 13624,
+ "max_images_per_id": 73,
+ "gray_share": {
+  "new_whale": 0.4109,
+  "known": 0.2803,
+  "test": 0.2667
+ },
+ "aspect_quantiles_0_5_50_95_100": {
+  "train": [
+   0.501,
+   1.4,
+   1.752,
+   3.739,
+   13.261
+  ],
+  "test": [
+   0.743,
+   1.4,
+   1.75,
+   3.584,
+   12.291
+  ]
+ },
+ "exact_duplicate_pairs": {
+  "train_train": 1,
+  "train_test": 0,
+  "test_test": 0
+ },
+ "same_photo_pairs": {
+  "same_id": 1,
+  "train_test": 2
+ },
+ "burst_threshold_pairs": {
+  "different_id": 43,
+  "known_new": 23,
+  "new_new": 6,
+  "same_id": 3,
+  "test_test": 5,
+  "train_test": 49
+ }
+}

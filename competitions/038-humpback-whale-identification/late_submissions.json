@@ -1,0 +1,44 @@
+{
+  "receipt_version": 1,
+  "competition": "humpback-whale-identification",
+  "official": "kaggle_submissions.json",
+  "official_sha256": "185303b0d3d2e41ecb54496a4d3cdddb3a61211b13236c033c67a229ab5f0858",
+  "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 は手元の提出ファイルの値で、提出したものとの対応は番号・名前・バイト数・日時・スコアの一致からの推定",
+  "note": "P0 のダミー提出は p0_submission.json。値はモデル選定に使わない",
+  "submissions": [
+    {
+      "role": "baseline",
+      "phase": "P3",
+      "run": "E00",
+      "submission_ref": 60323807,
+      "submitted_at_utc": "2026-12-23T08:18:59.627Z",
+      "description": "P3 baseline E00 (5-fold average)",
+      "status": "COMPLETE",
+      "public_score": 0.65501,
+      "private_score": 0.68445,
+      "file_name": "E00.csv",
+      "file_bytes": 509449,
+      "file_mtime_utc": "2026-12-23T08:18:47+00:00",
+      "file_sha256": "84743759ef8d7c4bf19416eb2d9d226c242ad57649a81be1865c4cf0a960d7d8",
+      "local_path": "outputs/submissions/E00.csv"
+    },
+    {
+      "role": "final",
+      "phase": "P7",
+      "run": "P02",
+      "export": "F00",
+      "selection": "outputs/selection-p6.json",
+      "submission_ref": 60348682,
+      "submitted_at_utc": "2026-12-23T18:22:14.113Z",
+      "description": "F00: P02 (ArcFace + mirrored identities, 5-fold average)",
+      "status": "COMPLETE",
+      "public_score": 0.85574,
+      "private_score": 0.88747,
+      "file_name": "submission.csv",
+      "file_bytes": 509449,
+      "file_mtime_utc": "2026-12-23T17:53:18+00:00",
+      "file_sha256": "36a579191daee4acd4b8939cd9939d9b39173f1cd6e1ac2bdda80681e344d8ba",
+      "local_path": "outputs/exports/outputs/runs/F00/submission.csv"
+    }
+  ]
+}

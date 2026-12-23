@@ -1,0 +1,45 @@
+{
+  "source": "kaggle 2.2.6 の Python API KaggleApi.competition_submissions('humpback-whale-identification')",
+  "observed_at_utc": "2026-12-23T18:22:39+00:00",
+  "omitted_fields": [
+    "submittedBy",
+    "submittedByRef",
+    "teamName",
+    "url"
+  ],
+  "submissions": [
+    {
+      "ref": 60348682,
+      "totalBytes": 509449,
+      "date": "2026-12-23T18:22:14.113Z",
+      "description": "F00: P02 (ArcFace + mirrored identities, 5-fold average)",
+      "errorDescription": "",
+      "fileName": "submission.csv",
+      "publicScore": "0.85574",
+      "privateScore": "0.88747",
+      "status": "COMPLETE"
+    },
+    {
+      "ref": 60323807,
+      "totalBytes": 509449,
+      "date": "2026-12-23T08:18:59.627Z",
+      "description": "P3 baseline E00 (5-fold average)",
+      "errorDescription": "",
+      "fileName": "E00.csv",
+      "publicScore": "0.65501",
+      "privateScore": "0.68445",
+      "status": "COMPLETE"
+    },
+    {
+      "ref": 60312808,
+      "totalBytes": 191049,
+      "date": "2026-12-23T04:32:08.173Z",
+      "description": "P0 dummy: all new_whale",
+      "errorDescription": "",
+      "fileName": "p0-all-new-whale.csv",
+      "publicScore": "0.27629",
+      "privateScore": "0.29034",
+      "status": "COMPLETE"
+    }
+  ]
+}

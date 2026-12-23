@@ -1,0 +1,14 @@
+{
+  "purpose": "P0 ダミー提出（全行 new_whale。採点の確認と、テストの未知割合の測定）",
+  "competition": "humpback-whale-identification",
+  "submission_ref": 60312808,
+  "submitted_at_utc": "2026-12-23T04:32:08.173Z",
+  "description": "P0 dummy: all new_whale",
+  "status": "COMPLETE",
+  "public_score": 0.27629,
+  "private_score": 0.29034,
+  "file_name": "p0-all-new-whale.csv",
+  "file_bytes": 191049,
+  "file_sha256": "79733f44cb57f60bd63ff62d828923b88fd54e624ad154da07d37749c64a83a9",
+  "source": "Kaggle CLI competitions submissions -v（2026-12-23 取得）"
+}

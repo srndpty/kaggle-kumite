@@ -1,0 +1,9 @@
+{
+ "run_id": "E00",
+ "plan": "selection.toml",
+ "data_hash": "078349ba63b0dc92edb0d5643f651322f8ca28b07202afcf25484b88fbe44f3b",
+ "split_hash": "14879616b362c726497a2211cf5c9b2d12435a2423a75a849f5a9982b446f1f8",
+ "test_margin_sha256": "827b827281e0701a7cdeaac9be4396920f15c299b07872e7c35e9c63d5431e5d",
+ "submission": "outputs/submissions/E00.csv",
+ "submission_sha256": "84743759ef8d7c4bf19416eb2d9d226c242ad57649a81be1865c4cf0a960d7d8"
+}

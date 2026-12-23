@@ -1,0 +1,17 @@
+{
+ "files": {
+  "image_hashes.csv": "6d95a09c972fbd53b482e9ca74530a8dd05737cee7d3d78dba492d60c3319acb",
+  "sample_submission.csv": "e8487e76152669f876cc8484f8458ad2918ca64e9402f8c4c1db8ec4f9d10cdc",
+  "train.csv": "0fda63ed906d209ab6815c716fbd24c25b46f390a4ade6d24bac5c42fd491832"
+ },
+ "images": {
+  "train": {
+   "count": 25361,
+   "bytes": 4496225635
+  },
+  "test": {
+   "count": 7960,
+   "bytes": 1457407366
+  }
+ }
+}

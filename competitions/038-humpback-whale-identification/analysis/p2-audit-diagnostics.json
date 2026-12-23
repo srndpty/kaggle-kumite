@@ -1,0 +1,175 @@
+{
+ "source_files": {
+  "diagnostics.toml": "14e4ceb339278bec4436a6763174613f4ad286aecb1082e1747a4eaa2fc1c0bf",
+  "quality-gates.toml": "60628ce2c66ce8e8d2944283a341f45b8e126e7e190b571796fb63bd0c41def9",
+  "source_files.json": "4a2f0427f6dfd3ceb7fbb08b76941b7646eeba357b467961d3499f55fdaa7d9a",
+  "src/audit.py": "8fc4ee20d5a54db9f69f38f24164907ca93d6f171deff1169e20826851527be9",
+  "src/data.py": "7ef8d230021f22c2f584167ae8aebd3c8c10d8e84f12ec6086783edb483fcc3d",
+  "src/experiment.py": "89064f6572ae97de2750b2a567e114bc453c23a6d8b8717822858a01339ae201",
+  "src/models.py": "e6ce218a5cdfa7c19a8fc9641fb27dbf203505fdcb9b204e613437acade21999",
+  "src/pipeline.py": "bf4649b74f1fe45fd908bef7ab652611c5136fca7224fa6ca9c3344feced0f8a",
+  "src/split.py": "ee199ea43ed1907a07f6b879898bfcd3f34a705d1e56d72fb481aea2414e4f26"
+ },
+ "shared_files": {
+  "src/kumite/open_set.py": "06f8b008b0951fd2be2bd5634f60ce7138e7ce3700cc45e2f784870401fdae07"
+ },
+ "configuration": {
+  "plan_file": "diagnostics.toml",
+  "attempt": null,
+  "split": {
+   "version": "open-set-matched-5f-s42-v1",
+   "n_folds": 5,
+   "unknown_share": 0.27629,
+   "inner_share": 0.5,
+   "seed": 42
+  },
+  "metric": "map@5",
+  "higher_is_better": true,
+  "common": {
+   "seed": 42,
+   "epochs": 30,
+   "batch_size": 64,
+   "lr": 0.0003,
+   "head_lr_scale": 10.0,
+   "weight_decay": 0.01,
+   "warmup_share": 0.1,
+   "embedding": 512,
+   "scale": 30.0,
+   "margin": 0.3,
+   "new_per_batch": 16,
+   "new_cosine": 0.4,
+   "backbone": "resnet50",
+   "weights_repo": "timm/resnet50.a1_in1k",
+   "weights_revision": "767268603ca0cb0bfe326fa87277f19c419566ef",
+   "weights_sha256": "773525d5821de224f8f30c33377b7a795d7863e08522698200d3217d3f2a41bb"
+  },
+  "recipes": {
+   "R00": {
+    "name": "R00",
+    "description": "凍結した ImageNet の ResNet-50 の特徴だけで検索する（081 と同じ考え方の基準）",
+    "changed_one_thing": "学習（しない）",
+    "loss": "frozen",
+    "use_new_whale": false,
+    "hflip": false,
+    "aggregate": "max",
+    "parent": ""
+   }
+  }
+ },
+ "data_hash": "078349ba63b0dc92edb0d5643f651322f8ca28b07202afcf25484b88fbe44f3b",
+ "split_hash": "14879616b362c726497a2211cf5c9b2d12435a2423a75a849f5a9982b446f1f8",
+ "all_new_whale_map5": {
+  "pooled": 0.27632,
+  "folds": [
+   0.27629,
+   0.27638,
+   0.27628,
+   0.27628,
+   0.27637
+  ]
+ },
+ "folds": [
+  {
+   "train_known": 11761,
+   "train_new_whale": 8161,
+   "inner_known": 1238,
+   "inner_unknown": 473,
+   "query_known": 2698,
+   "query_unknown": 1030,
+   "gallery": {
+    "rows": 12999,
+    "ids": 5004
+   }
+  },
+  {
+   "train_known": 11702,
+   "train_new_whale": 8138,
+   "inner_known": 1259,
+   "inner_unknown": 481,
+   "query_known": 2736,
+   "query_unknown": 1045,
+   "gallery": {
+    "rows": 12961,
+    "ids": 5004
+   }
+  },
+  {
+   "train_known": 11736,
+   "train_new_whale": 8152,
+   "inner_known": 1200,
+   "inner_unknown": 458,
+   "query_known": 2761,
+   "query_unknown": 1054,
+   "gallery": {
+    "rows": 12936,
+    "ids": 5004
+   }
+  },
+  {
+   "train_known": 11752,
+   "train_new_whale": 8158,
+   "inner_known": 1226,
+   "inner_unknown": 468,
+   "query_known": 2719,
+   "query_unknown": 1038,
+   "gallery": {
+    "rows": 12978,
+    "ids": 5004
+   }
+  },
+  {
+   "train_known": 11738,
+   "train_new_whale": 8152,
+   "inner_known": 1249,
+   "inner_unknown": 477,
+   "query_known": 2710,
+   "query_unknown": 1035,
+   "gallery": {
+    "rows": 12987,
+    "ids": 5004
+   }
+  }
+ ],
+ "known_queries_by_gallery_images": {
+  "1": 2570,
+  "2-4": 3928,
+  "5+": 7126
+ },
+ "query_gray_share": {
+  "known": 0.2847,
+  "unknown": 0.4073
+ },
+ "split_query_gallery_disjoint": {
+  "queries": 18826,
+  "folds": 5
+ },
+ "training_inputs": {
+  "R00": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   }
+  }
+ }
+}

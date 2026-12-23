@@ -1,0 +1,318 @@
+{
+ "source_files": {
+  "quality-gates.toml": "60628ce2c66ce8e8d2944283a341f45b8e126e7e190b571796fb63bd0c41def9",
+  "selection.toml": "7ea7a534ba6dc4f90389117bf1c28adaeec9caa7810f4000acd02b34c0eeec60",
+  "source_files.json": "4a2f0427f6dfd3ceb7fbb08b76941b7646eeba357b467961d3499f55fdaa7d9a",
+  "src/audit.py": "fbbca5eda34f19ccb23deb2cb5c017eeb56d50bafa009446abf79e93ba1407ea",
+  "src/data.py": "523106929770cf29b425c958ea2be6369c0d6579898f40c3061101c676282bcf",
+  "src/experiment.py": "426b1e97fa161230d9bd92d0a489a2b6bec28e214c06ec03808d4649d9cfc5f6",
+  "src/models.py": "e6ce218a5cdfa7c19a8fc9641fb27dbf203505fdcb9b204e613437acade21999",
+  "src/pipeline.py": "e5dcf3100195555ebd269d1886af0fdd1cd4e931b7889f41b3dea127019651b7",
+  "src/split.py": "fbf376f5cde16cb92f3f8093dbffe94624724ce078400ed53aa0105f0ee0e4c2"
+ },
+ "shared_files": {
+  "src/kumite/open_set.py": "eb3c76849253629fa2a7f119c0dfae99256b68fb5c6d73a28306e853c119bdf5"
+ },
+ "configuration": {
+  "plan_file": "selection.toml",
+  "attempt": null,
+  "split": {
+   "version": "open-set-matched-5f-s42-v2",
+   "n_folds": 5,
+   "unknown_share": 0.27629,
+   "inner_share": 0.5,
+   "seed": 42
+  },
+  "metric": "map@5",
+  "higher_is_better": true,
+  "common": {
+   "seed": 42,
+   "epochs": 30,
+   "batch_size": 64,
+   "lr": 0.0003,
+   "head_lr_scale": 10.0,
+   "weight_decay": 0.01,
+   "warmup_share": 0.1,
+   "embedding": 512,
+   "scale": 30.0,
+   "margin": 0.3,
+   "new_per_batch": 16,
+   "new_cosine": 0.4,
+   "backbone": "resnet50",
+   "weights_repo": "timm/resnet50.a1_in1k",
+   "weights_revision": "767268603ca0cb0bfe326fa87277f19c419566ef",
+   "weights_sha256": "773525d5821de224f8f30c33377b7a795d7863e08522698200d3217d3f2a41bb"
+  },
+  "recipes": {
+   "E00": {
+    "name": "E00",
+    "description": "Baseline: 個体分類を softmax で学習し、最も似た 1 枚の個体を順に並べる",
+    "changed_one_thing": "なし（基準）",
+    "loss": "softmax",
+    "use_new_whale": false,
+    "hflip": false,
+    "aggregate": "max",
+    "parent": ""
+   },
+   "E01": {
+    "name": "E01",
+    "description": "H1: ArcFace で角度に余白を付けると、枚数の少ない個体を中心に改善する",
+    "changed_one_thing": "損失（softmax → ArcFace）",
+    "loss": "arcface",
+    "use_new_whale": false,
+    "hflip": false,
+    "aggregate": "max",
+    "parent": ""
+   },
+   "E02": {
+    "name": "E02",
+    "description": "H2: new_whale をどの個体にも近づけない負例にすると、未知の拒否が改善する",
+    "changed_one_thing": "学習データ（new_whale の画像を負例として毎回 16 枚加える）",
+    "loss": "arcface",
+    "use_new_whale": true,
+    "hflip": false,
+    "aggregate": "max",
+    "parent": ""
+   },
+   "E03": {
+    "name": "E03",
+    "description": "H3: 尾びれの模様は左右非対称なので、同じラベルのまま左右反転すると悪化する",
+    "changed_one_thing": "拡張（確率 0.5 の左右反転を加える）",
+    "loss": "arcface",
+    "use_new_whale": false,
+    "hflip": true,
+    "aggregate": "max",
+    "parent": ""
+   },
+   "E04": {
+    "name": "E04",
+    "description": "H4: 個体の平均ベクトルは枚数の多い個体で効くが、全体では小差になる",
+    "changed_one_thing": "個体の点数（最も似た 1 枚 → 平均ベクトル。再学習しない）",
+    "loss": "arcface",
+    "use_new_whale": false,
+    "hflip": false,
+    "aggregate": "mean",
+    "parent": "E01"
+   }
+  }
+ },
+ "data_hash": "078349ba63b0dc92edb0d5643f651322f8ca28b07202afcf25484b88fbe44f3b",
+ "split_hash": "14879616b362c726497a2211cf5c9b2d12435a2423a75a849f5a9982b446f1f8",
+ "all_new_whale_map5": {
+  "pooled": 0.27632,
+  "folds": [
+   0.27629,
+   0.27638,
+   0.27628,
+   0.27628,
+   0.27637
+  ]
+ },
+ "folds": [
+  {
+   "train_new_whale": 8161,
+   "inner_known": 1238,
+   "inner_unknown": 473,
+   "query_known": 2698,
+   "query_unknown": 1030,
+   "gallery": {
+    "rows": 11761,
+    "ids": 5004
+   }
+  },
+  {
+   "train_new_whale": 8138,
+   "inner_known": 1259,
+   "inner_unknown": 481,
+   "query_known": 2736,
+   "query_unknown": 1045,
+   "gallery": {
+    "rows": 11702,
+    "ids": 5004
+   }
+  },
+  {
+   "train_new_whale": 8152,
+   "inner_known": 1200,
+   "inner_unknown": 458,
+   "query_known": 2761,
+   "query_unknown": 1054,
+   "gallery": {
+    "rows": 11736,
+    "ids": 5004
+   }
+  },
+  {
+   "train_new_whale": 8158,
+   "inner_known": 1226,
+   "inner_unknown": 468,
+   "query_known": 2719,
+   "query_unknown": 1038,
+   "gallery": {
+    "rows": 11752,
+    "ids": 5004
+   }
+  },
+  {
+   "train_new_whale": 8152,
+   "inner_known": 1249,
+   "inner_unknown": 477,
+   "query_known": 2710,
+   "query_unknown": 1035,
+   "gallery": {
+    "rows": 11738,
+    "ids": 5004
+   }
+  }
+ ],
+ "known_queries_by_gallery_images": {
+  "1": 3121,
+  "2-4": 4001,
+  "5+": 6502
+ },
+ "query_gray_share": {
+  "known": 0.2847,
+  "unknown": 0.4073
+ },
+ "split_query_gallery_disjoint": {
+  "queries": 18826,
+  "folds": 5
+ },
+ "training_inputs": {
+  "E00": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   }
+  },
+  "E01": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   }
+  },
+  "E02": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "87a7c08af4da29f54f6a28aebe65748281b69196d9e17ecb20a3b75fa8ed396a"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "54c51fc29163541340c31d81e2cbbbbe6d9bf684811e5aea268095e7465b83c4"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "1868a11d20f3dfaa934495eac914225840d637209215fac642149ab3bffedabd"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "7fa2384da49039f18c20da85c8abcc286e578b096e4fbbd5628ed22d3a388c20"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "3882e3e1699e9fbbffecc33f3bf8152e5b9d9567ff9e6749e5a67aeeb847e6b5"
+   }
+  },
+  "E03": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   }
+  },
+  "E04": {
+   "fold0": {
+    "rows": "8f3345b1710fb0af1f6d69ef118794b22b477f8bd4bb935e026dc51b2f4e315b",
+    "label": "43d8d4c0e946da38e3f726bac67592a1d20d1cc36e77a794a1bcbddcf0269b7a",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold1": {
+    "rows": "31058ce3c79838a30c5c80382f4c55bec678556de2dc84e3cdd7d96dad036a65",
+    "label": "a4b6a1fe56405fd24fad00a55cd21c5cce8f4d93fd7b9a9123709215478e0272",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold2": {
+    "rows": "1d74802ca595ddce1bd21369936fa402a812ee6b2ef941817032b51e616d3079",
+    "label": "1df917a1037f73ff8c4d909b78248e3c437ee1e8a22e895e97323903a57d3b54",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold3": {
+    "rows": "b652053d03dfdd9748a4d235480c2cfdd4e3187d8b4c60cb991a7b04bd167f0f",
+    "label": "2f0dd0dcb539f736c2fa2fe3d37d1c8b16c7ccc8df22f811896123b949c8a9f1",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   },
+   "fold4": {
+    "rows": "388f0e064355a852ffba3026b9622c7fa14cf59524e3105b81e2186144d9baf6",
+    "label": "3bb1ec7393919a33bcecdbf58c7c33c7f6c9b1319cdb46ae850524976a0290bf",
+    "new_rows": "55ae42cc1e37a5eb9f1634d077a895b753167504b99a5416b6affbd3512a86f6"
+   }
+  }
+ }
+}

@@ -1,0 +1,84 @@
+# #038 P3〜P4 の事前計画。学習を始める前に固定する。
+#
+# 選定の指標は、5 fold の外側クエリを合わせた全行の MAP@5。大きいほど良い。
+# candidates の順は「構成の単純さ」の順。差が tolerance 以下なら、順で前の候補を採る。
+#
+# 比較（どれも 1 点だけ変える。E02〜E04 の親は、E01 の結果によらず E01）:
+#   E01 vs E00: H1（softmax → ArcFace）
+#   E02 vs E01: H2（new_whale の画像を負例として学習に加える）
+#   E03 vs E01: H3（左右反転の拡張を加える。ラベルは同じまま）
+#   E04 vs E01: H4（最も似た 1 枚 → 個体の平均ベクトル。再学習しない）
+#
+# ギャラリー: 閾値を決める内側クエリ、採点する外側クエリ、テストのすべてで、その fold の学習に使った
+#   既知個体の画像だけを使う。内側クエリの既知画像は、どのギャラリーにも加えない。
+#
+# 選定に使わない診断（学習前に登録。未知割合・閾値・候補を、診断の結果で変えない）:
+#   D-mix: 未知割合を約 0.28・0.4・0.9 に変えたクエリで、E00〜E04 の順位と閾値がどう変わるか
+#   D-gallery: ギャラリーの枚数を減らす／増やすと、最大類似度と平均ベクトルの閾値・MAP@5・未知の順位が
+#     どう変わるか。予想: 最大類似度では、枚数を増やすほど未知の点数が上がり、最良の閾値も上がる
+#   D-open-id（src/open_id.py）: 既知個体の一部を学習から完全に除き、擬似的な未知として E01 と E02 を
+#     比べる。予想: E02 の改善は、new_whale より擬似未知で小さい（撮影元の違いを使えないため）
+
+metric = "map@5"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.003
+candidates = ["E00", "E01", "E04", "E03", "E02"]
+
+# 学習前の監査の記録。学習と export は、ここに記録したコード・設定・分割・学習入力と一致するときだけ動く
+audit = "analysis/p2-audit-r2.json"
+
+[split]
+version = "open-set-matched-5f-s42-v2"
+n_folds = 5
+# P0 のダミー（全行 new_whale）の Public スコア。Private の値は使わない
+unknown_share = 0.27629
+inner_share = 0.5
+seed = 42
+
+[common]
+seed = 42
+epochs = 30
+batch_size = 64
+lr = 0.0003
+head_lr_scale = 10.0
+weight_decay = 0.01
+warmup_share = 0.1
+embedding = 512
+scale = 30.0
+margin = 0.3
+new_per_batch = 16
+new_cosine = 0.4
+backbone = "resnet50"
+weights_repo = "timm/resnet50.a1_in1k"
+weights_revision = "767268603ca0cb0bfe326fa87277f19c419566ef"
+weights_sha256 = "773525d5821de224f8f30c33377b7a795d7863e08522698200d3217d3f2a41bb"
+
+[recipes.E00]
+description = "Baseline: 個体分類を softmax で学習し、最も似た 1 枚の個体を順に並べる"
+changed_one_thing = "なし（基準）"
+loss = "softmax"
+
+[recipes.E01]
+description = "H1: ArcFace で角度に余白を付けると、枚数の少ない個体を中心に改善する"
+changed_one_thing = "損失（softmax → ArcFace）"
+loss = "arcface"
+
+[recipes.E02]
+description = "H2: new_whale をどの個体にも近づけない負例にすると、未知の拒否が改善する"
+changed_one_thing = "学習データ（new_whale の画像を負例として毎回 16 枚加える）"
+loss = "arcface"
+use_new_whale = true
+
+[recipes.E03]
+description = "H3: 尾びれの模様は左右非対称なので、同じラベルのまま左右反転すると悪化する"
+changed_one_thing = "拡張（確率 0.5 の左右反転を加える）"
+loss = "arcface"
+hflip = true
+
+[recipes.E04]
+description = "H4: 個体の平均ベクトルは枚数の多い個体で効くが、全体では小差になる"
+changed_one_thing = "個体の点数（最も似た 1 枚 → 平均ベクトル。再学習しない）"
+loss = "arcface"
+aggregate = "mean"
+parent = "E01"

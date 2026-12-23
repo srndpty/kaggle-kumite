@@ -1,0 +1,41 @@
+# #038 の診断 run の計画。選定候補には入れない。設定は selection.toml と同じで、学習だけを省く。
+#   R00: 凍結した ImageNet の特徴。埋め込みを学習した効果の大きさを測る
+metric = "map@5"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.003
+candidates = ["R00"]
+
+# 学習前の監査の記録。学習と export は、ここに記録したコード・設定・分割・学習入力と一致するときだけ動く
+audit = "analysis/p2-audit-diagnostics-r2.json"
+
+[split]
+version = "open-set-matched-5f-s42-v2"
+n_folds = 5
+# P0 のダミー（全行 new_whale）の Public スコア。Private の値は使わない
+unknown_share = 0.27629
+inner_share = 0.5
+seed = 42
+
+[common]
+seed = 42
+epochs = 30
+batch_size = 64
+lr = 0.0003
+head_lr_scale = 10.0
+weight_decay = 0.01
+warmup_share = 0.1
+embedding = 512
+scale = 30.0
+margin = 0.3
+new_per_batch = 16
+new_cosine = 0.4
+backbone = "resnet50"
+weights_repo = "timm/resnet50.a1_in1k"
+weights_revision = "767268603ca0cb0bfe326fa87277f19c419566ef"
+weights_sha256 = "773525d5821de224f8f30c33377b7a795d7863e08522698200d3217d3f2a41bb"
+
+[recipes.R00]
+description = "凍結した ImageNet の ResNet-50 の特徴だけで検索する（081 と同じ考え方の基準）"
+changed_one_thing = "学習（しない）"
+loss = "frozen"

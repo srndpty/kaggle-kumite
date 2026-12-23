@@ -25,7 +25,7 @@
 
 tolerance = 0.003
 candidates = ["P00", "P05", "P04", "P03", "P01", "P02"]
-audit = "analysis/p6-audit-r2.json"
+audit = "analysis/p6-audit-r3.json"
 
 [recipes.P00]
 description = "P6 の基準: P4 の勝者 E04 と同じ構成（E01 のモデル、個体の平均ベクトル）"

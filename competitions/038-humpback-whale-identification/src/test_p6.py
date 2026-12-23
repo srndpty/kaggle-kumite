@@ -196,10 +196,15 @@ def test_fit_applies_only_the_declared_change(monkeypatch: pytest.MonkeyPatch, c
 
     monkeypatch.setattr(p6, "fit", spy)
     common = experiment.load_plan(comp).common
+
+    def audited(_root: Path, recipe: p6.P6Recipe, _fold: int) -> dict[str, object]:
+        return p6.setup_state(*p6.training_setup(inputs, 6, recipe, common, 4))
+
+    monkeypatch.setattr(p6, "audited_setup", audited)
     inputs = FoldInputs(np.arange(4), np.arange(4), np.empty(0, np.int64))
     plain = p6.P6Recipe("X", "", "", "arcface", aggregate="mean")
     for recipe in (plain, replace(plain, flip_ids=True), replace(plain, margin=0.5)):
-        p6.fit_p6(inputs, _images(), comp, recipe, common, 4, 0)
+        p6.fit_p6(inputs, _images(), comp, recipe, common, 4, common.seed)
     assert seen[0] == (inputs, common, 4)
     assert (len(seen[1][0].rows), seen[1][2]) == (8, 8)
     assert seen[1][1] == replace(common, epochs=common.epochs // 2)
@@ -222,6 +227,36 @@ def test_entry_restores_even_after_error() -> None:
                       experiment.check_query_row_local)  # fmt: skip
 
 
+def _reject_unaudited_training_inputs(
+    comp: Path, data: Dataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """監査は正しいまま、学習の経路だけで変換が変わると、学習を始める前に止まること。"""
+    original = p6.training_setup  # 監査側は定義時の関数を使うので、差し替えは学習側だけに効く
+
+    def reordered(*args: Any) -> tuple[FoldInputs, CommonConfig, int]:
+        inputs, common, n_ids = original(*args)
+        return replace(inputs, rows=inputs.rows[::-1], label=inputs.label[::-1]), common, n_ids
+
+    def same_id(*args: Any) -> tuple[FoldInputs, CommonConfig, int]:
+        inputs, common, n_ids = original(*args)
+        return replace(inputs, label=inputs.label % (n_ids // 2)), common, n_ids
+
+    def longer(*args: Any) -> tuple[FoldInputs, CommonConfig, int]:
+        inputs, common, n_ids = original(*args)
+        return inputs, replace(common, epochs=2 * common.epochs), n_ids
+
+    def never(*_: object, **__: object) -> None:
+        raise AssertionError("照合より先に学習が始まりました")
+
+    for change in (reordered, same_id, longer):
+        with monkeypatch.context() as patch:
+            patch.setattr(p6, "training_setup", change)
+            patch.setattr(p6, "fit", never)
+            with pytest.raises(ValueError, match="監査した指紋と一致しません"):
+                run_cv("P01", plan_file=p6.P6_PLAN, data=data)
+    assert "P01" not in {r.run_id for r in RunStore(comp).records()}
+
+
 def test_p6_end_to_end(comp: Path, data: Dataset, monkeypatch: pytest.MonkeyPatch) -> None:
     """P4 の親 → 監査 → P6 の学習 → 選定 → export。P00 は E04 と一致し、P4 のコードは変わらない。"""
     monkeypatch.setattr(experiment, "COMPETITION_DIR", comp)
@@ -239,6 +274,7 @@ def test_p6_end_to_end(comp: Path, data: Dataset, monkeypatch: pytest.MonkeyPatc
         with pytest.raises(FileNotFoundError, match="監査記録"):
             run_cv("P00", plan_file=p6.P6_PLAN, data=data)
         audit.run_audit(data, p6.P6_PLAN)
+        _reject_unaudited_training_inputs(comp, data, monkeypatch)
         for name in names:
             run_cv(name, plan_file=p6.P6_PLAN, data=data)
         receipt = comp / "outputs" / "selection-p6.json"

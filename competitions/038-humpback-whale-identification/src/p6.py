@@ -20,6 +20,7 @@ P4 の証跡は `experiment.py` などのハッシュに結び付いているの
 from __future__ import annotations
 
 import argparse
+import json
 import tomllib
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
@@ -159,6 +160,7 @@ def setup_state(inputs: FoldInputs, common: CommonConfig, n_ids: int) -> dict[st
         "n_ids": n_ids,
         "epochs": common.epochs,
         "steps": total_steps(len(inputs.rows), common),
+        "margin": common.margin,
     }
 
 
@@ -227,6 +229,12 @@ def check_train_state_p6(
     }
 
 
+def audited_setup(root: Path, recipe: RecipeConfig, fold: int) -> dict[str, object]:
+    """監査記録にある、この fold で実際に学習へ渡すはずの入力（反転などを反映した後）。"""
+    doc = json.loads((root / load_p6_plan(root).audit_file).read_text(encoding="utf-8"))
+    return doc["training_inputs"][recipe.name]["effective"][f"fold{fold}"]
+
+
 def fit_p6(
     inputs: FoldInputs,
     images: np.ndarray,
@@ -239,11 +247,18 @@ def fit_p6(
     max_steps: int | None = None,
 ) -> tuple[Embedder, dict[str, object]]:
     assert isinstance(recipe, P6Recipe)
+    fold = seed - common.seed  # `experiment.run_cv` は fold ごとに seed を 1 ずつずらす
     inputs, common, n_ids = training_setup(inputs, len(images), recipe, common, n_ids)
     if recipe.flip_ids:
         images = mirrored(images)
+    # run_cv が照合するのは反転を加える前の入力。ここでは、学習に渡す直前の入力を照合する
+    used = setup_state(inputs, common, n_ids)
+    if used != audited_setup(root, recipe, fold):
+        raise ValueError(
+            f"{recipe.name} fold {fold}: 反転後の学習入力が、監査した指紋と一致しません"
+        )
     model, info = fit(inputs, images, root, recipe, common, n_ids, seed, log_prefix, max_steps)
-    return model, {**info, "effective_inputs": setup_state(inputs, common, n_ids)}
+    return model, {**info, "effective_inputs": used}
 
 
 def embed_both(model: Embedder, images: np.ndarray, rows: np.ndarray) -> np.ndarray:

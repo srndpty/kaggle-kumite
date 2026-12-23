@@ -19,10 +19,11 @@ import experiment
 import numpy as np
 from data import TOP_K, load_dataset
 from experiment import load_plan, make_evaluation, read_audit, shared_hashes
-from models import RecipeConfig, embed, fit, load_model, save_model
+from models import WEIGHTS_DIR, RecipeConfig, embed, fit, load_model, save_model, weights_asset
 from pipeline import check_fold_inputs, check_similarity, fingerprint, id_scores, prepare_fold
 from split import Fold, check_gallery
 
+from kumite.contracts import verify_pinned_asset
 from kumite.open_set import fit_unknown_threshold, insert_unknown, single_truth_ap, top_ids
 from kumite.provenance import array_sha256, file_sha256
 
@@ -94,6 +95,13 @@ def train_and_score(root_name: str = OUT) -> None:
     bundle, data = load_plan(comp), load_dataset(comp)
     ev = make_evaluation(data, bundle)
     read_audit(ev, bundle)
+    # 監査記録はコード・計画・データ・分割だけを固定する。初期値に使う重みの実ファイルも確かめる
+    asset = weights_asset(bundle.common)
+    weights = {
+        "source_url": asset.source_url,
+        "revision": asset.revision,
+        "files": verify_pinned_asset(comp / WEIGHTS_DIR, asset),
+    }
     fold, held = hold_out(data.label, ev.folds[FOLD], HELD_OUT_SHARE, SEED)
     check_hold_out(data.label, fold, held)
     work = comp / "outputs" / root_name
@@ -138,6 +146,7 @@ def train_and_score(root_name: str = OUT) -> None:
         "held_ids": len(np.unique(data.label[held])),
         "held_rows": len(held),
         "held_rows_sha256": array_sha256(held),
+        "pretrained_weights": weights,
         "data_hash": data.data_hash,
         "split_hash": ev.split_hash,
         "code": {

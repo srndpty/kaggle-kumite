@@ -21,7 +21,7 @@
   - 同じ埋め込みのクエリの構成だけを変えると、最良の閾値は未知割合 0.276・0.4・0.9 で 0.486・0.515・0.606 と上がる。0.9 で決めた閾値を 0.276 で使うと、MAP@5 は 0.823 → 0.780 に下がる
   - **候補の順位はほとんど変わらなかった。** 0.276 と 0.4 では同じ、0.9 でも差の小さい E01 と E03 が入れ替わっただけ。凍結特徴の #081 で起きた選定の崩れは、ここでは起きなかった
   - 学習から完全に除いた個体を擬似的な未知にすると、`new_whale` より見分けにくい（既知との AUC 0.834 と 0.873）。割合を合わせても、未知の中身が違えば性能は変わる
-  - 証跡は [analysis/p4-mix-r2.json](../competitions/038-humpback-whale-identification/analysis/p4-mix-r2.json)・[p4-open-id-r2.json](../competitions/038-humpback-whale-identification/analysis/p4-open-id-r2.json)
+  - 証跡は [analysis/p4-mix-r3.json](../competitions/038-humpback-whale-identification/analysis/p4-mix-r3.json)・[p4-open-id-r3.json](../competitions/038-humpback-whale-identification/analysis/p4-open-id-r3.json)
 
 ## 適用条件
 
@@ -44,4 +44,4 @@
 | コンペ | run | 結果 |
 |---|---|---|
 | [#081 Happywhale](../competitions/081-happy-whale-and-dolphin/experiments.jsonl) | E00・E01・P6A、`analysis/p7.json` | CV の未知割合 0.905 に対しテストは約 0.11〜0.14。主分割の全行未知ダミーは 0.90485。E01 の閾値は格子の上限。割合規則の P6A は結合 CV 17.7 倍、Late Private +0.0160 |
-| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E00〜E04、`analysis/p4-mix-r2.json`・`p4-open-id-r2.json` | 割合を合わせた CV。未知 0.9 で決めた閾値は MAP@5 −0.043。順位の入れ替わりは差の小さい 1 組だけ |
+| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E00〜E04、`analysis/p4-mix-r3.json`・`p4-open-id-r3.json` | 割合を合わせた CV。未知 0.9 で決めた閾値は MAP@5 −0.043。順位の入れ替わりは差の小さい 1 組だけ |

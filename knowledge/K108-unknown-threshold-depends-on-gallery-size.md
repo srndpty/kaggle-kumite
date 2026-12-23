@@ -35,4 +35,4 @@
 
 | コンペ | run | 結果 |
 |---|---|---|
-| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E01 のモデル（`analysis/p4-gallery-r2.json`） | 上の表 |
+| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E01 のモデル（`analysis/p4-gallery-r3.json`） | 上の表 |

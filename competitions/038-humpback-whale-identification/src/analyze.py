@@ -31,7 +31,7 @@ from experiment import (
     make_evaluation,
     model_name,
 )
-from models import embed, load_model
+from models import embed, load_model, weights_asset
 from pipeline import (
     check_fold_inputs,
     check_similarity,
@@ -335,6 +335,10 @@ def check_open_id(
         open_id.FOLD, open_id.HELD_OUT_SHARE, open_id.SEED,
     ) or tuple(doc["runs"]) != open_id.RECIPES:  # fmt: skip
         raise ValueError("D-open-id の条件が、コードの定義と一致しません")
+    asset = weights_asset(bundle.common)
+    expected = {"source_url": asset.source_url, "revision": asset.revision, "files": asset.files}
+    if "pretrained_weights" in doc and doc["pretrained_weights"] != expected:
+        raise ValueError("D-open-id の初期値に使った重みが、計画の重みと一致しません")
     fold, held = open_id.hold_out(data.label, ev.folds[doc["fold"]], doc["held_out_share"], SEED)
     open_id.check_hold_out(data.label, fold, held)
     if array_sha256(held) != doc["held_rows_sha256"]:
@@ -405,6 +409,8 @@ def compute_open_id(ev: Evaluation) -> dict[str, object]:
             for name, run in found.items()
         },
         "thresholds": {name: float(run["threshold"][0]) for name, run in found.items()},
+        # 最初の記録は、学習時に重みのハッシュを確かめていない。今の重みから過去の重みは証明できない
+        "pretrained_weights_verified_at_training": "pretrained_weights" in doc,
         "gray_share": {k: float(gray[masks[k]].mean()) for k in ("known", "new_whale", "held_out")},
     }
 

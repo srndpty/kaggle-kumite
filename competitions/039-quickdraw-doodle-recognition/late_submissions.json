@@ -1,0 +1,63 @@
+{
+  "receipt_version": 3,
+  "competition": "quickdraw-doodle-recognition",
+  "official": "kaggle_submissions.json",
+  "official_sha256": "69055d54792ffed321c6f7b0ec81d19def712552bfaf4081fb5d7e45948e27d1",
+  "hash_provenance": "Kaggle の API は提出ファイルのハッシュを返さない。file_sha256 は手元の提出ファイルの値。提出したものとの対応は、提出番号・ファイル名・バイト数・日時・説明・採点状態・スコアが提出一覧と一致し、ファイルの更新日時が提出日時より前であることで確かめた",
+  "note": "P0 のダミー提出は p0_submission.json。値はモデル選定に使っていない。final が正式な成果で、reference は選定の対象外。照合は src/late.py（analysis/p7-late-r2.json）",
+  "submissions": [
+    {
+      "role": "baseline",
+      "phase": "P3",
+      "run": "E00",
+      "submission_ref": 60281250,
+      "submitted_at_utc": "2026-12-22T14:37:45.370Z",
+      "description": "P3 baseline E00 (3-model average)",
+      "status": "COMPLETE",
+      "public_score": 0.89701,
+      "private_score": 0.89444,
+      "file_name": "E00-3avg.csv",
+      "file_bytes": 4635587,
+      "file_mtime_utc": "2026-12-22T14:37:35+00:00",
+      "file_sha256": "5d281efd46d21f4c86c98f641ea6cb032abe7ce4187c4d4f37bb2afab300c18c",
+      "local_path": "outputs/late/E00-3avg.csv"
+    },
+    {
+      "role": "final",
+      "phase": "P7",
+      "run": "P04",
+      "export": "F00",
+      "export_evidence_sha256": "1b97d09b78cd17e690ddb88a9383effd03efdfaceceb06880fd0578ad0e03081",
+      "submission_ref": 60291549,
+      "submitted_at_utc": "2026-12-22T19:10:40.453Z",
+      "description": "F00: P04 (image+raster+sequence, 3 reps each) equal-weight average",
+      "status": "COMPLETE",
+      "public_score": 0.907,
+      "private_score": 0.90642,
+      "file_name": "submission.csv",
+      "file_bytes": 4625697,
+      "file_mtime_utc": "2026-12-22T18:53:43+00:00",
+      "file_sha256": "496ecfe5dc336bb8f6cccb7329cab80f3986db3ead01f8079012c2c9b4dbf180",
+      "local_path": "outputs/exports/outputs/runs/F00/submission.csv",
+      "decision": "p7-final-r2"
+    },
+    {
+      "role": "reference",
+      "phase": "P7（参考。最終モデルにクラス件数の均等化を加えたもの。選定の対象外）",
+      "run": "P04",
+      "export": "F00",
+      "submission_ref": 60291837,
+      "submitted_at_utc": "2026-12-22T19:18:50.663Z",
+      "description": "Reference only (not selected): F00 + class-count balancing (1st place post-processing)",
+      "status": "COMPLETE",
+      "public_score": 0.91462,
+      "private_score": 0.91512,
+      "file_name": "F00-balanced.csv",
+      "file_bytes": 4581227,
+      "file_mtime_utc": "2026-12-22T19:13:50+00:00",
+      "file_sha256": "7c0adc9ef33a6ab1522089d5aabe39e4d429c10349406da60a9e9ccdff0a3ac2",
+      "local_path": "outputs/late/F00-balanced.csv",
+      "record": "p7-reference-r2"
+    }
+  ]
+}

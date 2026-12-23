@@ -38,7 +38,7 @@
 | [K002](K002-calibrate-on-submission-form.md) | 再現 | 較正は提出と同じ形の予測で決める。単一モデルの OOF で決めると平均予測には効きすぎ、逆効果になる（Otto +0.0009、State Farm +0.028） |
 | [K003](K003-monotone-transform-by-model.md) | 条件付き | log1p は線形モデルには効くが、木モデルと標準化した MLP には効かなかった |
 | [K004](K004-cross-fold-label-leak.md) | 仮説 | 全行で作った OOF 特徴を後段の CV に使うと、外側の検証ラベルが学習側に入る |
-| [K005](K005-stacking-diversity.md) | 仮説 | 単体で弱くても誤り方の違うモデル（kNN・ExtraTrees・MLP）はスタッキングで効く |
+| [K005](K005-stacking-diversity.md) | 仮説 | 単体で弱くても誤り方の違うモデル（kNN・ExtraTrees・MLP）はスタッキングで効く。#039 では画像と点列の単純平均で MAP@3 +0.0195（同点の 2 モデル） |
 | [K006](K006-class-wise-knn-distance.md) | 仮説 | クラス別の最近傍距離は、意味の伏せられた特徴でも強い手がかりになる |
 | [K007](K007-time-split-vs-random-split.md) | 再現 | 未来を予測する問題では、ランダム分割は 0.025〜0.045 楽観的。特徴量の採否が変わることもある（Rossmann は逆転、Recruit は逆転せず） |
 | [K008](K008-reproduce-information-cutoff-in-validation.md) | 再現 | 検証でも「その時点で分かる情報の範囲」を test と同じにする（予定・予約の打ち切り）。予約は学習行にも打ち切りを入れる。ラベル由来の統計量は学習行では直前まで使う |
@@ -133,3 +133,7 @@
 | [K098](K098-round-model-output-near-zero-for-smape.md) | 仮説 | #028 でモデルの予測を整数へ丸めると SMAPE −0.965。改善の約 9 割は、採点セルの約 1% のほぼ 0 の記事から来る。中央値のベースラインでは −0.018 だけ |
 | [K099](K099-recover-hidden-order-from-anonymized-rows.md) | 仮説 | #032 で、珍しい値の完全一致から匿名の列順と行のつながりを復元できた。読めた target への置換で RMSLE −0.818、順序の特徴量は −0.034 だけ |
 | [K100](K100-select-on-rows-leak-cannot-answer.md) | 仮説 | リークで答えが分かる行は後で置き換えるので、分からない行で比べる。#032 の学習行の追加は、全行 −0.0125 でも分からない行では −0.0011 |
+| [K101](K101-fresh-samples-over-repetition.md) | 仮説 | #039 で延べ件数を固定し、5,000 件/クラス × 5 周を 25,000 件 × 1 周に変えると、3 つのモデルで MAP@3 +0.0080〜+0.0087 |
+| [K102](K102-stroke-order-as-image-channels.md) | 仮説 | #039 の線画で、描き順を画像のチャネルに入れると MAP@3 +0.0109・+0.0106（件数の違う 2 条件） |
+| [K103](K103-learned-rasterization-of-strokes.md) | 仮説 | #039 で、点の特徴を学習してから格子に置くと、手作りの描画より MAP@3 +0.0028。学習時間は約 1.9 倍 |
+| [K104](K104-balance-top1-counts-on-test.md) | 仮説 | #039 で test の 1 位候補のクラス件数をそろえると Late Private +0.0087。均等な検証では −0.0011 と逆向きで、分布の仮定が外れると −0.045 |

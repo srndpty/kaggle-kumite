@@ -1,0 +1,68 @@
+# #039 P6 の事前計画。P4 の結果と上位解法を読んだ後、P6 の学習を始める前に固定した（2026-12-23）。
+#
+# P4 から引き継ぐもの: 更新回数・バッチ・分割・指標・許容差 0.001・checkpoint の選び方は同じ。
+# P6 の候補のうち 1 つを最終モデルにする。ただし P4 の勝者 E05 を 0.001 より大きく上回る候補がなければ、E05 を最終モデルにする。
+#
+# 比較（どれも 1 点だけ変える）:
+#   P00 vs E02: 学習行を 5,000 → 25,000 件/クラス（描き順チャネルは同じ）
+#   P00 vs E03: 描き順チャネル（学習行は同じ）
+#   P01 vs P00: 入口（手作りの 3 チャネル描画 + 最初の畳み込み → 点の特徴を学習して格子に置く）。8 位解法の着眼点
+#   P02 vs E04: 学習行を 5,000 → 25,000 件/クラス（点列モデル）
+#   P03 vs P00・P02: 2 つの確率の等重み平均
+#   P04 vs P03: 平均に P01 を加える
+#
+# 1 位解法の「クラス件数をそろえる後処理」は test 全体をまとめて使うので、候補に入れず balance.py で分けて測る。
+
+metric = "map@3"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.001
+candidates = ["P00", "P02", "P01", "P03", "P04"]
+audit = "analysis/p6-audit.json"
+
+[split]
+version = "drawing-hash-3rep-s42-v1"
+valid_per_class = 300
+inner_per_class = 100
+
+[common]
+seed = 42
+samples_seen = 8_500_000
+batch_size = 512
+checkpoints = 5
+lr = 0.001
+weight_decay = 0.01
+warmup_share = 0.1
+image_size = 64
+max_points = 128
+
+[recipes.P00]
+description = "P4 で効いた 2 つ（描き順チャネルと 25,000 件/クラス）を合わせると、片方ずつより良い"
+changed_one_thing = "学習行の件数（E02 の 5,000 → 25,000 件/クラス）"
+model_kind = "image"
+per_class = 25000
+image_mode = "order"
+
+[recipes.P01]
+description = "8 位の着眼点: 描画を手作りせず、点の特徴を学習してから格子に置くと改善する"
+changed_one_thing = "入口（描画 3 チャネル + 最初の畳み込み → 等間隔の点の 1D-CNN + 32×32 の格子への平均）"
+model_kind = "raster"
+per_class = 25000
+
+[recipes.P02]
+description = "点列モデルでも、反復より新しい絵のほうが効く"
+changed_one_thing = "学習行の件数（E04 の 5,000 → 25,000 件/クラス）"
+model_kind = "sequence"
+per_class = 25000
+
+[recipes.P03]
+description = "強くした画像モデルと点列モデルの等重み平均が、両方の単体を上回る"
+changed_one_thing = "予測の合成（P00 と P02 の確率を 0.5 ずつ平均。再学習しない）"
+model_kind = "blend"
+parents = ["P00", "P02"]
+
+[recipes.P04]
+description = "入口の違う 3 つ目のモデルを加えると、さらに改善する"
+changed_one_thing = "予測の合成（P03 に P01 を加えた 3 つの等重み平均。再学習しない）"
+model_kind = "blend"
+parents = ["P00", "P01", "P02"]

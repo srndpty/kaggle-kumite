@@ -1,0 +1,1374 @@
+{
+ "competition": "quickdraw-doodle-recognition",
+ "hash_origin": "local_observed",
+ "files": {
+  "sample_submission.csv": {
+   "bytes": 5497763,
+   "sha256": "55c20530d0b30f06d800cb18bbf0327d061890c555c1e66039025abf7ba63dde"
+  },
+  "test_simplified.csv": {
+   "bytes": 61814850,
+   "sha256": "74577c54287e29e46f3961efd30e1f1e60dae34cd9ab21253b724b04134f0229"
+  },
+  "train_simplified/The Eiffel Tower.csv": {
+   "bytes": 47964994,
+   "sha256": "fdf46c3464eadd9981da69c0b1b15953eeb577abe05b770a15e18681b37c9084"
+  },
+  "train_simplified/The Great Wall of China.csv": {
+   "bytes": 88617040,
+   "sha256": "f64f2184343776bd288c2dc236f4ed4b88a72a7fb66f3bd67a36d8d8f6e0dd2c"
+  },
+  "train_simplified/The Mona Lisa.csv": {
+   "bytes": 85197472,
+   "sha256": "1f54bb4fdae1d19524b2062043f18c7076e6110f46c8c519eacb2ff26fe2aae3"
+  },
+  "train_simplified/airplane.csv": {
+   "bytes": 65925712,
+   "sha256": "47dd4312641906ade24c38788d2ba618958993ebfa192956fa0f6075461c7dfb"
+  },
+  "train_simplified/alarm clock.csv": {
+   "bytes": 79790347,
+   "sha256": "b079f5baa0d80b6a6a5719f7dbfd02d3b4a0f9db6de8ce80a899f94e58a6c494"
+  },
+  "train_simplified/ambulance.csv": {
+   "bytes": 97363905,
+   "sha256": "23fa0988f5024ef3050d22d8157e156c57cc41a4bfca80a746395386988cdf74"
+  },
+  "train_simplified/angel.csv": {
+   "bytes": 107910399,
+   "sha256": "286e6bc8a17f2fa03f9d7296c003d5aaa5c18a3c74018303f1cfd0d7251d4f78"
+  },
+  "train_simplified/animal migration.csv": {
+   "bytes": 72731674,
+   "sha256": "eb69f02f4c8cd0c4847cc3a09d4156cbba9fe683163335bcb08dcb8f8c88c057"
+  },
+  "train_simplified/ant.csv": {
+   "bytes": 76884119,
+   "sha256": "aa8d18e0c27bfafd0d4ed6b78a106c9b5b2043d1160a013892143305a0950ac1"
+  },
+  "train_simplified/anvil.csv": {
+   "bytes": 44071907,
+   "sha256": "03d8cda8c78d0aba6a1b4961c7731c71ac6920de2cfdbd7538f782f4a6b7d926"
+  },
+  "train_simplified/apple.csv": {
+   "bytes": 58250406,
+   "sha256": "eddda9181f8aa895f45b9926497712889eecc14edfdec9f42abf2cba5d1efff6"
+  },
+  "train_simplified/arm.csv": {
+   "bytes": 46583193,
+   "sha256": "89a0aa7edf698d5c78ebec939ff2cc2fed5464afd99454655384b5d98f9f8703"
+  },
+  "train_simplified/asparagus.csv": {
+   "bytes": 81312486,
+   "sha256": "959c3cdea74e10f64e10f4d9917d68031b5b74eb59d08f53859b611d66919a5d"
+  },
+  "train_simplified/axe.csv": {
+   "bytes": 38032759,
+   "sha256": "43ec7c9aea937cb218736cb3f5ef22bfa0412818f09b1cf54aa9a594a52b4a1d"
+  },
+  "train_simplified/backpack.csv": {
+   "bytes": 70602619,
+   "sha256": "c8e0dae3766b23eb02b378cbe0010c5f2c4dfca1837539396aeaae21af38d783"
+  },
+  "train_simplified/banana.csv": {
+   "bytes": 104530934,
+   "sha256": "ecb2b0081ae306fd699b0d9f50456f3dfa8cecbd3d20900481cd4a63a8bd8514"
+  },
+  "train_simplified/bandage.csv": {
+   "bytes": 65948261,
+   "sha256": "f0b9a319669b8e003596cfa99a5966d167900efd8bfcaa0d0c6e000a517a30ce"
+  },
+  "train_simplified/barn.csv": {
+   "bytes": 68204452,
+   "sha256": "6014b43adc4b6e2fb4ab53a8f1e9f2c4c957095cab1b10e621d411e850b71adb"
+  },
+  "train_simplified/baseball bat.csv": {
+   "bytes": 40165290,
+   "sha256": "0b3975e4abb4d5f8492d1cd0ef5af926b3d9dde902684d7499398463531edc4b"
+  },
+  "train_simplified/baseball.csv": {
+   "bytes": 66440496,
+   "sha256": "f4eff1694767017dbfd1961d67aab718b63a1f5c746e88d27c7a98c433aa0b72"
+  },
+  "train_simplified/basket.csv": {
+   "bytes": 69875648,
+   "sha256": "4cfd81eddf957a24520943da9069693b2fcd4c3ef2baff899f49b5b6b32bdecb"
+  },
+  "train_simplified/basketball.csv": {
+   "bytes": 73877227,
+   "sha256": "f602b06600fbea38c655fe2ae565757f8bf704e1c05ad595520e51ef6121bfec"
+  },
+  "train_simplified/bat.csv": {
+   "bytes": 63878292,
+   "sha256": "896dfe40fe812dd465034169fd32193d8fa6a259c7129e9e745ed73c630eee82"
+  },
+  "train_simplified/bathtub.csv": {
+   "bytes": 76202490,
+   "sha256": "e6329cb2816302506fed09f24a51c262e1d79af2ec6c475f2dbc2d908a603700"
+  },
+  "train_simplified/beach.csv": {
+   "bytes": 60668944,
+   "sha256": "bf17bc2bb0324bce69e54bb1d3dcb552e3f413a11d1997f2478a5ffb5baa1366"
+  },
+  "train_simplified/bear.csv": {
+   "bytes": 88182667,
+   "sha256": "2409c8fdaf9fe3203ea311e017f106c4845137fdb289d09f17d94244660d4fb1"
+  },
+  "train_simplified/beard.csv": {
+   "bytes": 147311945,
+   "sha256": "6ad7a850de2747d39309e812271852df85b9b55d4cadfcae45e265dd5019c8a1"
+  },
+  "train_simplified/bed.csv": {
+   "bytes": 44581467,
+   "sha256": "11444e5250a02e7844118198587031d344d51a7665b244ff84f45c3c49ea7a7b"
+  },
+  "train_simplified/bee.csv": {
+   "bytes": 87096974,
+   "sha256": "08b05de1baa108a94e0046b788b099bd02c11c93ec7034158743124251fbfe71"
+  },
+  "train_simplified/belt.csv": {
+   "bytes": 78736075,
+   "sha256": "4f5691a6d96cdde54bb62b4cf6775be370fb67bdc259b001676b5696b12de51a"
+  },
+  "train_simplified/bench.csv": {
+   "bytes": 38036020,
+   "sha256": "aa539e25e27067e65a714a4caa340469d97adfb929e65052cfc82e507340bdb1"
+  },
+  "train_simplified/bicycle.csv": {
+   "bytes": 77600706,
+   "sha256": "8b944fbf8b76e229dc32f9af2be41ad556be69cedaa27b4a2803f2a7072c4725"
+  },
+  "train_simplified/binoculars.csv": {
+   "bytes": 76502425,
+   "sha256": "1a988eedf3f8bf88d76e0d009adcceb26b6f6a8a2e6ac3b571f32e1a426102de"
+  },
+  "train_simplified/bird.csv": {
+   "bytes": 71926812,
+   "sha256": "e820fa3414e3c846a2d2ed3ff6c24c2458dae2d8aa6ce017bcf0e51bc5b1b916"
+  },
+  "train_simplified/birthday cake.csv": {
+   "bytes": 73390829,
+   "sha256": "e20a4d4836ad93111d14e366a8fdbe44fd8c36d7fabc614f327969859ec1de87"
+  },
+  "train_simplified/blackberry.csv": {
+   "bytes": 158966628,
+   "sha256": "45fb8283bd55ac3f7f374415ac2af1103ae7302e1e8452bfa87281f68f37d495"
+  },
+  "train_simplified/blueberry.csv": {
+   "bytes": 75142348,
+   "sha256": "d7112081ecfc0d075f1a1ab1e25cae1f6a3fe6c22a3de2c3f0677c27112145c5"
+  },
+  "train_simplified/book.csv": {
+   "bytes": 58350478,
+   "sha256": "7253ac6cc3ed86cc20a8b14a852f38ee8e1515583ac8f76ac7e873544479e647"
+  },
+  "train_simplified/boomerang.csv": {
+   "bytes": 45202253,
+   "sha256": "a36352d40398337fc26b4622f6fe5892c679d715416fce80fdaa667681c78c25"
+  },
+  "train_simplified/bottlecap.csv": {
+   "bytes": 74976966,
+   "sha256": "e2671e3cd8a92ee56f4dc862e4ea4ecb1f561a27ca0ec65b4dd83d1bfa6d42ad"
+  },
+  "train_simplified/bowtie.csv": {
+   "bytes": 51758089,
+   "sha256": "c3c8eeee083c402352d5e74aef13c9995b16e0f4dd39df370aafffe3284099dd"
+  },
+  "train_simplified/bracelet.csv": {
+   "bytes": 91484937,
+   "sha256": "79d0649d0fb96e4f38f834f5b6a7663ff43cd32955aaf622b564706e4d5f2bbf"
+  },
+  "train_simplified/brain.csv": {
+   "bytes": 124464509,
+   "sha256": "0981b4c6b97a8ab0976f30dd1ea20f44a91835a8be35a6988377793aefe9e881"
+  },
+  "train_simplified/bread.csv": {
+   "bytes": 39526659,
+   "sha256": "784fb364eb17c29a655863048e20440b2e16c9bdb87a62bde3f8bba746d21edd"
+  },
+  "train_simplified/bridge.csv": {
+   "bytes": 51164877,
+   "sha256": "23d4e48425730f785648aba12824726daa63d5e563961722c508b36bc6896994"
+  },
+  "train_simplified/broccoli.csv": {
+   "bytes": 108738298,
+   "sha256": "cbdd7d9a9d89d379980ea8bac76161bc827d3a23688b59486abc2e52d6733375"
+  },
+  "train_simplified/broom.csv": {
+   "bytes": 49261614,
+   "sha256": "f10e661b3b812d5f49f068d3b6b84d5b67264d524b220cb9c508ace999d2362f"
+  },
+  "train_simplified/bucket.csv": {
+   "bytes": 47273724,
+   "sha256": "177996049a07b0b2c79b7e762f49d07d340d9da4db6e57273308ad96ca6e63ad"
+  },
+  "train_simplified/bulldozer.csv": {
+   "bytes": 123235401,
+   "sha256": "052e2594a638874d86e04716a1c65f65ff33d969d671dc26d36e158715ea4a7c"
+  },
+  "train_simplified/bus.csv": {
+   "bytes": 104972884,
+   "sha256": "a3d253655ca4456dce17d17a951d3e26a1bc12cfd91778d92d30243c1f1e0dbd"
+  },
+  "train_simplified/bush.csv": {
+   "bytes": 78226083,
+   "sha256": "f7315906faa23f0a5ecc3deb48c5e877084f98c4310220fe80e66899a3653545"
+  },
+  "train_simplified/butterfly.csv": {
+   "bytes": 70510377,
+   "sha256": "ba07e81f02d94f2f8bc7e6aa7b3dd0470fb1560cd9c2bd490088f35eda1380c1"
+  },
+  "train_simplified/cactus.csv": {
+   "bytes": 63276716,
+   "sha256": "06b84a7d6dd1c32fe1edf08565eca574b1f2c5db67d484f7a1e6f60c3761312a"
+  },
+  "train_simplified/cake.csv": {
+   "bytes": 74385859,
+   "sha256": "3f79fbf40ea964b44656d714415426695d8e30ff01ecf5c8c2f71d2fc6976422"
+  },
+  "train_simplified/calculator.csv": {
+   "bytes": 74996408,
+   "sha256": "727b394e41ac7c8dae7b845b285b38727e2035e366f0a226ce5ead01793f95ca"
+  },
+  "train_simplified/calendar.csv": {
+   "bytes": 195957556,
+   "sha256": "d24792ed31afbab3d967d48b17d100a659273672b6f670380c2d140baf9f4f81"
+  },
+  "train_simplified/camel.csv": {
+   "bytes": 58739198,
+   "sha256": "b8b7c8970c18d89acdbe7f3f1e4586f9bda1aadf4da2009f82b04f7713f646d4"
+  },
+  "train_simplified/camera.csv": {
+   "bytes": 57366424,
+   "sha256": "b4a076abe0c3dadccb306ab4cad5d7ca8325a2c450fc2ea954a28c53ac89155c"
+  },
+  "train_simplified/camouflage.csv": {
+   "bytes": 174016716,
+   "sha256": "e38e19a1bdbda60a7cbf7699a0b6ad126b2aa8b1ff764b9cc965edbcca6b705c"
+  },
+  "train_simplified/campfire.csv": {
+   "bytes": 91978409,
+   "sha256": "ac62642bba20a10b72fdc23b85ca2bbb720d6371b9539db46f70471ae9066f73"
+  },
+  "train_simplified/candle.csv": {
+   "bytes": 46335686,
+   "sha256": "2f9edc10de5bf2d8159365276d9df21fc8b41b54684d5029ba5aa83fbd7ad28e"
+  },
+  "train_simplified/cannon.csv": {
+   "bytes": 77323516,
+   "sha256": "30e5315f11da401355300d36bdbf3f4dc112aebcd6877c49403681c2c5458057"
+  },
+  "train_simplified/canoe.csv": {
+   "bytes": 31873800,
+   "sha256": "6b90e81a5de7218313ec1872a8097764825912fc34897495a237ffb979eeabeb"
+  },
+  "train_simplified/car.csv": {
+   "bytes": 102674128,
+   "sha256": "76bdac0f5c80fe56455e2ca7a634e9bedb6e6c5ec79380d5753e95ec07d8999d"
+  },
+  "train_simplified/carrot.csv": {
+   "bytes": 56745151,
+   "sha256": "68535c2e9621b8b36d66e1d5cb4064c628821ecbf69762714ffa717ee4ff505e"
+  },
+  "train_simplified/castle.csv": {
+   "bytes": 50679362,
+   "sha256": "0a854997d19884a447729b9906d7c91d9bf5fdb937e700f13e7affb9a31aad94"
+  },
+  "train_simplified/cat.csv": {
+   "bytes": 82247404,
+   "sha256": "fe75baab962962000ff2c37385b3f9b0c40af12d686cd07d3baea6dfc14fe014"
+  },
+  "train_simplified/ceiling fan.csv": {
+   "bytes": 62970979,
+   "sha256": "55a7d7ced1273ddd5cfa11a0f7701e4ebe4b95c870d1eae8ea1c38773207e275"
+  },
+  "train_simplified/cell phone.csv": {
+   "bytes": 57909340,
+   "sha256": "2b589d3150b9e31102df3ae32d64b7dd0b210fb4dfb0ecfc6465b74b62adb04c"
+  },
+  "train_simplified/cello.csv": {
+   "bytes": 83688085,
+   "sha256": "11a5fc8a4bf4b54083a2689476a33f651008dd4b41867749756e002ea5aea4ea"
+  },
+  "train_simplified/chair.csv": {
+   "bytes": 72045921,
+   "sha256": "0843f01bc6549b678196ff90233b7948af128ef397e76663a1292f8234a81c9c"
+  },
+  "train_simplified/chandelier.csv": {
+   "bytes": 95256584,
+   "sha256": "807a8e229c11888039091187b9d4c89b260d152e6b354d14c7f1f2b9ce6b4f9b"
+  },
+  "train_simplified/church.csv": {
+   "bytes": 65252779,
+   "sha256": "f50912346ed3c0fc4f20d51c41d18b14ed6af37d096940b655e6145be45072df"
+  },
+  "train_simplified/circle.csv": {
+   "bytes": 37509593,
+   "sha256": "91748850fdf12efd6be1096e5eb5590a174eac2a76b5179d0ed936b4b13f9af8"
+  },
+  "train_simplified/clarinet.csv": {
+   "bytes": 55804776,
+   "sha256": "0dcf41fa8f6d4e86e073905f1a417b28b1f579306d7ec7168311d917f1642917"
+  },
+  "train_simplified/clock.csv": {
+   "bytes": 54262044,
+   "sha256": "c039d95e45ee92dbe6fdf06cfe6aa6e4b6dcb9a39e80e238c49bd41bb7dcfc34"
+  },
+  "train_simplified/cloud.csv": {
+   "bytes": 55971329,
+   "sha256": "e037c3f13f94c286c9dedac3afc4d0dd8ed71ed5f7689ec6e0a29bf8d37f9450"
+  },
+  "train_simplified/coffee cup.csv": {
+   "bytes": 93584631,
+   "sha256": "6e609027fd28192cae124d6f30d0487b0a689563540d6ac2b4ff199d5308a72c"
+  },
+  "train_simplified/compass.csv": {
+   "bytes": 69798360,
+   "sha256": "d3d3b9af04bf03329d2f0c53944f3a868fa26b46d380fbb1cc13ceaa4660f1b2"
+  },
+  "train_simplified/computer.csv": {
+   "bytes": 60553941,
+   "sha256": "960535f835e44d07856977cf66ffc3f41a88fce66a58d08b6542127b6d962eb9"
+  },
+  "train_simplified/cookie.csv": {
+   "bytes": 87459405,
+   "sha256": "45a19ca4b5f8161a39fa043bfa33149ff84233da8aecac195bdedd8630b8a29b"
+  },
+  "train_simplified/cooler.csv": {
+   "bytes": 124931599,
+   "sha256": "41320e4db116516d477a7db731cb8b7c5cef9d64aaae2c0979aae3c3b076f800"
+  },
+  "train_simplified/couch.csv": {
+   "bytes": 57587818,
+   "sha256": "bd5c42c99d7f375d403e55b707b1cf2ba3c180fb77d46f8c870d907fa196f9e6"
+  },
+  "train_simplified/cow.csv": {
+   "bytes": 107888646,
+   "sha256": "9b1e35ce83607de4cdbe87ad7fee28281eb4738dfcf75c03b78a026874f290f6"
+  },
+  "train_simplified/crab.csv": {
+   "bytes": 86815085,
+   "sha256": "dc7cac80b9fb2e8430977ed4932cdefde4eaf21d14fd58c0472dfc75caf41d5d"
+  },
+  "train_simplified/crayon.csv": {
+   "bytes": 45253343,
+   "sha256": "7ade9a7db515b126ca22e9f7864e5ccdbd0143cc81a456a425b7371c463edb53"
+  },
+  "train_simplified/crocodile.csv": {
+   "bytes": 61676559,
+   "sha256": "81212712280c58a573dd422fb112923f9923f5cc617517f16f5a132dd67193b6"
+  },
+  "train_simplified/crown.csv": {
+   "bytes": 48476010,
+   "sha256": "d7732c9497a03c81ed575d176317357944fa0aca58a56c7a5977b881fa61019b"
+  },
+  "train_simplified/cruise ship.csv": {
+   "bytes": 53806247,
+   "sha256": "2b2e5eac5d1663364968c5cff2290d020da1a2222df53b1960abf24c40272144"
+  },
+  "train_simplified/cup.csv": {
+   "bytes": 52328771,
+   "sha256": "4906eb19cfe0177865efed0de17047b77736d7313ff060ee36af897e2e950890"
+  },
+  "train_simplified/diamond.csv": {
+   "bytes": 39982310,
+   "sha256": "abd2e61e01b06a9c7582906b4c180b33afbfb3dc720d1b029eb9ff94a0ae8e8f"
+  },
+  "train_simplified/dishwasher.csv": {
+   "bytes": 82946926,
+   "sha256": "6ef5c99edc92fc0b2608d2d8803d82594423b70f1015a3c9b5e93474a5bc439b"
+  },
+  "train_simplified/diving board.csv": {
+   "bytes": 96966457,
+   "sha256": "8ba260a80d2b2fc73464b39ab6737c08d2180a67336f51407be910b24e628287"
+  },
+  "train_simplified/dog.csv": {
+   "bytes": 98283482,
+   "sha256": "4f85a5e67d37dfcf507ebd2e98d79c3c2652d89b4ec4a36d906db92eac51d414"
+  },
+  "train_simplified/dolphin.csv": {
+   "bytes": 47878075,
+   "sha256": "bc909f892b53551c2b87a502e3c63a86287da7ee19a0c9a166fe6dabe0757938"
+  },
+  "train_simplified/donut.csv": {
+   "bytes": 71529704,
+   "sha256": "41e7a475badf8694ec9772c589e437a66b84ccf466e009e3d4f6e6b0c33557f0"
+  },
+  "train_simplified/door.csv": {
+   "bytes": 35075447,
+   "sha256": "46cd96849989a450c63ced9430889235d3e8e78433bf61435b3f5b8989ac198e"
+  },
+  "train_simplified/dragon.csv": {
+   "bytes": 82028296,
+   "sha256": "c468e5c6322b6c2439d913564bda2725275ac0f6796f14dd784bd1ac07ad4795"
+  },
+  "train_simplified/dresser.csv": {
+   "bytes": 63084179,
+   "sha256": "8ca558696761d55598fe53f3f85b8e514e3ca3aa3de01f2cc006e911e3bded3b"
+  },
+  "train_simplified/drill.csv": {
+   "bytes": 56199108,
+   "sha256": "f5e565dd7194008404253fff1aa4bf80b7cca3d1df4e2bc8cc6d832a09e87f76"
+  },
+  "train_simplified/drums.csv": {
+   "bytes": 81873889,
+   "sha256": "5229311b89bae625855150655438b440f925db88487d9c1fc5a724a8bf6048a7"
+  },
+  "train_simplified/duck.csv": {
+   "bytes": 74631288,
+   "sha256": "4568f11046faeb5361f4aacefa4eb60dd00d9dd8209b023cabdd29a95d814739"
+  },
+  "train_simplified/dumbbell.csv": {
+   "bytes": 67480165,
+   "sha256": "5b5934c7f1a2819f329fc6af532aecf59e2a1fc2d76ce375a673b5c702ff0294"
+  },
+  "train_simplified/ear.csv": {
+   "bytes": 41619146,
+   "sha256": "1d0bf59cfa8e9940f67006139e851d27d09672d175922e9c2bd458b79f46df9d"
+  },
+  "train_simplified/elbow.csv": {
+   "bytes": 39713160,
+   "sha256": "d56c7244ff6ca1bec9957bbf195a677456f382759ae0bf0b15403f3341ad2881"
+  },
+  "train_simplified/elephant.csv": {
+   "bytes": 79636801,
+   "sha256": "a129a79bdc800948e9a2ee70e44e694324dab632470e226597de265e30a67278"
+  },
+  "train_simplified/envelope.csv": {
+   "bytes": 40250772,
+   "sha256": "8f30dd4f69baac645370a851b1c56126df68d7c6b6c3cd62f017a0cd3b5905e6"
+  },
+  "train_simplified/eraser.csv": {
+   "bytes": 44865455,
+   "sha256": "de58d74e5b1461265dd8a318cb6f33495c4c300b3fcc26a0f46a3f49dcf07e73"
+  },
+  "train_simplified/eye.csv": {
+   "bytes": 70793034,
+   "sha256": "364cfd8ea2d8509a0b9cd0d8bf2cd51dbd11ed8a7c92243ff7b3a67ebdad3abc"
+  },
+  "train_simplified/eyeglasses.csv": {
+   "bytes": 97177201,
+   "sha256": "b9fb912847ca18057b9f483bc3dc08a90f7935d25d35eb041a8aceed76533eb4"
+  },
+  "train_simplified/face.csv": {
+   "bytes": 100258826,
+   "sha256": "1bb1497c5edfb1de8c310f5abad9404720a8fdd7297f264c4b200dae086026f9"
+  },
+  "train_simplified/fan.csv": {
+   "bytes": 100140895,
+   "sha256": "b5e951b2972907c6f062c06b75a6469a8d1b2f7628a530b6f9ab16f37ed3c466"
+  },
+  "train_simplified/feather.csv": {
+   "bytes": 48191989,
+   "sha256": "a19e9a7fae462aa7ef151897cf26c557cce81b1ede0356b547bbdcc6b71356c4"
+  },
+  "train_simplified/fence.csv": {
+   "bytes": 48682607,
+   "sha256": "6920daef1afd7d664f5af4093e126b46582d61d031c276b7297416c63efd602b"
+  },
+  "train_simplified/finger.csv": {
+   "bytes": 48414845,
+   "sha256": "c6ddefdc783773678e4ef2e9753ac4cbabb1aa0b97c46672cc3ab6ed169cc26f"
+  },
+  "train_simplified/fire hydrant.csv": {
+   "bytes": 71187321,
+   "sha256": "e7e37d03d0fc8685f5943f4bc5ddc843c8d216da43550b72bb5bbc6ce339ac87"
+  },
+  "train_simplified/fireplace.csv": {
+   "bytes": 99852871,
+   "sha256": "eda4af4bf22416288ac3f75a8acffb0ef9e5efeabfda837ef4421c87c1e1440c"
+  },
+  "train_simplified/firetruck.csv": {
+   "bytes": 141925458,
+   "sha256": "8498b87ad08d46675769c272ac444b906666b2f347295d35cf05ace72c383990"
+  },
+  "train_simplified/fish.csv": {
+   "bytes": 49568074,
+   "sha256": "2b70ce0304acd5e9e14c866aad0467983025a0ed66548b870b57992b872367e2"
+  },
+  "train_simplified/flamingo.csv": {
+   "bytes": 58083642,
+   "sha256": "622451f8fdce4c7f1e8f0c8d29779a018f4a374951d48a579a4213ef2b92f0dd"
+  },
+  "train_simplified/flashlight.csv": {
+   "bytes": 104224336,
+   "sha256": "fb4008172cc652dbb850196b8233092975052655c992039fafcfbc42cb4d03d4"
+  },
+  "train_simplified/flip flops.csv": {
+   "bytes": 55206138,
+   "sha256": "2e8f5072ca2d3f2b7c9b0c169e328e4241469929d9501472d44e597611b6ae6e"
+  },
+  "train_simplified/floor lamp.csv": {
+   "bytes": 59822522,
+   "sha256": "256461dbd25b2f66964cd9beb1902176bf4b192ae180442c13e09e08bc9574bf"
+  },
+  "train_simplified/flower.csv": {
+   "bytes": 89977765,
+   "sha256": "f4d130fd4f9d82598ce1f2295a030b218794c4c26c71687327f7b952d4b5e359"
+  },
+  "train_simplified/flying saucer.csv": {
+   "bytes": 70151455,
+   "sha256": "0946c3aa60b401adc6374fb6a1413010da56deb0d548a071ea70d6e9198e0075"
+  },
+  "train_simplified/foot.csv": {
+   "bytes": 74720761,
+   "sha256": "d59a703d509e31c905bc12aeccc4274603362fda75e0b040fda9aee503c2cdae"
+  },
+  "train_simplified/fork.csv": {
+   "bytes": 36118817,
+   "sha256": "0bc457d7afb660a38d2fe06047e978253234f604e6ec2da6c6eeebfac5f862db"
+  },
+  "train_simplified/frog.csv": {
+   "bytes": 104685837,
+   "sha256": "871edcd31a872874668d95db79b0961aaacb7f860e5d3cfb3ea09b3b39c3cd03"
+  },
+  "train_simplified/frying pan.csv": {
+   "bytes": 47985432,
+   "sha256": "9261a8d5c1a3790abb6d856c340fafebb1b421d814d1731686c9068e25ad3906"
+  },
+  "train_simplified/garden hose.csv": {
+   "bytes": 54658892,
+   "sha256": "22d1cdd63341d599a0766b483db88d8f5aa7cd15c442c035e1aca583a2736474"
+  },
+  "train_simplified/garden.csv": {
+   "bytes": 112161612,
+   "sha256": "a173031c04fc6d5c16011ae2f5ea7cad52c0c78df65de3191fe8cd193393c670"
+  },
+  "train_simplified/giraffe.csv": {
+   "bytes": 62580753,
+   "sha256": "368db5ab7cd3667a086b2f41f0c8458b8612031042ecd2e05f8d240d5d567333"
+  },
+  "train_simplified/goatee.csv": {
+   "bytes": 143563161,
+   "sha256": "1b167949da8f3965e2219f34eee2d951b286af803fc968f02d0ad8685d875d57"
+  },
+  "train_simplified/golf club.csv": {
+   "bytes": 58111907,
+   "sha256": "624525d3b3941e9fffd5fc551933e2b6359c463854cd97a6ddc676c5be4f5c03"
+  },
+  "train_simplified/grapes.csv": {
+   "bytes": 142594057,
+   "sha256": "bbc6499d272648a1de1ca028634e743be6b4b1f7f8654aacc222b70c09d6d486"
+  },
+  "train_simplified/grass.csv": {
+   "bytes": 47906003,
+   "sha256": "c16a472508ef8a3e769fdcb1bb4f6860e405592327d71491b3497136d6966fbc"
+  },
+  "train_simplified/guitar.csv": {
+   "bytes": 69881570,
+   "sha256": "d503013baad9594cf874d5976a617ea7eaf6f35076baf7c96aa57504e2abc9fa"
+  },
+  "train_simplified/hamburger.csv": {
+   "bytes": 71040513,
+   "sha256": "d704e6abf23f5cb30324e36916d8c04634955e8e4387d1872e935acc14e0350d"
+  },
+  "train_simplified/hammer.csv": {
+   "bytes": 44716583,
+   "sha256": "2cafc8b352b1071faf3adf0bc57110a32ed615370e81ebae265f8e8b8d07fc69"
+  },
+  "train_simplified/hand.csv": {
+   "bytes": 130841369,
+   "sha256": "58a667b1f0bdf84419e37deb7c09485d0d833bee20b882cd477dfeb88065b7a6"
+  },
+  "train_simplified/harp.csv": {
+   "bytes": 134768053,
+   "sha256": "10fbc9052441630ce4116597aca66c5432621cde6de0b1a5b76d32a22844202b"
+  },
+  "train_simplified/hat.csv": {
+   "bytes": 73011462,
+   "sha256": "0b162be11b2a9f92ef1a5ff001bae0474b4e7515e56d54746c415d8e8bb3deb8"
+  },
+  "train_simplified/headphones.csv": {
+   "bytes": 57974542,
+   "sha256": "b18dad8ade6ea4f5fe057294b84d452e915bdde5c5ec56ae178b764e4ce939d9"
+  },
+  "train_simplified/hedgehog.csv": {
+   "bytes": 105519238,
+   "sha256": "10a3d6a0d706b6da76ef09ac827ebb8103a2c32de8d02b6ad786ec8cb2ce8d20"
+  },
+  "train_simplified/helicopter.csv": {
+   "bytes": 94692580,
+   "sha256": "7bae5901682db69049fda06aee5982b5eb329ab48b54939cafd74f0f8f9d07d9"
+  },
+  "train_simplified/helmet.csv": {
+   "bytes": 52746585,
+   "sha256": "17b6fcade4206d49a4d5387707f5104435dadf621c36db2a1e0024daa5e94ead"
+  },
+  "train_simplified/hexagon.csv": {
+   "bytes": 34601556,
+   "sha256": "38fb40759952213e76e89312a8ee3302fa7e614b83b378a7d04bf75ebd38bb9d"
+  },
+  "train_simplified/hockey puck.csv": {
+   "bytes": 104961389,
+   "sha256": "9e5df6c193dea5909870b467c9deb9f5d9ed120f0520154b338d056d0d1510dd"
+  },
+  "train_simplified/hockey stick.csv": {
+   "bytes": 37175315,
+   "sha256": "a301647fe2d5f214b1a7859780d38150372e72fa472fea3576ae2b3a6b1ec94e"
+  },
+  "train_simplified/horse.csv": {
+   "bytes": 112170165,
+   "sha256": "7477e59e423fad10e39ae8e0d7e623202c0b7d2798fb80cfb4be1cd17817b49f"
+  },
+  "train_simplified/hospital.csv": {
+   "bytes": 81582287,
+   "sha256": "787d0727b59dc723f2f34e5bd26409b4084f114711b05ab06677dccf99d79d16"
+  },
+  "train_simplified/hot air balloon.csv": {
+   "bytes": 55931522,
+   "sha256": "3ad1358215bf8d8f4946ccd167de5d9782332b978b4c12b204643a871cb428d3"
+  },
+  "train_simplified/hot dog.csv": {
+   "bytes": 80559158,
+   "sha256": "8f70d570c58786052926a7c139f7923a2d1b46c8927e8e76ee3fab92999f302a"
+  },
+  "train_simplified/hot tub.csv": {
+   "bytes": 72813446,
+   "sha256": "20031e6fcd153006bec5f070005468cb4ea99fc511ae89dd01a3d4fe9b3d414e"
+  },
+  "train_simplified/hourglass.csv": {
+   "bytes": 49857023,
+   "sha256": "01b74e4b1403f285ff403ead14c6d2ed8b773efe6fef67ff5f9f79403a02e820"
+  },
+  "train_simplified/house plant.csv": {
+   "bytes": 67191953,
+   "sha256": "b8c366784a1402fef28b547dd6dd6876ababe1a51e35fe5add8f446fa5b76916"
+  },
+  "train_simplified/house.csv": {
+   "bytes": 45453173,
+   "sha256": "7c7ceaad9c52202270dfc4f5292a7e50622b0066e97dd9b6376ed2c8ec72ee19"
+  },
+  "train_simplified/hurricane.csv": {
+   "bytes": 131130971,
+   "sha256": "0fcf4e02f687889e0c68042504b86e43f1f299e1923b47b0ea9cb466938d5c57"
+  },
+  "train_simplified/ice cream.csv": {
+   "bytes": 48545324,
+   "sha256": "9849fe272927babb17ee17de29213f5dc9fcc45e3f415a9c6be4eb607170a805"
+  },
+  "train_simplified/jacket.csv": {
+   "bytes": 94814922,
+   "sha256": "3bd782fcc52d481ea2877b61fb811e16cf02d2bdb121a7173157be952ced6c14"
+  },
+  "train_simplified/jail.csv": {
+   "bytes": 46678510,
+   "sha256": "210adb2b9045ffc9a63e530fd0aeb5773d7247227acc97abb7a6e00271282f70"
+  },
+  "train_simplified/kangaroo.csv": {
+   "bytes": 107384919,
+   "sha256": "7b56d0301d6030894e131032993dae2275c3e8c5c17c23f5c192e43d70d7404b"
+  },
+  "train_simplified/key.csv": {
+   "bytes": 68735828,
+   "sha256": "13dc3afb2b0a506e1ef9691101fd5e6470d3c8b2a45d384855e04aa70fa0140a"
+  },
+  "train_simplified/keyboard.csv": {
+   "bytes": 60016596,
+   "sha256": "e14428ab12134a998ce543b0aba22d8089cfce0621f15f5f5c127c8af3f1e1d8"
+  },
+  "train_simplified/knee.csv": {
+   "bytes": 72158224,
+   "sha256": "b6f4df738cd5d38d892ddcee7f5d467c171bfc53475646cc09f6006c3e2dee0c"
+  },
+  "train_simplified/ladder.csv": {
+   "bytes": 35573094,
+   "sha256": "03a52e8a0d8f5a2dff80a66c0bfe29a50e193d594160adb6b3b5bd500fdee87b"
+  },
+  "train_simplified/lantern.csv": {
+   "bytes": 82962043,
+   "sha256": "69dbb095bf6e146eace11eb6bef9f1170a080a94fd76bceff18004774ba5fea4"
+  },
+  "train_simplified/laptop.csv": {
+   "bytes": 123919507,
+   "sha256": "97ef3af807da243af571dbc0fc9b6d4665ebbe71659db5e11bd0b4d427d52884"
+  },
+  "train_simplified/leaf.csv": {
+   "bytes": 50548537,
+   "sha256": "3ca39a21c6b5f54ab6d9e2502147da508517f73e1241cab37e6f0660edf09bef"
+  },
+  "train_simplified/leg.csv": {
+   "bytes": 28983922,
+   "sha256": "0ff7f7b42f9caf65b6bb7969a5f9ccb84ff5f2382eb3a360fbe10ee1430c6785"
+  },
+  "train_simplified/light bulb.csv": {
+   "bytes": 52159886,
+   "sha256": "f5f240924ccecd90b7e6eb7b546640e806e7899ffcf5b61a8be1ef551890e37b"
+  },
+  "train_simplified/lighthouse.csv": {
+   "bytes": 79983562,
+   "sha256": "2bdf06ede90048447b16f6f8d0371a80e4d2a3d15a3967226f9fc6562c9edb33"
+  },
+  "train_simplified/lightning.csv": {
+   "bytes": 44904868,
+   "sha256": "1b43244baa9539c5d13987eac196f15e487e9d57cff0c204ff7180888a2275b5"
+  },
+  "train_simplified/line.csv": {
+   "bytes": 16679191,
+   "sha256": "802188066cd366560ad4c4a4524a9b13f7c095598f0594b99c83edd5116006a4"
+  },
+  "train_simplified/lion.csv": {
+   "bytes": 106400205,
+   "sha256": "f9e3bee270c9727349beffc114e6bb52ee9d831aed474db07e3c9cfc0b870067"
+  },
+  "train_simplified/lipstick.csv": {
+   "bytes": 37390568,
+   "sha256": "caa447c1a5505be4dba82bbc87339bd7392e306c2b2a557c75dee2d960860425"
+  },
+  "train_simplified/lobster.csv": {
+   "bytes": 98652801,
+   "sha256": "e6c3245f89f9133cc2829f991fd3717e9e35127c05404bed0610389105bd3d76"
+  },
+  "train_simplified/lollipop.csv": {
+   "bytes": 46682665,
+   "sha256": "57146fdf5ccb3ff24294cd0265cf38937f69b83fd426b360cf8ee8898d796178"
+  },
+  "train_simplified/mailbox.csv": {
+   "bytes": 44540370,
+   "sha256": "d81109d618cfed53f9ff05577816fef2ade9541cfa6cdaa77b4b81c52c475660"
+  },
+  "train_simplified/map.csv": {
+   "bytes": 65493619,
+   "sha256": "53696c26fe0c5bb2ca8e7823c6362b9f9cbae50b81b7a740e3691f7fe11ecd06"
+  },
+  "train_simplified/marker.csv": {
+   "bytes": 103171757,
+   "sha256": "fc7dc06151d63cdc40d6659edee7ad3b597237912ace9147aef457ffda91fb00"
+  },
+  "train_simplified/matches.csv": {
+   "bytes": 57787257,
+   "sha256": "aee1a861a09435d1d2b69117ed540f0828d1a832fe50d95e51bf08d13a737c75"
+  },
+  "train_simplified/megaphone.csv": {
+   "bytes": 58671155,
+   "sha256": "40bcc95f7a01f53e3475589e9d761fe3b2588ddef50d696d15d4b09c732cf285"
+  },
+  "train_simplified/mermaid.csv": {
+   "bytes": 126619542,
+   "sha256": "ecd6b95fe307d7a4efb14b8c24c245a2cf8b7242fe3b9de1a0503b74b89f29e2"
+  },
+  "train_simplified/microphone.csv": {
+   "bytes": 62849514,
+   "sha256": "a222ae1652d4bf099ba92df42895524d32025a33b8e6d57332d824e0cd98e6c8"
+  },
+  "train_simplified/microwave.csv": {
+   "bytes": 57614367,
+   "sha256": "6a8268330acb990124c66e6d293f696741db6393d2c56eb55a826bf1693c9b7c"
+  },
+  "train_simplified/monkey.csv": {
+   "bytes": 106118821,
+   "sha256": "9ff6dcf41659c4a45543d3f83c4ed66076290ffac5fa5347d8931bc08de42472"
+  },
+  "train_simplified/moon.csv": {
+   "bytes": 48484894,
+   "sha256": "c2743705ce8822c2e4f98649b55523fd2b975fe4c422ea3e628340dfde980289"
+  },
+  "train_simplified/mosquito.csv": {
+   "bytes": 71810695,
+   "sha256": "5d3f9385f260bc879db7f456d1179ec88db2509d3c189699ed99588bd5ccc5b4"
+  },
+  "train_simplified/motorbike.csv": {
+   "bytes": 109865841,
+   "sha256": "2ea6bb5cbbc3e7f2452405dd85ade14b0660a529abb9d7fe8140e5d5c6741f3b"
+  },
+  "train_simplified/mountain.csv": {
+   "bytes": 31430773,
+   "sha256": "488f8e1dd05a11ac6cfabbfffb89817d6e760a1fd1860116bdbba77bd2e8d76d"
+  },
+  "train_simplified/mouse.csv": {
+   "bytes": 81078725,
+   "sha256": "136ac557766a600cb5c0ae303fc99f0f625e606ff8d2ab3fc0b65ab3b2988e38"
+  },
+  "train_simplified/moustache.csv": {
+   "bytes": 68157505,
+   "sha256": "c5516466c5a198fb8cabae5de59cc4a2eb9be95a40da4954ff79ffa2eb3871f5"
+  },
+  "train_simplified/mouth.csv": {
+   "bytes": 55034198,
+   "sha256": "6f9ca5c767015d0a0610da9c056080ef9aae760cf71b1a4a32965193bbfbc6c7"
+  },
+  "train_simplified/mug.csv": {
+   "bytes": 67526657,
+   "sha256": "1861e2ed0cca8b17744968d6bb4e8307c241809fcfcd2ba0fa212b42e5e1317a"
+  },
+  "train_simplified/mushroom.csv": {
+   "bytes": 54858775,
+   "sha256": "c1c6381451b7d7f0ca8bb8f93317df3e18be5b4fa6815ce99d451efc255da2a1"
+  },
+  "train_simplified/nail.csv": {
+   "bytes": 51570012,
+   "sha256": "3093c5bed351ab1151f12559276697329f27f2353e76d5df51b4f2ed5d641c11"
+  },
+  "train_simplified/necklace.csv": {
+   "bytes": 62691675,
+   "sha256": "92465c755feb0b48c2a8d124d0663933172983fe967f695cd5dc80f8e77d83f9"
+  },
+  "train_simplified/nose.csv": {
+   "bytes": 57549462,
+   "sha256": "b60ab6d7ec49cf8d458afcac42ef95e9b04e50ad17702e116f9bc354a9a282b6"
+  },
+  "train_simplified/ocean.csv": {
+   "bytes": 39989380,
+   "sha256": "ffd5068a048871fdd47aa5ef11fe5929ff78b1bd3a854e52b161c3f7674b5d9d"
+  },
+  "train_simplified/octagon.csv": {
+   "bytes": 44841828,
+   "sha256": "06c0003b8aba1fe2010aa07997875c563d94613eb5937d91827cf3141df3c9ae"
+  },
+  "train_simplified/octopus.csv": {
+   "bytes": 88032357,
+   "sha256": "f9bb3981f3eabe401d937981c6252c54e482f0ae8b031cd8ee1f04a8049b00bd"
+  },
+  "train_simplified/onion.csv": {
+   "bytes": 79232162,
+   "sha256": "a7943f582aa5d731c41b42083067a39562da9d033d8f05dd8f91ea2b78c74c3f"
+  },
+  "train_simplified/oven.csv": {
+   "bytes": 97776755,
+   "sha256": "283d453eb97401a0bf078b94bef92fb8d4cbcd4d02a415851671003442fb5bb3"
+  },
+  "train_simplified/owl.csv": {
+   "bytes": 124263539,
+   "sha256": "52fa337df9f83b699352df644c2e373c5d63339d73daf59e4acca0ec13f29875"
+  },
+  "train_simplified/paint can.csv": {
+   "bytes": 61794711,
+   "sha256": "06cd6990b00de3c1269015429a7766528f30f154f889d65b2f2d932d84cb7cbc"
+  },
+  "train_simplified/paintbrush.csv": {
+   "bytes": 106322258,
+   "sha256": "37f4796c1bdd7cc4140020463da9f1b4f9e902c22bb4d7c096c5a15c261628e3"
+  },
+  "train_simplified/palm tree.csv": {
+   "bytes": 63954028,
+   "sha256": "7eb7d81e8940513d4cbc32c47cfaac1819bb1537e1191c9c37483d8cbbece631"
+  },
+  "train_simplified/panda.csv": {
+   "bytes": 116411781,
+   "sha256": "328d63f3be84ad746dd21254fe9e9f723196dbe9b54d55fa300757c6ea54db0e"
+  },
+  "train_simplified/pants.csv": {
+   "bytes": 44622171,
+   "sha256": "bfaeb7c4e093a525b0b8bd6f1392d27f344f2b56e8b43d20cb9be431486bcd7e"
+  },
+  "train_simplified/paper clip.csv": {
+   "bytes": 41199302,
+   "sha256": "aaa7b565fff8801a1dc85c644c33b3441d4e6c8a3d6db0d143ce293e4fa8b968"
+  },
+  "train_simplified/parachute.csv": {
+   "bytes": 63884248,
+   "sha256": "049190ec7ba20abf8b2180f72da8924f95fdca6014a39ab14d90222435cef916"
+  },
+  "train_simplified/parrot.csv": {
+   "bytes": 106404378,
+   "sha256": "08bf9ea206dc47604da078d6b79f05b2c2ebe5c3f616c4215f1d545ff76c27a6"
+  },
+  "train_simplified/passport.csv": {
+   "bytes": 81388830,
+   "sha256": "f949bfe9fbf3bd322a877dd23fd0882328463092df8cbe991d03a9a009068964"
+  },
+  "train_simplified/peanut.csv": {
+   "bytes": 46247080,
+   "sha256": "53d8c0e46cc8258a40a66b34e345d8fc293abf58fffda5c0e535df5093e83416"
+  },
+  "train_simplified/pear.csv": {
+   "bytes": 38221048,
+   "sha256": "226c0ce2d8bb299d250c6ad2367b4e02ff4bb56fd53be348f7725f83c35da79f"
+  },
+  "train_simplified/peas.csv": {
+   "bytes": 119675982,
+   "sha256": "e6dab2947ef3711876ed2f44ab12b84ce2d98c029a575d7c95bc1b9e397bf041"
+  },
+  "train_simplified/pencil.csv": {
+   "bytes": 40111670,
+   "sha256": "488768c4c438d11666966e7980246c195666e23b85a6918bab5f50a26a5e28a9"
+  },
+  "train_simplified/penguin.csv": {
+   "bytes": 153947572,
+   "sha256": "058bd103b6179f876bf7dd651136fbbd59d4f7886f143e855fef2b3482bf95f4"
+  },
+  "train_simplified/piano.csv": {
+   "bytes": 55400039,
+   "sha256": "43d1255378ea625059b7d7855360ab0d5274c52579ea0029207b11f8fe081d36"
+  },
+  "train_simplified/pickup truck.csv": {
+   "bytes": 67516989,
+   "sha256": "3e6b1961ebaf9131df4411efde2cfc192fd12e575e9dc69e88f8a7143e31a881"
+  },
+  "train_simplified/picture frame.csv": {
+   "bytes": 52709126,
+   "sha256": "6f44f55a1eab8f3be1d6531f115f85c66beaa3077bf482cb95e3c4ccb24247c9"
+  },
+  "train_simplified/pig.csv": {
+   "bytes": 143123809,
+   "sha256": "c8cde603459cedbf03801f446676f33b56914168c8580aaafb0b881d948d978e"
+  },
+  "train_simplified/pillow.csv": {
+   "bytes": 35377425,
+   "sha256": "79be51a16b5155fd5fd10f1e3b8b6e39ad5fe01edce4d362640501f493b9f049"
+  },
+  "train_simplified/pineapple.csv": {
+   "bytes": 70022267,
+   "sha256": "d4ec39333545050b879df3d758cdb83c2d996f995e65d390461bff8c5da4ae72"
+  },
+  "train_simplified/pizza.csv": {
+   "bytes": 93125272,
+   "sha256": "3efa82710ee94d3a879b4a5951bd54ba989c6bf7b546829d797eeb8c4e81b924"
+  },
+  "train_simplified/pliers.csv": {
+   "bytes": 76554220,
+   "sha256": "d036d34ea48d6862b9a1ce6394e997a85b5298873ec65b5a8e23ca8c1e69573a"
+  },
+  "train_simplified/police car.csv": {
+   "bytes": 74299363,
+   "sha256": "3514d94a78b23c51925024001f8bde0acb2a4611969f9f07c4a849d990dd3028"
+  },
+  "train_simplified/pond.csv": {
+   "bytes": 51543555,
+   "sha256": "89a3749ebaefa93477695b577f5b357454c8fefddfe914343410c6e01cccc53c"
+  },
+  "train_simplified/pool.csv": {
+   "bytes": 60237759,
+   "sha256": "7a93c0f56acbc3cb19a76b55202c1fa1fed114d8accc3aa1028a3202d3c17fc9"
+  },
+  "train_simplified/popsicle.csv": {
+   "bytes": 40144678,
+   "sha256": "9fa83fd77e9631a3a7db3ec74f2ee377f9dd831f799538bfc5648c6a7feff34a"
+  },
+  "train_simplified/postcard.csv": {
+   "bytes": 45692012,
+   "sha256": "f8febaba6fc2c6a661b39fb2be5b2e683d3aa3bd1f4a8037a6748bad9b84b60d"
+  },
+  "train_simplified/potato.csv": {
+   "bytes": 124175432,
+   "sha256": "264cf11acb00db53c2c306491d8c28f363951726d145d4efe66b90cf00f72969"
+  },
+  "train_simplified/power outlet.csv": {
+   "bytes": 87356049,
+   "sha256": "2dab6970c04b88c0dca15a3e4753d6c3045312ea46cced421a90826f5accbf03"
+  },
+  "train_simplified/purse.csv": {
+   "bytes": 54027719,
+   "sha256": "f7b5dd5a65daade6ba5370a96f3764a210f5d4cf15a80c81b37f80130fabc729"
+  },
+  "train_simplified/rabbit.csv": {
+   "bytes": 107949594,
+   "sha256": "a77ec0309e9a4a59d89ea14e6a6214da93d9a181bd899dddc3f9779e3375a0b2"
+  },
+  "train_simplified/raccoon.csv": {
+   "bytes": 104797395,
+   "sha256": "53c85dc23c4e430652aac41ec233cb71c0253c4e9a3efb1db2d91f95ef1dc2b4"
+  },
+  "train_simplified/radio.csv": {
+   "bytes": 74960434,
+   "sha256": "9b186d638d234a2be4be30388496557b21e4f8b0108079369a6f5302737cb108"
+  },
+  "train_simplified/rain.csv": {
+   "bytes": 67967724,
+   "sha256": "d3e0739410158b47a3f2e8e965d364827c819b3f1634cfc128f824566b16d557"
+  },
+  "train_simplified/rainbow.csv": {
+   "bytes": 40334392,
+   "sha256": "5d9708a9426965bf901e07165340481c6587e2fc26e26011617c99ff96bfa336"
+  },
+  "train_simplified/rake.csv": {
+   "bytes": 57465980,
+   "sha256": "957940c10305467bc935181459c74f96789c7a159ea0e3bfe4dc54a18483cbca"
+  },
+  "train_simplified/remote control.csv": {
+   "bytes": 58201018,
+   "sha256": "10c1ca7f4cf32543c1cf8d84e8f2d9219695901e89a39c42294bcaa89df4d95c"
+  },
+  "train_simplified/rhinoceros.csv": {
+   "bytes": 100889059,
+   "sha256": "93a1c3755d60fc0d1d95cb0160e3f26eeb5b6de29bd34ac5fa768cc1e9aef5ba"
+  },
+  "train_simplified/river.csv": {
+   "bytes": 43443430,
+   "sha256": "6dc7c2b15f97b78658454e50b0e02813b79eb073073def4739e9780ec74c3172"
+  },
+  "train_simplified/roller coaster.csv": {
+   "bytes": 69605445,
+   "sha256": "a0997c46b427664463f745b64b5852e09c510c7b5a778d34356aaad834d807f0"
+  },
+  "train_simplified/rollerskates.csv": {
+   "bytes": 73366293,
+   "sha256": "160fe33493bb92e8836684ac99a4ea28ed15f3c3863e9e016f47b6bef325d8da"
+  },
+  "train_simplified/sailboat.csv": {
+   "bytes": 47102412,
+   "sha256": "7065325094ce664f790e2d16c94dad6f186edbb045ce78c9d766e0ed8327d60f"
+  },
+  "train_simplified/sandwich.csv": {
+   "bytes": 73684415,
+   "sha256": "e9025b1cf16d89f2640af877e63cff3894c8db9c05bc35a272502eba25703b6e"
+  },
+  "train_simplified/saw.csv": {
+   "bytes": 49468432,
+   "sha256": "e103db97b1b2d0dced8b79fa70bbef008000ed7fc76ba9a0facb415cf98f2100"
+  },
+  "train_simplified/saxophone.csv": {
+   "bytes": 56447615,
+   "sha256": "631a414bd5e5971f1a1b0961c11be9cd7cadcfa858920fd409013c414ce97295"
+  },
+  "train_simplified/school bus.csv": {
+   "bytes": 82376862,
+   "sha256": "bfb196e4a04cd964eacd3bf61e148f0430e1fd5496d39adda7c8f63282ac7a5e"
+  },
+  "train_simplified/scissors.csv": {
+   "bytes": 65635542,
+   "sha256": "98608b79403815ec917e50403741a587284f8bd20d08803436946479edcd4191"
+  },
+  "train_simplified/scorpion.csv": {
+   "bytes": 118374524,
+   "sha256": "1b19249fc99e4cb866216cd77add5274f6c08c41264a5b7f02b3c8ac169000b9"
+  },
+  "train_simplified/screwdriver.csv": {
+   "bytes": 41966970,
+   "sha256": "2b28a2a35db073b1bd47df547d04764167beb05f1ceb6ebcc8251cbf212ed50e"
+  },
+  "train_simplified/sea turtle.csv": {
+   "bytes": 79518721,
+   "sha256": "fee4889545e18a5bfdeaaaa60b5f2c23876a25a14756e53d88989cd9b23d9a67"
+  },
+  "train_simplified/see saw.csv": {
+   "bytes": 40271467,
+   "sha256": "40f5c321cc2d63c24a458e50d51e93afa08d4a3e8b91bdd0b26165ad2fd3f22c"
+  },
+  "train_simplified/shark.csv": {
+   "bytes": 50315761,
+   "sha256": "bf241875802ad44cae4f73a70d56664137d3dcb89f8593bdaae6fb5c720d0a6d"
+  },
+  "train_simplified/sheep.csv": {
+   "bytes": 93066827,
+   "sha256": "db79d3ce6a23516cde20b359ff738e11c379600512b07f848f4cc58b87ea3327"
+  },
+  "train_simplified/shoe.csv": {
+   "bytes": 41976454,
+   "sha256": "3073e2274040bee3b249a3643cd1912b421a1e51185088103b226aaabf0ef563"
+  },
+  "train_simplified/shorts.csv": {
+   "bytes": 40026589,
+   "sha256": "174ebf10b65db43243b7ac502858b4a1d89a32a96347d59af085bfcd5ddc9018"
+  },
+  "train_simplified/shovel.csv": {
+   "bytes": 37861393,
+   "sha256": "d43a6e8881db3bb7194c1e617b19b16163fec3f65c169cafc288bc5b4d230fad"
+  },
+  "train_simplified/sink.csv": {
+   "bytes": 123831780,
+   "sha256": "a73638374f42e15dbef9efd1a46457dad15a59df12d9569a0dc90deb33fc6dc7"
+  },
+  "train_simplified/skateboard.csv": {
+   "bytes": 51373419,
+   "sha256": "4cb074738023cc079dae6dc4bba67000f15fbb94a7083454fd6d33ac2a6754b1"
+  },
+  "train_simplified/skull.csv": {
+   "bytes": 81885013,
+   "sha256": "4643ea60d698c64b2782dc0258866b881124acd152c2e1f7579f993b5eefe532"
+  },
+  "train_simplified/skyscraper.csv": {
+   "bytes": 53917918,
+   "sha256": "d4c60ddff8a3f9903a05ef3b82f871a3a51b239d7b8ff12c1f90fe6b759fe669"
+  },
+  "train_simplified/sleeping bag.csv": {
+   "bytes": 54153535,
+   "sha256": "991ea1c243b1dc5a2a8beaf86b30d83084eba13c96c116ccb4b08dcecba81762"
+  },
+  "train_simplified/smiley face.csv": {
+   "bytes": 59114661,
+   "sha256": "24ec0fe6bca8c0259462a697ccb22c0b77cb00dc114e06828967066d42a86901"
+  },
+  "train_simplified/snail.csv": {
+   "bytes": 77588851,
+   "sha256": "9b8f3df7b4b0a53980d994f97d835ee73f84bd7505b70eb5040eba721d5ef1b7"
+  },
+  "train_simplified/snake.csv": {
+   "bytes": 45446121,
+   "sha256": "f4abf843a321ba35b95cb77931c34dbfea67225b7508ca923e4fafdac3998b21"
+  },
+  "train_simplified/snorkel.csv": {
+   "bytes": 82305382,
+   "sha256": "d737ba84de1584cfaf4c2da9cfc46295a8675bd226673d78cde372cd6ca0779f"
+  },
+  "train_simplified/snowflake.csv": {
+   "bytes": 47439262,
+   "sha256": "4f3e36dfbd2e4d8d969ca0fd174f5892a5efa589367ef8010391475c38d9dc28"
+  },
+  "train_simplified/snowman.csv": {
+   "bytes": 171045920,
+   "sha256": "5c0cb3ffb4c714c1d2f4211bf25f5ec27d51bf2209cbbd64b63f8db0ce24e666"
+  },
+  "train_simplified/soccer ball.csv": {
+   "bytes": 103773250,
+   "sha256": "ede973a6a37834d0e981ca628a28fc7bdb41424c024ff53b6d8ad351054a76c7"
+  },
+  "train_simplified/sock.csv": {
+   "bytes": 72421440,
+   "sha256": "ce8b7105465821ffcca3489eeb32ec600d2ad15c3181caaad73d2b9cc61963d1"
+  },
+  "train_simplified/speedboat.csv": {
+   "bytes": 84284713,
+   "sha256": "533cc7afd6b97417e000b8d0953c5cef77fd6af80406d0c1eba1ff9958a4e244"
+  },
+  "train_simplified/spider.csv": {
+   "bytes": 128082975,
+   "sha256": "15e10eda19f9dfb96b2bc4b066684cc87783fac859833b6909103fc4a5329699"
+  },
+  "train_simplified/spoon.csv": {
+   "bytes": 36183507,
+   "sha256": "832e3a9d08aeb3dca6177d67430f392d15cd1735517bb482ed97b1a96b766273"
+  },
+  "train_simplified/spreadsheet.csv": {
+   "bytes": 85054595,
+   "sha256": "65278326dc34887efdb2acb0ff438a029baf5aa6b68a597ed9d37ae2f2eebce0"
+  },
+  "train_simplified/square.csv": {
+   "bytes": 28397612,
+   "sha256": "4f93ef4c1ddcffb78011a1ddbbe18e53a15d7b882be2913080c55f6f5e7cc753"
+  },
+  "train_simplified/squiggle.csv": {
+   "bytes": 46492191,
+   "sha256": "44c8f8aafecd3bdc7a05af9e4d67730577ce9a63f82176ec3e7b85c4fd16fe61"
+  },
+  "train_simplified/squirrel.csv": {
+   "bytes": 115571648,
+   "sha256": "bd99fd30a218c7cc1d059e3ba20f540060dd8cc1890a81fc4dc356d05d137888"
+  },
+  "train_simplified/stairs.csv": {
+   "bytes": 28376760,
+   "sha256": "e5465e2fdca68e4c0a547f3508dccdeef69d71bdb9b377a4ccea82f51fc4e4de"
+  },
+  "train_simplified/star.csv": {
+   "bytes": 41476970,
+   "sha256": "591e0613953d38e221583458a0994aebc50165d231b14c5cbb5a31c5b2a7f45a"
+  },
+  "train_simplified/steak.csv": {
+   "bytes": 59501275,
+   "sha256": "8ad046497fa98f78b39502d69f780fc46b791ce1080e77525a0bcc3515610391"
+  },
+  "train_simplified/stereo.csv": {
+   "bytes": 73853846,
+   "sha256": "086011381282e1eee8abcdd54faa06b0b90b0966c22c27726f65fdbee4f9ccfa"
+  },
+  "train_simplified/stethoscope.csv": {
+   "bytes": 75836811,
+   "sha256": "d6f4f3e2176078f93067f49b5dfea0e0a47bcbebcd14339d273b242ebdc083a3"
+  },
+  "train_simplified/stitches.csv": {
+   "bytes": 42410773,
+   "sha256": "662fc575227c5fa6a8c51a39d27701bec551d658ba0c1656c0932b3bacab69af"
+  },
+  "train_simplified/stop sign.csv": {
+   "bytes": 61172908,
+   "sha256": "3c360eb79038eb7fee315d73de23b70a990cbeb03f66bcf0f272c7946744af7c"
+  },
+  "train_simplified/stove.csv": {
+   "bytes": 90345974,
+   "sha256": "efa00eca1fc54c0d5a0828c2c27d1c12f60be5dddeaf61be75224a6096d2ec5f"
+  },
+  "train_simplified/strawberry.csv": {
+   "bytes": 71114307,
+   "sha256": "1a6c173012724a8bb65d3d3226586c5f88886678266e79cabe601bf5db60076a"
+  },
+  "train_simplified/streetlight.csv": {
+   "bytes": 37889794,
+   "sha256": "34903ec1fb547fe77fa46c3e4687179b94169ad431362d41b0492c8a70cf1968"
+  },
+  "train_simplified/string bean.csv": {
+   "bytes": 43766484,
+   "sha256": "4be3faa7a9ec15fc992c047789aca382256b8a89beddc26f3c944ea675e38487"
+  },
+  "train_simplified/submarine.csv": {
+   "bytes": 56250915,
+   "sha256": "7afae12ede73562cf1377e6f027d4a6c222a0f209b421f179c3d7c8bdbf72f92"
+  },
+  "train_simplified/suitcase.csv": {
+   "bytes": 38264899,
+   "sha256": "1eb96537c5f7d3f0af6277b9a44919193806645ddddcd73512589199922c1c87"
+  },
+  "train_simplified/sun.csv": {
+   "bytes": 65994602,
+   "sha256": "4dcc4055f95ddfe0a40ae3ade3c219e17818556398393c4bce89510882f7799d"
+  },
+  "train_simplified/swan.csv": {
+   "bytes": 72253666,
+   "sha256": "f61779213e9a304deef6f98166ac70fc857280d1cfd43d4e1472cd1077075375"
+  },
+  "train_simplified/sweater.csv": {
+   "bytes": 45027014,
+   "sha256": "3174d50c5075d7bb2d4c98629a28f8e4df5abfa243fbd801879c1844d7020947"
+  },
+  "train_simplified/swing set.csv": {
+   "bytes": 35788384,
+   "sha256": "71a4c8d0892d04d8781c520edc9d7d426098623c9449dda4acb4907c1bc47435"
+  },
+  "train_simplified/sword.csv": {
+   "bytes": 40802326,
+   "sha256": "7fde3b1eb24f92b680106692016bcccac842fc0ff8583e86e910a1dd7c957359"
+  },
+  "train_simplified/t-shirt.csv": {
+   "bytes": 40888543,
+   "sha256": "e9fc7ea200082b0dc2d3b5cd7657cbaa76256dd524a2b9caf6b8ef2ba494db2e"
+  },
+  "train_simplified/table.csv": {
+   "bytes": 38710531,
+   "sha256": "2b7ae4f7c87502170dc9dfee693d26ea1a64771de980091e0fc68353a5a7307d"
+  },
+  "train_simplified/teapot.csv": {
+   "bytes": 62471251,
+   "sha256": "01db0a4bd4408b5a24cf1c31b46be3dc2fdf6369c182f6e3bf177cb588d81d24"
+  },
+  "train_simplified/teddy-bear.csv": {
+   "bytes": 149359727,
+   "sha256": "9f281aa7fc5dc044dd271b243a9b4dfff10bdae296f23fdc23e6c93a841a230e"
+  },
+  "train_simplified/telephone.csv": {
+   "bytes": 70887515,
+   "sha256": "c4ff92dcfb888242782a94ac2605fd472b6774d8c513a9b8754ad075b5706454"
+  },
+  "train_simplified/television.csv": {
+   "bytes": 56413425,
+   "sha256": "1a2451ef191a1bbf17d4cbf13f1dbc0d797c443cfba2fb4de5237b289bc6c6db"
+  },
+  "train_simplified/tennis racquet.csv": {
+   "bytes": 132482854,
+   "sha256": "186749e428b959753ea44503c5187c7893579c0302babf8ec22271cb2e9e6dc4"
+  },
+  "train_simplified/tent.csv": {
+   "bytes": 37916518,
+   "sha256": "0a93e57225b905a7a7436c8b44b48aeba8d007f90cbb47dd86300481c40ff3cb"
+  },
+  "train_simplified/tiger.csv": {
+   "bytes": 99830215,
+   "sha256": "53daf65668ae5864cd3dab2605541444180f7e4a28a223f4a3e7d16527dbd5f6"
+  },
+  "train_simplified/toaster.csv": {
+   "bytes": 60128277,
+   "sha256": "109678825a1e24b43ae379301a4d50e58a20f9c0c39af326246027a29bb20625"
+  },
+  "train_simplified/toe.csv": {
+   "bytes": 64878134,
+   "sha256": "798cd795495b0b992af6c47112af70e6978dbc04205c9f87153abbac7b4bdcb1"
+  },
+  "train_simplified/toilet.csv": {
+   "bytes": 63310267,
+   "sha256": "60fb0a292f2eb82546eff09f00790451cf0d2a02657737b75d77da809f423e15"
+  },
+  "train_simplified/tooth.csv": {
+   "bytes": 45575573,
+   "sha256": "b98b960d40ddd3e0e7735f88d7aae081d7b5bac65080b58aa5137d81096099ad"
+  },
+  "train_simplified/toothbrush.csv": {
+   "bytes": 47386104,
+   "sha256": "45e309addb2258c0853aa4ddc1e93c56bf8ecf3b8ebc8162de94f1166ebd7a28"
+  },
+  "train_simplified/toothpaste.csv": {
+   "bytes": 48639516,
+   "sha256": "212364887b719d738d613787942047da52a4e599fa8ef66dbd835921e830b307"
+  },
+  "train_simplified/tornado.csv": {
+   "bytes": 130961596,
+   "sha256": "22db34cd211ac6024d75444f26658851e346853390d68ec2226d1af65a74415f"
+  },
+  "train_simplified/tractor.csv": {
+   "bytes": 74114449,
+   "sha256": "67951aea0fb8657d7c7cbbf54caa84853b7b6d34b3a7f3466ba9d55b88984850"
+  },
+  "train_simplified/traffic light.csv": {
+   "bytes": 63744716,
+   "sha256": "d87a353dbf126b94c0a4afeee0d9fc5e9ab3d1f3aed2e2316d61a71d8aa8f503"
+  },
+  "train_simplified/train.csv": {
+   "bytes": 91252520,
+   "sha256": "842632e0655f74b1e75deab53de770ca120d699fb634ff1b20470af87a44f879"
+  },
+  "train_simplified/tree.csv": {
+   "bytes": 86319945,
+   "sha256": "4b0b8f3f27c0a3e78b51171494c90ef71e4c314376f45005d8b92b8eb00d6502"
+  },
+  "train_simplified/triangle.csv": {
+   "bytes": 26443677,
+   "sha256": "f322c0b6e03e217a0127ee06a85306fd3c91f08a8834fc3328a58b80a299a0ba"
+  },
+  "train_simplified/trombone.csv": {
+   "bytes": 91670347,
+   "sha256": "c6f1baab6c66570228600886b84883272bcf48705c9017333a9075d601795e41"
+  },
+  "train_simplified/truck.csv": {
+   "bytes": 70990699,
+   "sha256": "0013bc8528913c95b747378f249e9adbea5f655e6c2c602b2eaab8bdf75261dc"
+  },
+  "train_simplified/trumpet.csv": {
+   "bytes": 75852118,
+   "sha256": "5774262a9b3bddc51b418e936d0d453af0698235bdf3d85ae5f408d751e6e90c"
+  },
+  "train_simplified/umbrella.csv": {
+   "bytes": 48142484,
+   "sha256": "b2986c1b1f8dc3c2ce39c11e3f87b046a8db045f07dd473c7e5ed42df22aa78a"
+  },
+  "train_simplified/underwear.csv": {
+   "bytes": 38432888,
+   "sha256": "69afb13b399edd118cdf159ddd7a965c888ac93cb259656c915338060852eb05"
+  },
+  "train_simplified/van.csv": {
+   "bytes": 91465447,
+   "sha256": "211865cd4c5d4c86d4e3cf335038db184895531aa20c9de1df70562969d48ea6"
+  },
+  "train_simplified/vase.csv": {
+   "bytes": 47622431,
+   "sha256": "2792f6db7140bd35627ae4250861cd1bcbfbb581f993c021b1f1afc8cc691b0f"
+  },
+  "train_simplified/violin.csv": {
+   "bytes": 111661222,
+   "sha256": "3d4fb6c98a7d59ed76abdebd6b4dfdd40ef51c47c18de531bb495946223f3f74"
+  },
+  "train_simplified/washing machine.csv": {
+   "bytes": 64812784,
+   "sha256": "21ce79f62ec49ee99cb3ee95ee9ed99d07a372090ce64468fddfbe791480615c"
+  },
+  "train_simplified/watermelon.csv": {
+   "bytes": 65530573,
+   "sha256": "395e451aed7cbce8312a01bdb5ba8ea531bb4d5592de12cfdbf436fe7632d307"
+  },
+  "train_simplified/waterslide.csv": {
+   "bytes": 78039675,
+   "sha256": "2c1f1d8459f4ed1864b0569aa0bf93e6ee57889ac633a733c0dc3024ed7bd460"
+  },
+  "train_simplified/whale.csv": {
+   "bytes": 58412359,
+   "sha256": "0b21edd562f5b8a2b53cd3970569c6985a1018de390af91f4254932ce53d7e33"
+  },
+  "train_simplified/wheel.csv": {
+   "bytes": 83729791,
+   "sha256": "6ba80d92f7ee1295ef8d088da49e0767a3d56e3895920cdf47da96286a58a120"
+  },
+  "train_simplified/windmill.csv": {
+   "bytes": 63528591,
+   "sha256": "25b6c409c8f1afc2a95c91c17de6c023c8fe3dd0c4868c345bd4942b00fe6461"
+  },
+  "train_simplified/wine bottle.csv": {
+   "bytes": 37664869,
+   "sha256": "e2f2ddf077e6d29b33ce52288f6d3e4145066c0cc737bc715b511e0b71aeb266"
+  },
+  "train_simplified/wine glass.csv": {
+   "bytes": 48989339,
+   "sha256": "e70dd343ac492f8db0776492be1ca2e5dded641e261a49c08d1b36f20fb9e4c5"
+  },
+  "train_simplified/wristwatch.csv": {
+   "bytes": 86303997,
+   "sha256": "f191393103177d4010c0d9dc55f928ebfd45b106f99fd6d705da5cb5527f8615"
+  },
+  "train_simplified/yoga.csv": {
+   "bytes": 135571137,
+   "sha256": "e44fc5c839b0891eee3c0aa529b4039e38b513fe252e9b4b6a57ef55145c2376"
+  },
+  "train_simplified/zebra.csv": {
+   "bytes": 105091328,
+   "sha256": "56d353fe826613def5ffcebc75ace22615e9f126345adc547fc6993affbcb4d8"
+  },
+  "train_simplified/zigzag.csv": {
+   "bytes": 28625183,
+   "sha256": "629de94315052e1b5f51897a57255d99e7a9bbcd40d11313f549f30b7decb262"
+  }
+ }
+}

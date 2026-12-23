@@ -1,0 +1,360 @@
+{
+ "source_files": {
+  "quality-gates.toml": "ce6731dd009de2a3ec018913010f711334fb3be43a4356a444e99fdba1a1c954",
+  "selection.toml": "4d3b8a4224ebe0c8e00bdbe67c481b859e3ab6e4463c3aab3eddedb242653833",
+  "source_files.json": "692ff1619c8bd7a6d4a971e1144151d317c62b6e6e759219d5e9c9c93c941dc8",
+  "src/audit_p2.py": "991e263ed12431537d2a3d34fad3f80cd970217b54a5eba232732190f20149c1",
+  "src/data.py": "9e78f46f5503325e7dd78bf436c8f7fff7388e6b9968511c057f6b8d09effe68",
+  "src/experiment.py": "2f9d0ebf0e1aab348ce8d92696484552eef7e8ee459e4b56aed9e58c93bfa6e5",
+  "src/metric.py": "f54fba1b4aea7625d48b950df0de103ba6a5dd373ab6b9b8f1c1bdbc53581ccc",
+  "src/models.py": "e93222e86570ff9cd7ab7f024c777b33a6a07d02b59c8c104a77ef77b3f8bad4",
+  "src/pipeline.py": "0045367a0666388117c84df4e7c4626269e1e3020bce57190e30d9226c4274e9",
+  "src/render.py": "7fe3f45b87c68143f97f63878c07d3a21cb49c9e61b92c46981ea46ef9061685",
+  "src/split.py": "e44a16691b53909bf3484ca8215103600fd214e257699c926604e082ae9a20e2"
+ },
+ "configuration": {
+  "plan_file": "selection.toml",
+  "attempt": null,
+  "split": {
+   "version": "drawing-hash-3rep-s42-v1",
+   "valid_per_class": 300,
+   "inner_per_class": 100
+  },
+  "metric": "map@3",
+  "higher_is_better": true,
+  "common": {
+   "seed": 42,
+   "samples_seen": 8500000,
+   "batch_size": 512,
+   "checkpoints": 5,
+   "lr": 0.001,
+   "weight_decay": 0.01,
+   "warmup_share": 0.1,
+   "image_size": 64,
+   "max_points": 128
+  },
+  "recipes": {
+   "E00": {
+    "name": "E00",
+    "description": "Baseline: ResNet-18（初期値から）、64px、線の濃さを 3 チャネルに複製、5,000 件/クラス × 5 周",
+    "changed_one_thing": "なし（基準）",
+    "model_kind": "image",
+    "per_class": 5000,
+    "only_recognized": false,
+    "image_mode": "shape",
+    "parents": []
+   },
+   "E01": {
+    "name": "E01",
+    "description": "H1: 学習から未認識の絵を外すと、ラベル雑音が減って小さく改善する",
+    "changed_one_thing": "学習行（全部 → 認識済みだけ。件数は同じ）",
+    "model_kind": "image",
+    "per_class": 5000,
+    "only_recognized": true,
+    "image_mode": "shape",
+    "parents": []
+   },
+   "E02": {
+    "name": "E02",
+    "description": "H2: 線の順番と線の中の進みをチャネルに入れると、画像で失われる描き順が使えて改善する",
+    "changed_one_thing": "入力チャネル（濃さの複製 → 濃さ・線の順番・線の中の進み）",
+    "model_kind": "image",
+    "per_class": 5000,
+    "only_recognized": false,
+    "image_mode": "order",
+    "parents": []
+   },
+   "E03": {
+    "name": "E03",
+    "description": "H3: 延べ件数が同じなら、同じ絵の反復より新しい絵のほうが効く",
+    "changed_one_thing": "学習行の件数（5,000 件/クラス × 5 周 → 25,000 件/クラス × 1 周）",
+    "model_kind": "image",
+    "per_class": 25000,
+    "only_recognized": false,
+    "image_mode": "shape",
+    "parents": []
+   },
+   "E04": {
+    "name": "E04",
+    "description": "H4: 点列の 1D-CNN + BiLSTM は、単体では画像の CNN に負ける",
+    "changed_one_thing": "モデルと入力の表現（画像 + ResNet-18 → 点列 + 1D-CNN + BiLSTM）",
+    "model_kind": "sequence",
+    "per_class": 5000,
+    "only_recognized": false,
+    "image_mode": "shape",
+    "parents": []
+   },
+   "E05": {
+    "name": "E05",
+    "description": "H5: 画像と点列は間違え方が違うので、確率の等重み平均が両方を上回る",
+    "changed_one_thing": "予測の合成（E00 と E04 の確率を 0.5 ずつ平均。再学習しない）",
+    "model_kind": "blend",
+    "per_class": 0,
+    "only_recognized": false,
+    "image_mode": "shape",
+    "parents": [
+     "E00",
+     "E04"
+    ]
+   }
+  }
+ },
+ "data_hash": "c7ff739cf7d3fe2b9555bb6f45d3a0e7bcdd783b420c8c46b5f8e96aa6058dfc",
+ "split_hash": "2fe517bbcfffb64f381ad1dd5518073014d01894295674ab606711475259a5cf",
+ "splits": [
+  {
+   "repeat": 0,
+   "pool_rows": 15078007,
+   "pool_min_per_class": {
+    "bed": 34298
+   },
+   "pool_recognized_min_per_class": {
+    "stove": 28626
+   },
+   "inner_rows": 34000,
+   "valid_rows": 102000,
+   "valid_recognized_share": 0.91812
+  },
+  {
+   "repeat": 1,
+   "pool_rows": 15073071,
+   "pool_min_per_class": {
+    "panda": 34230
+   },
+   "pool_recognized_min_per_class": {
+    "panda": 28591
+   },
+   "inner_rows": 34000,
+   "valid_rows": 102000,
+   "valid_recognized_share": 0.91796
+  },
+  {
+   "repeat": 2,
+   "pool_rows": 15072994,
+   "pool_min_per_class": {
+    "panda": 34498
+   },
+   "pool_recognized_min_per_class": {
+    "stove": 28701
+   },
+   "inner_rows": 34000,
+   "valid_rows": 102000,
+   "valid_recognized_share": 0.91812
+  }
+ ],
+ "valid_share_truncated_by_max_points": 0.01342,
+ "split_drawing_group_disjoint": {
+  "test": 112163,
+  "pool0": 15073413,
+  "inner0": 33998,
+  "valid0": 101984,
+  "pool1": 15068975,
+  "inner1": 33979,
+  "valid1": 101985,
+  "pool2": 15068085,
+  "inner2": 33995,
+  "valid2": 101990
+ },
+ "recipes": {
+  "E00": {
+   "input_label_independence": {
+    "rows": 2048,
+    "fields": [
+     "country",
+     "key_id",
+     "label",
+     "recognized",
+     "timestamp"
+    ]
+   },
+   "render_row_locality": {
+    "train": {
+     "rows": 2048
+    },
+    "test": {
+     "rows": 2048
+    }
+   },
+   "train_state_validation_independence": {
+    "repeat0": {
+     "train_rows": "024ac74616328e73b0b5d304c5b8c47f7034ed7516fb5e39afff35ad66b90ca5",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "17e9b52ad7d104d81dd6850b3b3a7e497b5d8d111db9ff9b1745a880ce6739dd",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat1": {
+     "train_rows": "9bcfb6771c4aa66ca116d0ca51fb6898bb5e5e4868ae65e1cb12558383a0adf8",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "52481b6bbd67b7025c93e346ae00d8c5e0b98aabd5f06bc49b607f644a610b8e",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat2": {
+     "train_rows": "bdb053314e66bbf6c5f27681a4fa3b28b80310f1fc2bf709fc7fd7e15f20901e",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "f19d767b6c7e668141fd354177137046e790578f54d882f0d9a07be337111e44",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    }
+   }
+  },
+  "E01": {
+   "input_label_independence": {
+    "rows": 2048,
+    "fields": [
+     "country",
+     "key_id",
+     "label",
+     "recognized",
+     "timestamp"
+    ]
+   },
+   "render_row_locality": {
+    "train": {
+     "rows": 2048
+    },
+    "test": {
+     "rows": 2048
+    }
+   },
+   "train_state_validation_independence": {
+    "repeat0": {
+     "train_rows": "16263bd03f29cb619b43ea7731a7574c2651ef894a7f653c834be0e2cc1ce3a1",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "17e9b52ad7d104d81dd6850b3b3a7e497b5d8d111db9ff9b1745a880ce6739dd",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat1": {
+     "train_rows": "5597cac5d503f4cc713366d6bd12f4387ed525760a4b2dc03cf094a95e22b580",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "52481b6bbd67b7025c93e346ae00d8c5e0b98aabd5f06bc49b607f644a610b8e",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat2": {
+     "train_rows": "35cf0b6861eebd6b00b11da624c41265d7d3a4fe5f2b8521d7485724d84be126",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "f19d767b6c7e668141fd354177137046e790578f54d882f0d9a07be337111e44",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    }
+   }
+  },
+  "E02": {
+   "input_label_independence": {
+    "rows": 2048,
+    "fields": [
+     "country",
+     "key_id",
+     "label",
+     "recognized",
+     "timestamp"
+    ]
+   },
+   "render_row_locality": {
+    "train": {
+     "rows": 2048
+    },
+    "test": {
+     "rows": 2048
+    }
+   },
+   "train_state_validation_independence": {
+    "repeat0": {
+     "train_rows": "024ac74616328e73b0b5d304c5b8c47f7034ed7516fb5e39afff35ad66b90ca5",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "17e9b52ad7d104d81dd6850b3b3a7e497b5d8d111db9ff9b1745a880ce6739dd",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat1": {
+     "train_rows": "9bcfb6771c4aa66ca116d0ca51fb6898bb5e5e4868ae65e1cb12558383a0adf8",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "52481b6bbd67b7025c93e346ae00d8c5e0b98aabd5f06bc49b607f644a610b8e",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat2": {
+     "train_rows": "bdb053314e66bbf6c5f27681a4fa3b28b80310f1fc2bf709fc7fd7e15f20901e",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "f19d767b6c7e668141fd354177137046e790578f54d882f0d9a07be337111e44",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    }
+   }
+  },
+  "E03": {
+   "input_label_independence": {
+    "rows": 2048,
+    "fields": [
+     "country",
+     "key_id",
+     "label",
+     "recognized",
+     "timestamp"
+    ]
+   },
+   "render_row_locality": {
+    "train": {
+     "rows": 2048
+    },
+    "test": {
+     "rows": 2048
+    }
+   },
+   "train_state_validation_independence": {
+    "repeat0": {
+     "train_rows": "840ffb1ba8efc09fc0a6f197e9ef0fae249b98f53eb0437b8363b6bad8a43002",
+     "train_label": "92a116dec8e7a242ebf4da68d57372718a578986cc00468408abc8638416ec9c",
+     "inner_rows": "17e9b52ad7d104d81dd6850b3b3a7e497b5d8d111db9ff9b1745a880ce6739dd",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat1": {
+     "train_rows": "fdf1ea9b6cdfe397899a80059ee9135a0442bbef90bae81a6fa550c462fc66c1",
+     "train_label": "92a116dec8e7a242ebf4da68d57372718a578986cc00468408abc8638416ec9c",
+     "inner_rows": "52481b6bbd67b7025c93e346ae00d8c5e0b98aabd5f06bc49b607f644a610b8e",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat2": {
+     "train_rows": "1a6e341dc6e3d1b77027f9cb119f9dad5c4d540f937ffc702d45026aec6f0c6c",
+     "train_label": "92a116dec8e7a242ebf4da68d57372718a578986cc00468408abc8638416ec9c",
+     "inner_rows": "f19d767b6c7e668141fd354177137046e790578f54d882f0d9a07be337111e44",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    }
+   }
+  },
+  "E04": {
+   "input_label_independence": {
+    "rows": 2048,
+    "fields": [
+     "country",
+     "key_id",
+     "label",
+     "recognized",
+     "timestamp"
+    ]
+   },
+   "render_row_locality": {
+    "train": {
+     "rows": 2048
+    },
+    "test": {
+     "rows": 2048
+    }
+   },
+   "train_state_validation_independence": {
+    "repeat0": {
+     "train_rows": "024ac74616328e73b0b5d304c5b8c47f7034ed7516fb5e39afff35ad66b90ca5",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "17e9b52ad7d104d81dd6850b3b3a7e497b5d8d111db9ff9b1745a880ce6739dd",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat1": {
+     "train_rows": "9bcfb6771c4aa66ca116d0ca51fb6898bb5e5e4868ae65e1cb12558383a0adf8",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "52481b6bbd67b7025c93e346ae00d8c5e0b98aabd5f06bc49b607f644a610b8e",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    },
+    "repeat2": {
+     "train_rows": "bdb053314e66bbf6c5f27681a4fa3b28b80310f1fc2bf709fc7fd7e15f20901e",
+     "train_label": "00ec94acfa59f0cf26ccaf359eb4aad220e2aa0044c2209966ac55dc6bc8adcb",
+     "inner_rows": "f19d767b6c7e668141fd354177137046e790578f54d882f0d9a07be337111e44",
+     "inner_label": "53ceac6340f708ad64a25bbb78c84ee000d2596c85551e187a6bd68a4055e9c8"
+    }
+   }
+  }
+ }
+}

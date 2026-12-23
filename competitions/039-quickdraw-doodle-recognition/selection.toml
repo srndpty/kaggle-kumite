@@ -1,0 +1,75 @@
+# #039 P3〜P4 の事前計画。学習を始める前に固定した（2026-12-22）。
+#
+# 選定の指標は、3 組の外側検証を合わせた全行（未認識の絵を含む）の MAP@3。大きいほど良い。
+# candidates の順は「構成の単純さ」の順。差が tolerance 以下なら、順で前の候補を採る。
+#
+# 比較（どれも E00 から 1 点だけ変える。更新回数とバッチは全実験で同じ）:
+#   E01 vs E00: H1（未認識の絵を学習から外し、認識済みの絵で同数を補う）
+#   E02 vs E00: H2（描き順をチャネルに入れる）
+#   E03 vs E00: H3（延べ件数を固定し、5,000 件×5 周 → 25,000 件×1 周）
+#   E04 vs E00: H4（画像 CNN → 点列の 1D-CNN + BiLSTM）
+#   E05 vs E00・E04: H5（2 つの確率の等重み平均。重みは調整しない）
+
+metric = "map@3"
+higher_is_better = true
+score_basis = "pooled"
+tolerance = 0.001
+candidates = ["E00", "E01", "E03", "E02", "E04", "E05"]
+
+# 学習前の監査の記録。学習・export は、ここに記録したコード・設定・分割・学習入力と一致するときだけ動く
+audit = "analysis/p2-audit-r2.json"
+
+[split]
+version = "drawing-hash-3rep-s42-v1"
+valid_per_class = 300
+inner_per_class = 100
+
+[common]
+seed = 42
+# 5,000 件 × 340 クラス × 5 周 = 25,000 件 × 340 クラス × 1 周
+samples_seen = 8_500_000
+batch_size = 512
+checkpoints = 5
+lr = 0.001
+weight_decay = 0.01
+warmup_share = 0.1
+image_size = 64
+max_points = 128
+
+[recipes.E00]
+description = "Baseline: ResNet-18（初期値から）、64px、線の濃さを 3 チャネルに複製、5,000 件/クラス × 5 周"
+changed_one_thing = "なし（基準）"
+model_kind = "image"
+per_class = 5000
+
+[recipes.E01]
+description = "H1: 学習から未認識の絵を外すと、ラベル雑音が減って小さく改善する"
+changed_one_thing = "学習行（全部 → 認識済みだけ。件数は同じ）"
+model_kind = "image"
+per_class = 5000
+only_recognized = true
+
+[recipes.E02]
+description = "H2: 線の順番と線の中の進みをチャネルに入れると、画像で失われる描き順が使えて改善する"
+changed_one_thing = "入力チャネル（濃さの複製 → 濃さ・線の順番・線の中の進み）"
+model_kind = "image"
+per_class = 5000
+image_mode = "order"
+
+[recipes.E03]
+description = "H3: 延べ件数が同じなら、同じ絵の反復より新しい絵のほうが効く"
+changed_one_thing = "学習行の件数（5,000 件/クラス × 5 周 → 25,000 件/クラス × 1 周）"
+model_kind = "image"
+per_class = 25000
+
+[recipes.E04]
+description = "H4: 点列の 1D-CNN + BiLSTM は、単体では画像の CNN に負ける"
+changed_one_thing = "モデルと入力の表現（画像 + ResNet-18 → 点列 + 1D-CNN + BiLSTM）"
+model_kind = "sequence"
+per_class = 5000
+
+[recipes.E05]
+description = "H5: 画像と点列は間違え方が違うので、確率の等重み平均が両方を上回る"
+changed_one_thing = "予測の合成（E00 と E04 の確率を 0.5 ずつ平均。再学習しない）"
+model_kind = "blend"
+parents = ["E00", "E04"]

@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-22
+更新日 2026-12-23
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -9,12 +9,12 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 53 |
+| 完了 | 54 |
 | 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 42 |
+| 未着手 | 41 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -71,7 +71,7 @@
 | 036 | WSDM - KKBox's Churn Prediction Challenge | 未着手 | — |
 | 037 | [Shopee - Price Match Guarantee](competitions/037-shopee-product-matching/README.md) | 完了 | E04 の Late Private F1 0.638。 |
 | 038 | Google Landmark Retrieval 2020 | 未着手 | — |
-| 039 | Google Landmark Recognition 2020 | 未着手 | — |
+| 039 | [Quick, Draw! Doodle Recognition Challenge](competitions/039-quickdraw-doodle-recognition/README.md) | 完了 | P04 の OOF MAP@3 0.86782、F00 の Late Private 0.90642。 |
 | 040 | [OTTO – Multi-Objective Recommender System](competitions/040-otto-recommender-system/README.md) | 完了 | E02-final の OOF 加重 Recall@20 0.48643、F00 の Late Private 0.49002。 |
 
 ## D. NLP・LLM（18）

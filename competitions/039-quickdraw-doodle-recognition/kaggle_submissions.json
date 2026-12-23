@@ -1,0 +1,56 @@
+{
+  "source": "kaggle 1.7.4.2 の Python API KaggleApi.competition_submissions('quickdraw-doodle-recognition')",
+  "observed_at_utc": "2026-12-22T19:26:29+00:00",
+  "omitted_fields": [
+    "submittedBy",
+    "submittedByRef",
+    "teamName",
+    "url"
+  ],
+  "submissions": [
+    {
+      "ref": 60291837,
+      "totalBytes": 4581227,
+      "date": "2026-12-22T19:18:50.663Z",
+      "description": "Reference only (not selected): F00 + class-count balancing (1st place post-processing)",
+      "errorDescription": "",
+      "fileName": "F00-balanced.csv",
+      "publicScore": "0.91462",
+      "privateScore": "0.91512",
+      "status": "COMPLETE"
+    },
+    {
+      "ref": 60291549,
+      "totalBytes": 4625697,
+      "date": "2026-12-22T19:10:40.453Z",
+      "description": "F00: P04 (image+raster+sequence, 3 reps each) equal-weight average",
+      "errorDescription": "",
+      "fileName": "submission.csv",
+      "publicScore": "0.90700",
+      "privateScore": "0.90642",
+      "status": "COMPLETE"
+    },
+    {
+      "ref": 60281250,
+      "totalBytes": 4635587,
+      "date": "2026-12-22T14:37:45.370Z",
+      "description": "P3 baseline E00 (3-model average)",
+      "errorDescription": "",
+      "fileName": "E00-3avg.csv",
+      "publicScore": "0.89701",
+      "privateScore": "0.89444",
+      "status": "COMPLETE"
+    },
+    {
+      "ref": 60269351,
+      "totalBytes": 5497763,
+      "date": "2026-12-22T09:41:03.280Z",
+      "description": "P0 dummy: official sample_submission",
+      "errorDescription": "",
+      "fileName": "sample_submission.csv",
+      "publicScore": "0.00524",
+      "privateScore": "0.00541",
+      "status": "COMPLETE"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 """保存した run の再採点と分析。結果は `analysis/<ID>.json` に書き、`--audit` で作り直して照合する。
 
-    uv run python .../src/analyze.py --pairs E00:E01 E01:E02 --write p4-pairs
-    ... --mix E00 E01 E02 --write p4-mix            # D-mix: 未知割合を変えたときの順位と閾値
-    ... --gallery E01 --write p4-gallery            # D-gallery: ギャラリーの枚数と閾値
-    ... --open-id --write p4-open-id                # D-open-id: 擬似未知での E01 と E02
-    ... --errors E01 --write p7-errors
+    uv run python .../src/analyze.py --pairs E00:E01 E01:E02 --write p4-pairs-r2
+    ... --mix E00 E01 E02 --write p4-mix-r2            # D-mix: 未知割合を変えたときの順位と閾値
+    ... --gallery E01 --write p4-gallery-r2            # D-gallery: ギャラリーの枚数と閾値
+    ... --open-id --write p4-open-id-r2                # D-open-id: 擬似未知での E01 と E02
+    ... --errors E01 --write p7-errors-r2
 
 差は (other − base) の MAP@5 で、正が改善。bootstrap の単位は、既知クエリは個体、未知クエリは写真の
 グループ。未知どうしが同じ個体かは分からないので、未知の側の区間は実際より狭い可能性がある。
@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import experiment
 import numpy as np
+import open_id
 from data import TOP_K, load_dataset
 from experiment import (
     DEFAULT_PLAN,
@@ -30,7 +32,13 @@ from experiment import (
     model_name,
 )
 from models import embed, load_model
-from pipeline import check_similarity, id_scores
+from pipeline import (
+    check_fold_inputs,
+    check_similarity,
+    fingerprint,
+    id_scores,
+    prepare_fold,
+)
 from sklearn.metrics import roc_auc_score
 from split import SPLIT_VERSION, Fold
 
@@ -43,7 +51,7 @@ from kumite.contracts import (
 )
 from kumite.open_set import fit_unknown_threshold, insert_unknown, single_truth_ap, top_ids
 from kumite.paths import REPO_ROOT
-from kumite.provenance import file_sha256
+from kumite.provenance import array_sha256, file_sha256
 from kumite.runs import RunStore
 
 CODE_ROOT = "competitions/038-humpback-whale-identification/src"
@@ -66,6 +74,7 @@ INPUT_ARTIFACTS = (
     "thresholds.npy",
 )
 OPEN_ID_RUNS = "analysis/d-open-id-runs.json"
+CHECK_EMBED = 512
 N_BOOTSTRAP = 2000
 SEED = 42
 MIX_SHARES = (0.27629, 0.4, 0.9)
@@ -308,6 +317,51 @@ def compute_gallery(store: RunStore, ev: Evaluation, run_id: str) -> dict[str, o
 # --- D-open-id ---
 
 
+def check_open_id(
+    ev: Evaluation,
+    doc: Mapping[str, Any],
+    found: Mapping[str, Mapping[str, np.ndarray]],
+    work: Path,
+) -> None:
+    """保存した点数を、正本の分割・保存モデル・保存した埋め込みから作り直して照合する。
+
+    擬似未知・学習入力・正解・閾値・AP は全行を作り直す。埋め込みは、全行の値から点数を作り直した上で、
+    それがこのモデルの出力であることを CHECK_EMBED 行だけ推論し直して確かめる。
+    """
+    bundle, data = load_plan(experiment.COMPETITION_DIR), ev.data
+    if (doc["data_hash"], doc["split_hash"]) != (data.data_hash, ev.split_hash):
+        raise ValueError("D-open-id のデータか分割が、正本と一致しません")
+    if (doc["fold"], doc["held_out_share"], doc["seed"]) != (
+        open_id.FOLD, open_id.HELD_OUT_SHARE, open_id.SEED,
+    ) or tuple(doc["runs"]) != open_id.RECIPES:  # fmt: skip
+        raise ValueError("D-open-id の条件が、コードの定義と一致しません")
+    fold, held = open_id.hold_out(data.label, ev.folds[doc["fold"]], doc["held_out_share"], SEED)
+    open_id.check_hold_out(data.label, fold, held)
+    if array_sha256(held) != doc["held_rows_sha256"]:
+        raise ValueError("擬似未知の行が、正本から選び直した行と一致しません")
+    sample = np.linspace(0, len(data.label) - 1, CHECK_EMBED).astype(np.int64)
+    for name, run in doc["runs"].items():
+        recipe = bundle.recipes[name]
+        inputs = prepare_fold(data.label, fold, recipe)
+        check_fold_inputs(data.label, fold, recipe, inputs)
+        if fingerprint(inputs) != run["inputs"]:
+            raise ValueError(f"{name}: 学習入力が、正本から作り直したものと一致しません")
+        if file_sha256(work / f"{name}.npz") != run["model_sha256"]:
+            raise ValueError(f"{name}: 保存モデルが記録と一致しません")
+        vectors = np.load(work / f"{name}_vectors.npy", allow_pickle=False)
+        model = load_model(
+            work / f"{name}.npz", bundle.common.backbone, bundle.common.embedding, False
+        )
+        if np.abs(embed(model, data.train, sample) - vectors[sample]).max() > 1e-4:
+            raise ValueError(f"{name}: 保存した埋め込みが、保存モデルの出力と一致しません")
+        again = open_id.score_queries(vectors, data.label, fold, held, recipe.aggregate)
+        if set(again) != set(found[name]):
+            raise ValueError(f"{name}: 保存した点数の項目が一致しません")
+        for key, value in again.items():
+            if not np.array_equal(value, found[name][key]):
+                raise ValueError(f"{name}: 保存した {key} が、作り直した値と一致しません")
+
+
 def compute_open_id(ev: Evaluation) -> dict[str, object]:
     root = experiment.COMPETITION_DIR
     doc = json.loads((root / OPEN_ID_RUNS).read_text(encoding="utf-8"))
@@ -318,9 +372,8 @@ def compute_open_id(ev: Evaluation) -> dict[str, object]:
             raise ValueError(f"{path.name}: 記録したハッシュと一致しません")
         with np.load(path, allow_pickle=False) as archive:
             found[name] = {k: archive[k] for k in archive.files}
+    check_open_id(ev, doc, found, root / "outputs" / "d-open-id")
     base, other = found["E01"], found["E02"]
-    if not np.array_equal(base["rows"], other["rows"]):
-        raise ValueError("2 つのモデルのクエリが一致しません")
     rows, held, n = base["rows"], base["is_held"], ev.data.n_ids
     gray = ev.data.gray[rows]
     # 擬似未知は個体が分かるので、既知と同じく個体を単位にする
@@ -352,7 +405,7 @@ def compute_open_id(ev: Evaluation) -> dict[str, object]:
             for name, run in found.items()
         },
         "thresholds": {name: float(run["threshold"][0]) for name, run in found.items()},
-        "gray_share": {k: float(gray[m].mean()) for k, m in masks.items() if "_" not in k[-6:]},
+        "gray_share": {k: float(gray[masks[k]].mean()) for k in ("known", "new_whale", "held_out")},
     }
 
 
@@ -414,6 +467,7 @@ def write_or_audit(
     *,
     audit: bool,
     artifacts: Sequence[str] = INPUT_ARTIFACTS,
+    extra_artifacts: Mapping[str, Sequence[str]] | None = None,
     extra_code: Sequence[str] = (),
     shared_code: Sequence[str] = (),
     config_files: Sequence[str] = (),
@@ -424,7 +478,11 @@ def write_or_audit(
         "analysis_id": analysis_id,
         "competition_id": experiment.COMPETITION_ID,
         "input_runs": {
-            f"cv:{r}": {n: store.record(r).artifacts[n] for n in artifacts} for r in sorted(run_ids)
+            f"cv:{r}": {
+                n: store.record(r).artifacts[n]
+                for n in sorted({*artifacts, *(extra_artifacts or {}).get(r, ())})
+            }
+            for r in sorted(run_ids)
         },
         "code_files": {
             rel: file_sha256(REPO_ROOT / rel) for rel in sorted({*code, *SHARED_CODE, *shared_code})
@@ -490,7 +548,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.open_id:
         run_ids = ["E01", "E02"]  # 比べる 2 つのレシピの CV run（数値は D-open-id の記録から取る）
         params |= {"n_bootstrap": N_BOOTSTRAP}
-        configs = (OPEN_ID_RUNS,)
+        work = "outputs/d-open-id"
+        configs = (
+            OPEN_ID_RUNS,
+            *(f"{work}/{r}{s}" for r in run_ids for s in (".npz", "_scores.npz", "_vectors.npy")),
+        )
     else:
         run_ids = [args.errors]
         params |= {"errors": args.errors}

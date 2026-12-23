@@ -36,4 +36,4 @@
 
 | コンペ | run | 結果 |
 |---|---|---|
-| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E00・E01（`analysis/p4-pairs.json`）、P00・P05（`analysis/p6-pairs.json`） | MAP@5 0.68638 → 0.81862、0.82339 → 0.85478 |
+| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | E00・E01（`analysis/p4-pairs-r2.json`）、P00・P05（`analysis/p6-pairs-r2.json`） | MAP@5 0.68638 → 0.81862、0.82339 → 0.85478 |

@@ -10,15 +10,18 @@ P4 の証跡は `experiment.py` などのハッシュに結び付いているの
 
 - flip_ids: 左右反転した画像を別の個体（番号 + 個体数）として学習に加える（1〜3 位）。検索には
   元の向きの個体だけを使う。画像が 2 倍になる分エポックを半分にし、更新回数を親と同じにする
-- 推論での反転（aggregate = "mean+flip"）: 元の向きと反転の埋め込みをつなぐ。クエリもギャラリーも
-  両方の向きで埋め込むので、類似度は「元どうし」と「反転どうし」の平均になる（3 位）
+- 推論での反転（aggregate = "mean+flip"）: 元の向きと反転の埋め込みをつなぎ、つないだベクトルで個体の
+  平均ベクトルを作って長さ 1 にそろえる。ギャラリーが 1 枚の個体では「元どうし」と「反転どうし」の
+  類似度の平均に等しい。2 枚以上では、向きごとに平均ベクトルを正規化してから平均する方式とは一致せず、
+  写真どうしのばらつきが小さい向き（平均ベクトルが長い向き）の重みが大きくなる
+- 監査: 反転を加えた後の、実際に学習へ渡す行・ラベル・個体数・更新回数も記録し、学習前に照合する
 """
 
 from __future__ import annotations
 
 import argparse
 import tomllib
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -29,8 +32,16 @@ import experiment
 import numpy as np
 from data import load_dataset
 from experiment import DEFAULT_PLAN, SOURCE_FILES, Evaluation, PlanBundle, load_plan
-from models import CommonConfig, Embedder, FoldInputs, RecipeConfig, embed, fit
-from pipeline import FoldPrediction, rank_fold
+from models import CommonConfig, Embedder, FoldInputs, RecipeConfig, embed, fit, total_steps
+from pipeline import (
+    FoldPrediction,
+    check_fold_inputs,
+    check_query_row_local,
+    check_train_state_validation_independent,
+    fingerprint,
+    prepare_fold,
+    rank_fold,
+)
 from split import Fold
 
 from kumite.quality_gates import SelectionPlan
@@ -123,6 +134,99 @@ def double_ids(inputs: FoldInputs, n_images: int, n_ids: int) -> FoldInputs:
     )
 
 
+def flips(recipe: RecipeConfig) -> bool:
+    return isinstance(recipe, P6Recipe) and recipe.flip_ids
+
+
+def training_setup(
+    inputs: FoldInputs, n_images: int, recipe: RecipeConfig, common: CommonConfig, n_ids: int
+) -> tuple[FoldInputs, CommonConfig, int]:
+    """レシピの指定を反映した、実際に学習へ渡す入力・設定・個体数。監査と学習の両方が使う。"""
+    if isinstance(recipe, P6Recipe) and recipe.margin is not None:
+        common = replace(common, margin=recipe.margin)
+    if flips(recipe):
+        if common.epochs % 2:
+            raise ValueError("更新回数をそろえるため、エポック数は偶数にします")
+        inputs, n_ids = double_ids(inputs, n_images, n_ids), 2 * n_ids
+        common = replace(common, epochs=common.epochs // 2)
+    return inputs, common, n_ids
+
+
+def setup_state(inputs: FoldInputs, common: CommonConfig, n_ids: int) -> dict[str, object]:
+    return {
+        **fingerprint(inputs),
+        "images": len(inputs.rows),
+        "n_ids": n_ids,
+        "epochs": common.epochs,
+        "steps": total_steps(len(inputs.rows), common),
+    }
+
+
+def check_effective_inputs(
+    label: np.ndarray, fold: Fold, recipe: RecipeConfig, inputs: FoldInputs
+) -> None:
+    """反転した行を元の行番号とラベルに戻し、元の向きと同じ検査を通すこと。"""
+    n = len(label)
+    if inputs.rows.min() < 0 or inputs.rows.max() >= 2 * n:
+        raise ValueError("学習の行番号が範囲外です")
+    turned = inputs.rows >= n
+    original = FoldInputs(inputs.rows[~turned], inputs.label[~turned], inputs.new_rows)
+    check_fold_inputs(label, fold, recipe, original)
+    if not flips(recipe):
+        if turned.any():
+            raise ValueError("反転を使わないレシピに、反転した画像が入っています")
+        return
+    back = FoldInputs(inputs.rows[turned] - n, inputs.label[turned] - fold.n_ids, inputs.new_rows)
+    check_fold_inputs(label, fold, recipe, back)
+    if not np.array_equal(np.sort(back.rows), np.sort(original.rows)):
+        raise ValueError("元の向きと反転で、学習に使う画像が一致しません")
+
+
+Setup = Callable[
+    [FoldInputs, int, RecipeConfig, CommonConfig, int], tuple[FoldInputs, CommonConfig, int]
+]
+
+
+def effective_state(
+    label: np.ndarray,
+    folds: Sequence[Fold],
+    recipe: RecipeConfig,
+    common: CommonConfig,
+    setup: Setup = training_setup,
+) -> dict[str, dict[str, object]]:
+    """反転などを反映した後の学習入力の記録。クエリのラベルを壊しても変わらないことも確かめる。"""
+
+    def state(labels: np.ndarray, fold: Fold) -> tuple[FoldInputs, dict[str, object]]:
+        base = prepare_fold(labels, fold, recipe)
+        inputs, used, n_ids = setup(base, len(labels), recipe, common, fold.n_ids)
+        return inputs, setup_state(inputs, used, n_ids)
+
+    out: dict[str, dict[str, object]] = {}
+    for k, fold in enumerate(folds):
+        inputs, found = state(label, fold)
+        check_effective_inputs(label, fold, recipe, inputs)
+        for rows in (fold.inner, fold.query):
+            broken = label.copy()
+            broken[rows] = (broken[rows] + 1) % (fold.n_ids + 1)
+            if state(broken, fold)[1] != found:
+                raise ValueError(f"fold {k}: 反転後の学習入力がクエリのラベルに依存しています")
+        out[f"fold{k}"] = found
+    return out
+
+
+def check_train_state_p6(
+    label: np.ndarray, folds: Sequence[Fold], recipe: RecipeConfig
+) -> dict[str, object]:
+    """元の検査に、モデルを学習したレシピ（親があれば親）の、実際の学習入力を足す。"""
+    bundle = load_p6_plan(experiment.COMPETITION_DIR)
+    trained = bundle.trained(recipe)
+    return {
+        **check_train_state_validation_independent(label, folds, recipe),
+        "trained_by": trained.name,
+        "effective": effective_state(label, folds, trained, bundle.common),
+    }
+
+
 def fit_p6(
     inputs: FoldInputs,
     images: np.ndarray,
@@ -135,20 +239,15 @@ def fit_p6(
     max_steps: int | None = None,
 ) -> tuple[Embedder, dict[str, object]]:
     assert isinstance(recipe, P6Recipe)
-    if recipe.margin is not None:
-        common = replace(common, margin=recipe.margin)
+    inputs, common, n_ids = training_setup(inputs, len(images), recipe, common, n_ids)
     if recipe.flip_ids:
-        if common.epochs % 2:
-            raise ValueError("更新回数をそろえるため、エポック数は偶数にします")
-        inputs = double_ids(inputs, len(images), n_ids)
-        images, n_ids = mirrored(images), 2 * n_ids
-        common = replace(common, epochs=common.epochs // 2)
-    return fit(inputs, images, root, recipe, common, n_ids, seed, log_prefix, max_steps)
+        images = mirrored(images)
+    model, info = fit(inputs, images, root, recipe, common, n_ids, seed, log_prefix, max_steps)
+    return model, {**info, "effective_inputs": setup_state(inputs, common, n_ids)}
 
 
-def embed_both(model: Embedder, images: np.ndarray) -> np.ndarray:
+def embed_both(model: Embedder, images: np.ndarray, rows: np.ndarray) -> np.ndarray:
     """元の向きと反転の埋め込みをつないだ、長さ 1 のベクトル。"""
-    rows = np.arange(len(images))
     parts = [embed(model, images, rows), embed(model, mirrored(images), rows + len(images))]
     return np.concatenate(parts, axis=1) / np.float32(np.sqrt(2))
 
@@ -159,8 +258,18 @@ def predict_fold_p6(model: Embedder, ev: Evaluation, fold: Fold, aggregate: str)
     if how == aggregate:
         vectors, test = (embed(model, x, np.arange(len(x))) for x in (data.train, data.test))
     else:
-        vectors, test = (embed_both(model, x) for x in (data.train, data.test))
+        vectors, test = (embed_both(model, x, np.arange(len(x))) for x in (data.train, data.test))
     return rank_fold(vectors, test, data.label, fold, how)
+
+
+def check_query_row_local_p6(
+    model: Embedder, images: np.ndarray, rows: np.ndarray
+) -> dict[str, object]:
+    """元の向きだけの推論と、反転も使う推論の両方で、行ごとの独立を確かめる。"""
+    return {
+        **check_query_row_local(model, images, rows),
+        "both_directions": check_query_row_local(model, images, rows, embed_both),
+    }
 
 
 @contextmanager
@@ -171,7 +280,10 @@ def entry() -> Generator[None]:
         (experiment, "fit", fit_p6),
         (experiment, "predict_fold", predict_fold_p6),
         (experiment, "SOURCE_FILES", (*SOURCE_FILES, "src/p6.py", DEFAULT_PLAN)),
+        (experiment, "check_train_state_validation_independent", check_train_state_p6),
+        (experiment, "check_query_row_local", check_query_row_local_p6),
         (audit, "load_plan", load_p6_plan),
+        (audit, "check_train_state_validation_independent", check_train_state_p6),
     ]
     before = [(module, name, getattr(module, name)) for module, name, _ in changes]
     try:

@@ -26,7 +26,7 @@ tolerance = 0.003
 candidates = ["E00", "E01", "E04", "E03", "E02"]
 
 # 学習前の監査の記録。学習と export は、ここに記録したコード・設定・分割・学習入力と一致するときだけ動く
-audit = "analysis/p2-audit-r2.json"
+audit = "analysis/p2-audit-r3.json"
 
 [split]
 version = "open-set-matched-5f-s42-v2"

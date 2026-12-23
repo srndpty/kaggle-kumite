@@ -124,6 +124,30 @@ def test_identical_files_are_always_grouped() -> None:
     assert len(np.unique(photo_groups(nothing, label, 5, _sha(label)))) == 5
 
 
+def test_similar_pairs_without_any_candidate() -> None:
+    """候補が無いのは正常な入力。空の一覧を返し、そのままグループ分けに渡せる。"""
+    phash = np.array([0, 2**64 - 1], dtype=np.uint64)
+    for thumb in (
+        np.zeros((2, 4, 4), np.uint8),
+        np.random.default_rng(0).integers(0, 256, (2, 4, 4), dtype=np.uint8),
+    ):
+        pairs = similar_pairs(phash, thumb)
+        assert pairs.shape == (0, 4)
+        label = np.array([0, 1])
+        assert len(np.unique(photo_groups(pairs, label, 2, _sha(label)))) == 2
+
+
+def test_similar_pairs_when_only_some_blocks_have_candidates() -> None:
+    thumb = np.random.default_rng(0).integers(0, 256, (6, 4, 4), dtype=np.uint8)
+    thumb[3] = thumb[2]
+    phash = np.array([0, 0xFFFF, 0xFFFF0000, 0xFFFF0000, 2**48 - 2**32, 2**64 - 2**48], np.uint64)
+    whole = similar_pairs(phash, thumb)
+    assert whole[:, :2].tolist() == [[2, 3]] and whole[0, 2] == 0
+    assert whole[0, 3] == 1
+    for block in (1, 2, 4):  # 候補の無いブロックが前・後・両方にある
+        np.testing.assert_array_equal(similar_pairs(phash, thumb, block=block), whole)
+
+
 def test_verify_rejects_leaks(
     label: np.ndarray, group: np.ndarray, folds: tuple[Fold, ...]
 ) -> None:

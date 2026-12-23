@@ -72,7 +72,7 @@ def test_runs_select_and_export(
     monkeypatch.setattr(experiment, "COMPETITION_DIR", comp)
     ev = make_evaluation(data, load_plan(comp))
     dummy = float((data.label[ev.query_rows] == data.n_ids).mean())
-    doc = json.loads((comp / "analysis" / "p2-audit-r2.json").read_text(encoding="utf-8"))
+    doc = json.loads((comp / load_plan(comp).audit_file).read_text(encoding="utf-8"))
     assert doc["all_new_whale_map5"]["pooled"] == round(dummy, 5)
     assert max(runs.record(r).oof_score or 0 for r in RECIPES) > dummy + 0.1
     states = json.loads(runs.artifact_path("E01", "states.json").read_text(encoding="utf-8"))
@@ -171,7 +171,7 @@ def test_training_refuses_stale_audit(
     monkeypatch.setattr(experiment, "COMPETITION_DIR", comp)
     monkeypatch.setattr(experiment, "fit", _never)
     name = {"code": "src/split.py", "plan": "selection.toml"}.get(
-        target, "analysis/p2-audit-r2.json"
+        target, load_plan(comp).audit_file
     )
     path = comp / name
     original = path.read_bytes()

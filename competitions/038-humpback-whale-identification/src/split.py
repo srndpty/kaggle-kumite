@@ -54,7 +54,8 @@ def similar_pairs(phash: np.ndarray, thumb: np.ndarray, block: int = 2048) -> np
         keep = i + start < j
         i, j = i[keep], j[keep]
         corr = np.einsum("ij,ij->i", flat[i + start], flat[j])
-        corr[(thumb[i + start] == thumb[j]).reshape(len(i), -1).all(axis=1)] = 1
+        # 候補が 0 件のブロックもある。reshape(0, -1) は決まらないので、軸を指定してまとめる
+        corr[(thumb[i + start] == thumb[j]).all(axis=tuple(range(1, thumb.ndim)))] = 1
         near = corr >= BURST[1]
         found.append(np.stack([i + start, j, distance[i, j], corr], axis=1)[near])
     return np.concatenate(found)

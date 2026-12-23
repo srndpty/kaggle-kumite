@@ -1,0 +1,64 @@
+# #038 P6 の事前計画。P4 の選定（E04）と P5 の調査の後、P6 の学習を始める前に固定する。
+#
+# 分割と共通設定は selection.toml をそのまま使う。比較の基準は P4 の勝者 E04 と同じ構成の P00。
+# 選定の指標と規則は P4 と同じ（pooled の MAP@5。差が tolerance 以下なら、順で前の候補を採る）。
+#
+# 着眼点と出所:
+#   左右反転を別の個体として学習する … 1 位・2 位・3 位の公開コード
+#   推論でも反転を使う               … 3 位の公開コード（1 位も使用。二次資料で確認）
+#   ArcFace の余白を 0.5 にする      … 2 位・3 位の公開コード（どちらも s は 64〜65。ここでは s を変えない）
+#
+# 比較（1 点だけ変える）と、学習前に書いた予想:
+#   P04 vs P00: 反転した画像を「同じ個体」として加える（E03 のモデル） → 小さく改善（P4 の H3 と同じ向き）
+#   P01 vs P00: 反転した画像を「別の個体」として加える → 改善。写真の少ない個体で大きい
+#   P01 vs P04: 反転画像のラベルの付け方だけの違い → P01 が良い（模様は左右非対称）
+#   P03 vs P00: 学習はそのまま、推論だけ反転を使う → 小さく改善
+#   P02 vs P01: 反転も学習したモデルで、推論にも反転を使う → 改善。P03 vs P00 より大きい
+#   P05 vs P00: 余白 0.3 → 0.5 → 小さく改善
+# P01 と P05 の組み合わせは、計算時間の都合で行わない。
+
+tolerance = 0.003
+candidates = ["P00", "P05", "P04", "P03", "P01", "P02"]
+audit = "analysis/p6-audit.json"
+
+[recipes.P00]
+description = "P6 の基準: P4 の勝者 E04 と同じ構成（E01 のモデル、個体の平均ベクトル）"
+changed_one_thing = "なし（E04 と同じ）"
+loss = "arcface"
+aggregate = "mean"
+parent = "E01"
+
+[recipes.P01]
+description = "左右反転した画像を別の個体として学習すると、見分ける手掛かりが増えて改善する"
+changed_one_thing = "学習データ（反転画像を別の個体として加える。更新回数は同じ）"
+loss = "arcface"
+aggregate = "mean"
+flip_ids = true
+
+[recipes.P02]
+description = "反転も学習したモデルでは、推論で両方の向きを使うとさらに改善する"
+changed_one_thing = "推論（P01 に、反転どうしの類似度の平均を加える。再学習しない）"
+loss = "arcface"
+aggregate = "mean+flip"
+parent = "P01"
+
+[recipes.P03]
+description = "反転を学習していないモデルでも、推論で両方の向きを使うと小さく改善する"
+changed_one_thing = "推論（P00 に、反転どうしの類似度の平均を加える。再学習しない）"
+loss = "arcface"
+aggregate = "mean+flip"
+parent = "E01"
+
+[recipes.P04]
+description = "反転画像を同じ個体として学習した場合（E03 のモデル）は、別の個体とする P01 に劣る"
+changed_one_thing = "学習データ（反転画像を同じ個体として加える。E03 のモデル）"
+loss = "arcface"
+aggregate = "mean"
+parent = "E03"
+
+[recipes.P05]
+description = "ArcFace の余白を上位解法と同じ 0.5 にすると、小さく改善する"
+changed_one_thing = "ArcFace の余白（0.3 → 0.5）"
+loss = "arcface"
+aggregate = "mean"
+margin = 0.5

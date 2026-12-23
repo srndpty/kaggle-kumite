@@ -25,7 +25,11 @@
 
 #099 のパピルス断片では、中央9枚の2D U-Net に左右反転 TTA の確率平均を加えると断片等重み F0.5 は 0.007416 → 0.006910 だった。対照と追加候補は同じ学習設定・seedで別々に学習した。検証は断片単位の2-fold、閾値0.5、学習時反転なし。
 
+#038 のクジラの個体識別（尾びれの模様は左右非対称）では、ラベルを変えない学習時反転は MAP@5 +0.00499 と小さい改善にとどまった。同じ画像を別の個体として学習すると +0.04034 で、反転の扱い方の差のほうがずっと大きい（[K106](K106-mirrored-image-as-new-identity.md)）。
+
 ## 適用条件
+
+左右を入れ替えると別の対象になる課題では、このカードの反転ではなく K106 の扱いを先に試す。
 
 101×101 の地震画像による塩領域の二値セグメンテーション。学習時は画像と正解マスクを同時に反転し、推論時は予測を元の向きに戻してから合成する。
 
@@ -49,3 +53,4 @@
 | [#077 Sartorius](../competitions/077-sartorius-cell-instance-segmentation/report.md) | E00 → E02 | 学習時反転で OOF AP −0.00329 |
 | [#078 HuBMAP + HPA](../competitions/078-hubmap-organ-segmentation/report.md) | P6A (同一 checkpoint 診断) / P6B | 学習時 D4 拡張共通下で推論時 4-way geometric TTA 追加により OOF Dice 0.73079 → 0.73684（+0.00605、cluster 95% CI `[+0.00203, +0.01048]`） |
 | [#099 Vesuvius](../competitions/099-vesuvius-challenge-ink-detection/report.md) | E01-p6 → E04-p6 | 断片等重み F0.5 0.007416 → 0.006910。保存 OOF の再集計は [分析マニフェスト](../competitions/099-vesuvius-challenge-ink-detection/analysis-manifest.json) |
+| [#038 Humpback Whale](../competitions/038-humpback-whale-identification/report.md) | P00 → P04、P00 → P03 | 学習時反転（同じ個体）で MAP@5 +0.00499、推論時反転で +0.00568 |

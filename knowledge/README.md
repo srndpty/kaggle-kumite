@@ -108,7 +108,7 @@
 | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
 | [K072](K072-retrieved-evidence-and-answer-ranking.md) | 仮説 | #057 では BM25 の教科書本文1件で OOF MAP@3 が0.56667から0.49792に低下。正答固有語の一致だけでは改善を判断できなかった |
 | [K073](K073-frozen-nll-across-prompts.md) | 仮説 | #056 の課題分割では、凍結 distilgpt2 の平均 NLL が文字 3–5 gram より OOF AUC +0.05058。ただし Late Private は NLL 0.49414、文字 n-gram 0.63741 で順位が逆転した |
-| [K074](K074-open-set-query-mix.md) | 仮説 | #081 の個体分割はクエリの未知が 0.905、テストは約 0.11〜0.14。内側分割の閾値は格子の上限に張り付き、1 位の割合規則は結合 CV 17.7 倍・Late Private +0.0160 |
+| [K074](K074-open-set-query-mix.md) | 条件付き | #081 は未知割合が CV 0.905・テスト約 0.11〜0.14 で選定が崩れた。割合を合わせた #038 では、ずれた割合で決めた閾値は MAP@5 −0.043 だが、候補の順位はほぼ同じ |
 | [K075](K075-crop-before-frozen-embedding.md) | 仮説 | #081 で全身 bbox で切り出してから凍結 ResNet-18 で埋め込むと、既知 MAP 0.1189 → 0.1265、Late Private 0.04969 → 0.06201 |
 | [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で同一 MLP の損失を MSE（`E04D` 1.401888）→ 行単位 MRRMSE（`E04` 1.167209）に変えると −0.2347（95% CI `[-0.2590, -0.2098]`）、Late Private 0.885（ダミー 0.902 改善） |
 | [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |
@@ -137,3 +137,7 @@
 | [K102](K102-stroke-order-as-image-channels.md) | 仮説 | #039 の線画で、描き順を画像のチャネルに入れると MAP@3 +0.0109・+0.0106（件数の違う 2 条件） |
 | [K103](K103-learned-rasterization-of-strokes.md) | 仮説 | #039 で、点の特徴を学習してから格子に置くと、手作りの描画より MAP@3 +0.0028。学習時間は約 1.9 倍 |
 | [K104](K104-balance-top1-counts-on-test.md) | 仮説 | #039 で test の 1 位候補のクラス件数をそろえると Late Private +0.0087。均等な検証では −0.0011 と逆向きで、分布の仮定が外れると −0.045 |
+| [K105](K105-arcface-for-few-shot-identities.md) | 仮説 | #038 で softmax → ArcFace は MAP@5 +0.132、余白 0.3 → 0.5 はさらに +0.031 |
+| [K106](K106-mirrored-image-as-new-identity.md) | 仮説 | #038 の尾びれで、反転画像を同じ個体として学習すると +0.005、別の個体なら +0.040。推論でも平均するとさらに +0.022 |
+| [K107](K107-identity-mean-embedding.md) | 仮説 | #038 で最大類似度を個体の平均ベクトルに変えると MAP@5 +0.005。写真 1 枚の個体で +0.030、5 枚以上では −0.003 |
+| [K108](K108-unknown-threshold-depends-on-gallery-size.md) | 仮説 | #038 でギャラリーを 5,004 → 11,738 枚に増やすと、未知の最良の閾値が 0.474 → 0.500 に上がる。枚数の違う閾値を使うと最大 −0.007 |

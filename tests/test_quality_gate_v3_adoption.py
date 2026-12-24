@@ -161,7 +161,9 @@ def _init_repo(repo: Path) -> None:
 
 
 def _scaffold(tmp_path: Path) -> Path:
-    return create_competition_dir(_COMPETITION, tmp_path / "comps", TEMPLATE_DIR)
+    return create_competition_dir(
+        _COMPETITION, tmp_path / "comps", TEMPLATE_DIR, tmp_path / "storage"
+    )
 
 
 def _confirm_tabular(marker: Path, *, postprocess: bool = False) -> None:

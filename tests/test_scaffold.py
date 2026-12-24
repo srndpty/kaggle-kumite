@@ -7,14 +7,20 @@ from kumite.contracts import parse_gate_policy_bytes
 from kumite.paths import CATALOG_CSV, TEMPLATE_DIR
 from kumite.runs import QUALITY_GATE_MARKER
 from kumite.scaffold import create_competition_dir
+from kumite.storage import placement_of
 
 
 def test_create_competition_dir_renders_templates(tmp_path: Path) -> None:
     competition = find_competition(load_catalog(CATALOG_CSV), 1)
+    storage = tmp_path / "storage"
 
-    target = create_competition_dir(competition, tmp_path, TEMPLATE_DIR)
+    target = create_competition_dir(competition, tmp_path / "competitions", TEMPLATE_DIR, storage)
 
-    assert target == tmp_path / competition.dir_name
+    assert target == tmp_path / "competitions" / competition.dir_name
+    # data と outputs は退避先に実体を持ち、コンペ側はリンク。
+    for kind in ("data", "outputs"):
+        assert placement_of(target / kind) == "link"
+        assert (storage / competition.dir_name / kind).is_dir()
     readme = (target / "README.md").read_text(encoding="utf-8")
     assert competition.title in readme
     assert competition.url in readme
@@ -32,7 +38,9 @@ def test_create_competition_dir_renders_templates(tmp_path: Path) -> None:
 
 def test_create_competition_dir_refuses_to_overwrite(tmp_path: Path) -> None:
     competition = find_competition(load_catalog(CATALOG_CSV), 1)
-    create_competition_dir(competition, tmp_path, TEMPLATE_DIR)
+    competitions = tmp_path / "competitions"
+    storage = tmp_path / "storage"
+    create_competition_dir(competition, competitions, TEMPLATE_DIR, storage)
 
     with pytest.raises(FileExistsError):
-        create_competition_dir(competition, tmp_path, TEMPLATE_DIR)
+        create_competition_dir(competition, competitions, TEMPLATE_DIR, storage)

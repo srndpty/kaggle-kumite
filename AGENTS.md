@@ -32,6 +32,10 @@ Kaggle 100本ノック: 終了済みの賞金付きコンペ100題を解き、�
 - `dev format` / `dev lint` / `dev test` / `dev clean`
 - `dev list` / `dev new <番号>` / `dev download <番号>`
 - `dev submit <番号> <ファイル> -m <メッセージ>` / `dev submissions <番号>` / `dev compare <番号> <基準> <run_id...>` / `dev orphans <番号> [--delete]`
+- `dev storage status [--size]` / `dev storage relocate <番号...>` — `data` / `outputs` の実体は
+  退避先ドライブ（既定 `D:\KaggleKumiteStorage`、`KUMITE_STORAGE_ROOT` で変更可）に置き、
+  コンペのディレクトリからはリンクで参照する。`dev new` が張るので通常は意識しなくてよい。
+  作業ドライブに実体が残っていたら `relocate` で移す（`status` の「実体」が 0 件であること）
 
 Python は uv で管理する（`uv run ...`、依存追加は `uv add --group <group> ...`）。
 ML 依存は dependency group（`tabular` など）に分ける。既定グループ（`dev` + `tabular` + `vision` + `nlp` + `audio`）は CI でも入れる。torch は Windows では CUDA 版、Linux（CI）では CPU 版（`pyproject.toml` の `tool.uv.sources`）。

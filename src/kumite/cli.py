@@ -11,6 +11,7 @@ from kumite.kaggle_data import download_data, show_submissions, submit
 from kumite.paths import CATALOG_CSV, COMPETITIONS_DIR, TEMPLATE_DIR
 from kumite.runs import RunStore
 from kumite.scaffold import create_competition_dir
+from kumite.storage import RELOCATABLE, Kind, relocate, storage_root, survey, tree_size
 
 
 def _list() -> int:
@@ -25,8 +26,9 @@ def _list() -> int:
 
 def _new(number: int) -> int:
     competition = find_competition(load_catalog(CATALOG_CSV), number)
-    target = create_competition_dir(competition, COMPETITIONS_DIR, TEMPLATE_DIR)
+    target = create_competition_dir(competition, COMPETITIONS_DIR, TEMPLATE_DIR, storage_root())
     print(f"作成しました: {target}")
+    print(f"data / outputs の実体: {storage_root() / competition.dir_name}")
     return 0
 
 
@@ -91,6 +93,39 @@ def _orphans(number: int, delete: bool) -> int:
     return 0
 
 
+def _storage_status(show_size: bool) -> int:
+    root = storage_root()
+    print(f"退避先: {root}")
+    counts: dict[str, int] = {"link": 0, "real": 0, "missing": 0}
+    total_real = 0
+    for placed in survey(COMPETITIONS_DIR):
+        counts[placed.placement] += 1
+        if placed.placement == "link":
+            continue
+        line = f"  {placed.dir_name} / {placed.kind}: {placed.placement}"
+        if placed.placement == "real" and show_size:
+            size, n_files = tree_size(COMPETITIONS_DIR / placed.dir_name / placed.kind)
+            total_real += size
+            line += f"  {size / 1e9:.2f} GB  {n_files} ファイル"
+        print(line)
+    print(f"リンク {counts['link']} / 実体 {counts['real']} / 無し {counts['missing']}")
+    if show_size and counts["real"]:
+        print(f"実体の合計: {total_real / 1e9:.2f} GB")
+    return 0
+
+
+def _storage_relocate(numbers: list[int], kinds: list[Kind]) -> int:
+    catalog = load_catalog(CATALOG_CSV)
+    root = storage_root()
+    for number in numbers:
+        competition = find_competition(catalog, number)
+        directory = COMPETITIONS_DIR / competition.dir_name
+        for kind in kinds:
+            placed = relocate(directory, kind, root)
+            print(f"{competition.dir_name} / {kind} -> {placed.link_target}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kumite", description="Kaggle 100本ノックの補助コマンド")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -112,11 +147,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     compare_parser.add_argument("number", type=int, help="カタログ番号")
     compare_parser.add_argument("base", help="基準の run_id")
     compare_parser.add_argument("run_ids", nargs="+", help="比較する run_id")
+    storage_parser = sub.add_parser("storage", help="data / outputs の退避先への移動と所在の確認")
+    storage_sub = storage_parser.add_subparsers(dest="storage_command", required=True)
+    status_parser = storage_sub.add_parser("status", help="全コンペの data / outputs の所在")
+    status_parser.add_argument("--size", action="store_true", help="実体のサイズも測る（遅い）")
+    relocate_parser = storage_sub.add_parser("relocate", help="退避先へ移して symlink を張る")
+    relocate_parser.add_argument("numbers", type=int, nargs="+", help="カタログ番号")
+    relocate_parser.add_argument(
+        "--kind", choices=(*RELOCATABLE, "both"), default="both", help="移す対象"
+    )
 
     args = parser.parse_args(argv)
     command: str = args.command
     if command == "list":
         return _list()
+    if command == "storage":
+        if args.storage_command == "status":
+            show_size: bool = args.size
+            return _storage_status(show_size)
+        kind: str = args.kind
+        kinds: list[Kind] = [k for k in RELOCATABLE if kind in (k, "both")]
+        numbers: list[int] = args.numbers
+        return _storage_relocate(numbers, kinds)
     number: int = args.number
     match command:
         case "new":

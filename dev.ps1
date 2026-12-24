@@ -76,6 +76,7 @@ $commands = [ordered]@{
     compare  = @{ Description = "同じ fold どうしで比較: dev compare <番号> <基準> <run_id...>"; Action = { Invoke-Kumite compare @rest } }
     orphans  = @{ Description = "ログにない run の残骸: dev orphans <番号> [--delete]"; Action = { Invoke-Kumite orphans @rest } }
     submissions = @{ Description = "提出履歴とスコア: dev submissions <番号>"; Action = { Invoke-Kumite submissions @rest } }
+    storage  = @{ Description = "data / outputs の退避先への移動: dev storage status [--size] | relocate <番号...>"; Action = { Invoke-Kumite storage @rest } }
 }
 
 function Show-Help {

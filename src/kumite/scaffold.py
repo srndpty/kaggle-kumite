@@ -5,14 +5,14 @@ from pathlib import Path
 from string import Template
 
 from kumite.catalog import Competition
+from kumite.storage import RELOCATABLE, relocate
 
 # 中身は空だが、最初から存在してほしいディレクトリ。
 TRACKED_DIRS = ("src", "notebooks")
-UNTRACKED_DIRS = ("data", "outputs")
 
 
 def create_competition_dir(
-    competition: Competition, competitions_dir: Path, template_dir: Path
+    competition: Competition, competitions_dir: Path, template_dir: Path, storage_root: Path
 ) -> Path:
     target = competitions_dir / competition.dir_name
     if target.exists():
@@ -28,6 +28,7 @@ def create_competition_dir(
     for name in TRACKED_DIRS:
         (target / name).mkdir()
         (target / name / ".gitkeep").touch()
-    for name in UNTRACKED_DIRS:
-        (target / name).mkdir()
+    # data と outputs は git 管理外で大きいので、最初から退避先に実体を置く。
+    for kind in RELOCATABLE:
+        relocate(target, kind, storage_root)
     return target

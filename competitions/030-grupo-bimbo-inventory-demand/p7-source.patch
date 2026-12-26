@@ -1,0 +1,260 @@
+diff --git a/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py b/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
+index 1e503c5..b1bd3b9 100644
+--- a/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
++++ b/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
+@@ -3,7 +3,8 @@
+ import argparse
+ import gc
+ import time
+-from dataclasses import asdict, replace
++from collections.abc import Callable
++from dataclasses import replace
+ from pathlib import Path
+ from typing import Any
+ 
+@@ -21,7 +22,7 @@ from design import (
+     read_rows,
+     split_hash,
+ )
+-from features import ExtraFeature, HistoryTrace, features, training_block
++from features import features, training_block
+ from protocol import PLAN, assess_oof, rmsle, source_spec, verify_inputs
+ 
+ from kumite.checks import validate_regression
+@@ -95,24 +96,12 @@ def check_rows(
+     return idx
+ 
+ 
+-def check_trace(
+-    blocks: list[HistoryTrace], origins: tuple[int, ...], *, inner: bool, uses_history: bool
+-) -> dict[str, object]:
+-    """外側起点ごとの期待範囲と順番を検査する。末尾の内側起点だけは1週分。"""
+-    expected = [
+-        (cut, min(cut + 2, outer) if inner else outer + 2)
+-        for outer in origins
+-        for cut in (range(3, outer) if inner else (outer,))
+-    ]
+-    if not expected or len(blocks) != len(expected):
+-        raise ValueError("履歴ブロック数が不一致")
+-    for block, (cut, end) in zip(blocks, expected, strict=True):
+-        block.validate()
+-        if block.origin != cut or (block.query_min_week, block.query_max_week) != (cut + 1, end):
+-            raise ValueError("履歴の起点または予測週が不一致")
+-        if (block.history_rows > 0) != uses_history:
+-            raise ValueError("履歴の使用有無が不一致")
+-    return {"blocks": [asdict(t) for t in blocks]}
++def check_trace(trace: list[tuple[int, int, int, int]]) -> dict[str, object]:
++    if not trace or any(
++        not (last <= origin < first <= end <= origin + 2) for last, origin, first, end in trace
++    ):
++        raise ValueError("履歴に予測期間が混入")
++    return {"blocks": [list(t) for t in trace]}
+ 
+ 
+ def predict(
+@@ -122,16 +111,15 @@ def predict(
+     rec: CheckRecorder,
+     *,
+     export: bool = False,
+-    extra: ExtraFeature | None = None,
++    extra: Callable[..., pl.DataFrame] | None = None,
+ ) -> np.ndarray:
+     weeks = rows[WEEK].to_numpy()
+     origins = (TEST_ORIGIN,) if export else ORIGINS
+     result = np.full(len(test) if export else len(rows), np.nan)
+-    inner: list[HistoryTrace] = []
+-    outer: list[HistoryTrace] = []
++    inner: list[tuple[int, int, int, int]] = []
++    outer: list[tuple[int, int, int, int]] = []
+     columns = cfg["columns"]
+     flags = {"pair": "last_demand" in columns, "product": "product_mean_log" in columns}
+-    uses_history = any(flags.values()) or extra is not None
+     indexed = []
+     for origin in origins:
+         print("起点", origin, "開始", flush=True)
+@@ -141,19 +129,20 @@ def predict(
+         matrix = np.empty((n, len(columns)), dtype=cfg["dtype"], order="F")
+         labels = np.empty(n, dtype=np.float64)
+         pos = 0
+-        fold_blocks: list[HistoryTrace] = []
+         for cut in range(3, origin):
+             block = past.filter(pl.col(WEEK) <= min(origin, cut + 2))
+-            x, y, trace = training_block(block, origin, cut, **flags, extra=extra)
+-            fold_blocks.append(trace)
++            x, y = training_block(block, origin, cut, **flags)
++            if extra is not None:
++                x = extra(x, block.filter(pl.col(WEEK) <= cut), cut)
++            hz = x["horizon"].to_numpy()
++            latest = int(block[WEEK].filter(block[WEEK] <= cut).to_numpy().max())
++            inner.append((latest, cut, cut + int(hz.min()), cut + int(hz.max())))
+             end = pos + len(y)
+             for j, name in enumerate(columns):
+                 matrix[pos:end, j] = x[name].to_numpy()
+             labels[pos:end] = np.log1p(y.to_numpy().astype(np.float64))
+             pos = end
+-            del x, y, block
+-        check_trace(fold_blocks, (origin,), inner=True, uses_history=uses_history)
+-        inner.extend(fold_blocks)
++            del x, y, block, hz
+         if pos != n:
+             raise ValueError("学習例数が不一致")
+         print("学習", n, "行", round(peak_mb()), "MiB", flush=True)
+@@ -175,10 +164,19 @@ def predict(
+             if export
+             else np.flatnonzero((weeks > origin) & (weeks <= origin + 2))
+         )
+-        x, trace = features(past, query, origin, **flags, extra=extra)
+-        outer.append(trace)
++        x = features(past, query, origin, **flags)
++        if extra is not None:
++            x = extra(x, past, origin)
+         idx = check_rows(query, x, origin, expected)
+         indexed.append(len(idx))
++        outer.append(
++            (
++                int(past[WEEK].to_numpy().max()),
++                origin,
++                int(query[WEEK].to_numpy().min()),
++                int(query[WEEK].to_numpy().max()),
++            )
++        )
+         raw = np.asarray(
+             model.predict(x.select(columns).to_numpy(), num_threads=cfg["params"]["num_threads"])
+         )
+@@ -205,14 +203,8 @@ def predict(
+         validate_regression(result[valid], len(values), lower=0)
+ 
+     for name, check in (
+-        (
+-            "inner_history_precedes_origin",
+-            lambda: check_trace(inner, origins, inner=True, uses_history=uses_history),
+-        ),
+-        (
+-            "frozen_two_week_origin",
+-            lambda: check_trace(outer, origins, inner=False, uses_history=uses_history),
+-        ),
++        ("inner_history_precedes_origin", lambda: check_trace(inner)),
++        ("frozen_two_week_origin", lambda: check_trace(outer)),
+         ("prediction_row_identity", coverage),
+         ("raw_log_prediction_finite", raw_check),
+         ("pre_postprocess", transform),
+@@ -235,7 +227,7 @@ def run(
+     *,
+     plan: SelectionPlan = PLAN,
+     seed: int = 42,
+-    extra: ExtraFeature | None = None,
++    extra: Callable[..., pl.DataFrame] | None = None,
+     files: tuple[str, ...] = (),
+ ) -> None:
+     start = time.perf_counter()
+diff --git a/competitions/030-grupo-bimbo-inventory-demand/src/features.py b/competitions/030-grupo-bimbo-inventory-demand/src/features.py
+index 77f19e4..1be7ff5 100644
+--- a/competitions/030-grupo-bimbo-inventory-demand/src/features.py
++++ b/competitions/030-grupo-bimbo-inventory-demand/src/features.py
+@@ -1,63 +1,30 @@
+ """学習例と外側検証・提出で共用する起点固定の履歴集計。"""
+ 
+-from collections.abc import Callable
+-from dataclasses import dataclass
+-
+ import polars as pl
+ from design import KEYS, PAIR, TARGET, WEEK
+ 
+-ExtraFeature = Callable[[pl.DataFrame, pl.DataFrame, int], pl.DataFrame]
+-
+-
+-@dataclass(frozen=True)
+-class HistoryTrace:
+-    origin: int
+-    history_max_week: int | None
+-    history_rows: int
+-    query_min_week: int
+-    query_max_week: int
+-
+-    def validate(self) -> None:
+-        if self.history_rows == 0:
+-            if self.history_max_week is not None:
+-                raise ValueError("空履歴の最大週が不正")
+-        elif self.history_max_week is None or self.history_max_week > self.origin:
+-            raise ValueError("履歴に予測期間が混入")
+-        if not self.origin < self.query_min_week <= self.query_max_week <= self.origin + 2:
+-            raise ValueError("予測週が範囲外")
+-
+ 
+ def features(
+-    hist: pl.DataFrame,
+-    query: pl.DataFrame,
+-    origin: int,
+-    *,
+-    pair: bool,
+-    product: bool,
+-    extra: ExtraFeature | None = None,
+-) -> tuple[pl.DataFrame, HistoryTrace]:
+-    """履歴は呼び出し側で切り出す。ここで再抽出すると境界違反を隠してしまう。"""
+-    if query.is_empty() or query[WEEK].null_count():
++    train: pl.DataFrame, query: pl.DataFrame, origin: int, *, pair: bool, product: bool
++) -> pl.DataFrame:
++    """query は予測対象の行だけを渡す。週・ID 以外は使わない。"""
++    if (
++        query.is_empty()
++        or query[WEEK].null_count()
++        or not query[WEEK].is_in([origin + 1, origin + 2]).all()
++    ):
+         raise ValueError("予測週が範囲外")
+-    uses_history = pair or product or extra is not None
+-    if uses_history and (
++    out = query.select(*KEYS, (pl.col(WEEK) - origin).alias("horizon"))
++    if not (pair or product):
++        return out
++    hist = train.filter(pl.col(WEEK) <= origin).select(WEEK, *PAIR, TARGET)
++    if (
+         hist.is_empty()
+-        or hist[WEEK].null_count()
+         or hist[TARGET].null_count()
+         or not hist[TARGET].is_finite().all()
+         or (hist[TARGET] < 0).any()
+     ):
+-        raise ValueError("履歴の週または需要が不正")
+-    weeks = query[WEEK].to_numpy()
+-    trace = HistoryTrace(
+-        origin,
+-        int(hist[WEEK].to_numpy().max()) if uses_history else None,
+-        len(hist) if uses_history else 0,
+-        int(weeks.min()),
+-        int(weeks.max()),
+-    )
+-    trace.validate()
+-    out = query.select(*KEYS, (pl.col(WEEK) - origin).alias("horizon"))
++        raise ValueError("履歴の需要が不正")
+     if pair:
+         last = hist.group_by(PAIR).agg(
+             pl.col(TARGET).filter(pl.col(WEEK) == pl.col(WEEK).max()).mean().alias("last_demand")
+@@ -68,24 +35,15 @@ def features(
+             pl.col(TARGET).cast(pl.Float64).log1p().mean().alias("product_mean_log")
+         )
+         out = out.join(means, on=PAIR[1], how="left", validate="m:1", maintain_order="left")
+-    if extra is not None:
+-        out = extra(out, hist, origin)
+-    return out, trace
++    return out
+ 
+ 
+ def training_block(
+-    train: pl.DataFrame,
+-    outer_origin: int,
+-    origin: int,
+-    *,
+-    pair: bool,
+-    product: bool,
+-    extra: ExtraFeature | None = None,
+-) -> tuple[pl.DataFrame, pl.Series, HistoryTrace]:
++    train: pl.DataFrame, outer_origin: int, origin: int, *, pair: bool, product: bool
++) -> tuple[pl.DataFrame, pl.Series]:
+     """内側の各起点から外側学習期間内に収まる horizon だけ生成する。"""
+     if not 3 <= origin < outer_origin:
+         raise ValueError("内側起点が範囲外")
+     query = train.filter(pl.col(WEEK).is_between(origin + 1, min(origin + 2, outer_origin)))
+     past = train.filter(pl.col(WEEK) <= origin)
+-    x, trace = features(past, query, origin, pair=pair, product=product, extra=extra)
+-    return x, query[TARGET], trace
++    return features(past, query, origin, pair=pair, product=product), query[TARGET]

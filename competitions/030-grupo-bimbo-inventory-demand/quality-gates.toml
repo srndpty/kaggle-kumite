@@ -1,0 +1,24 @@
+version = 3
+
+[v3]
+task_family = "time_series"
+uses_external_assets = false
+uses_pretrained_model = false
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = [
+    "frozen_two_week_origin",
+    "inner_history_precedes_origin",
+    "prediction_row_identity",
+    "raw_log_prediction_finite",
+]
+
+[v3.not_applicable]
+external_assets = "公式の train・test・sample_submission 以外を使用しない"
+model_load = "事前学習重みを使用しない"
+derived_cache = "履歴集約を各起点で再計算し、派生データを永続化しない"
+execution_path_parity = "ローカルの同一経路で推論し CSV を提出する"

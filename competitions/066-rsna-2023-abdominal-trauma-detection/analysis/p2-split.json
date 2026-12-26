@@ -1,0 +1,116 @@
+{
+  "split_version": "mlskf_patient_v1",
+  "split_hash": "1c9c2df506fd613a6aa1cdbe957055218908cc771c0a05f9d68024b193da4662",
+  "assignment_hash": "86ca9248ea09f34f0a5ded5233683d5384343e5e8c7a57db1156c951740dd188",
+  "code_hash": "1ad9800ba18553550da2f6d64553bbb8c019abc37e0899a1dfabc80c68ab8c60",
+  "data_hash": "c05704e0058ff5fe57d34aeec438776e10d2bfddc8353ce06ee64134859d8f7e",
+  "code_files": [
+    "folds.py",
+    "targets.py",
+    "multilabel_folds.py"
+  ],
+  "data_files": [
+    "train_2024.csv",
+    "train_series_meta.csv"
+  ],
+  "n_splits": 5,
+  "seed": 42,
+  "unit": "patient_id",
+  "n_patients": 3147,
+  "n_series": 4711,
+  "folds": [
+    {
+      "fold": 0,
+      "n_patients": 629,
+      "n_series": 945,
+      "any_injury": 178,
+      "injury_counts": {
+        "bowel_injury": 14,
+        "extravasation_injury": 43,
+        "kidney_low": 28,
+        "kidney_high": 15,
+        "liver_low": 55,
+        "liver_high": 14,
+        "spleen_low": 42,
+        "spleen_high": 32
+      }
+    },
+    {
+      "fold": 1,
+      "n_patients": 629,
+      "n_series": 934,
+      "any_injury": 187,
+      "injury_counts": {
+        "bowel_injury": 14,
+        "extravasation_injury": 43,
+        "kidney_low": 28,
+        "kidney_high": 15,
+        "liver_low": 54,
+        "liver_high": 13,
+        "spleen_low": 42,
+        "spleen_high": 32
+      }
+    },
+    {
+      "fold": 2,
+      "n_patients": 629,
+      "n_series": 947,
+      "any_injury": 181,
+      "injury_counts": {
+        "bowel_injury": 14,
+        "extravasation_injury": 43,
+        "kidney_low": 28,
+        "kidney_high": 16,
+        "liver_low": 55,
+        "liver_high": 14,
+        "spleen_low": 42,
+        "spleen_high": 33
+      }
+    },
+    {
+      "fold": 3,
+      "n_patients": 630,
+      "n_series": 943,
+      "any_injury": 187,
+      "injury_counts": {
+        "bowel_injury": 15,
+        "extravasation_injury": 43,
+        "kidney_low": 28,
+        "kidney_high": 15,
+        "liver_low": 54,
+        "liver_high": 13,
+        "spleen_low": 42,
+        "spleen_high": 32
+      }
+    },
+    {
+      "fold": 4,
+      "n_patients": 630,
+      "n_series": 942,
+      "any_injury": 177,
+      "injury_counts": {
+        "bowel_injury": 14,
+        "extravasation_injury": 43,
+        "kidney_low": 29,
+        "kidney_high": 15,
+        "liver_low": 55,
+        "liver_high": 13,
+        "spleen_low": 42,
+        "spleen_high": 33
+      }
+    }
+  ],
+  "leak_checks": {
+    "patient_disjoint": true,
+    "series_disjoint": true,
+    "image_level_labels_match_series": true,
+    "n_image_label_patients": 269,
+    "image_label_patients_per_fold": {
+      "0": 52,
+      "1": 55,
+      "2": 56,
+      "3": 54,
+      "4": 52
+    }
+  }
+}

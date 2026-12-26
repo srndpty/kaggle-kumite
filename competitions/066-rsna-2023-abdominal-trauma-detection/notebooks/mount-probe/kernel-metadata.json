@@ -1,0 +1,13 @@
+{
+  "id": "shion5/kumite-rsna-abdomen-066-mount-probe",
+  "title": "Kumite RSNA Abdomen 066 Mount Probe",
+  "code_file": "submit.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": false,
+  "competition_sources": [
+    "rsna-2023-abdominal-trauma-detection"
+  ]
+}

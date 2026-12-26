@@ -111,3 +111,23 @@ def verify_local_imports(root: Path, declared: set[str], import_roots: tuple[str
                 relative = imported.relative_to(root).as_posix()
                 if relative not in declared:
                     raise ValueError(f"{name}: 未宣言のローカル import: {relative}")
+
+
+def kumite_source_files(repo: Path) -> tuple[str, ...]:
+    """`SourceSpec` で共通基盤（`src/kumite/*.py`）を追跡するための POSIX 相対パス一覧。
+
+    `verify_local_imports` は宣言されていないローカル import を拒否するので、
+    共通基盤を使う run は `src/kumite` 全体を宣言する必要がある。
+
+    #064・#065 は同じ内容を各自の `src/inputs.py` に持っている。そちらを呼び出しに
+    書き換えるとファイルのハッシュが変わり、公開済み解析 manifest の `code_files` に
+    記録された値と食い違って再監査契約が崩れるため、移行していない。
+    新しいコンペはこちらを使う（3 度目のコピーを作らない）。
+    """
+    kumite_dir = repo / "src" / "kumite"
+    if not kumite_dir.is_dir():
+        raise FileNotFoundError(f"共通基盤ディレクトリが見つかりません: {kumite_dir}")
+    files = tuple(sorted(path.relative_to(repo).as_posix() for path in kumite_dir.glob("*.py")))
+    if not files:
+        raise FileNotFoundError(f"共通基盤に Python ファイルがありません: {kumite_dir}")
+    return files

@@ -1,0 +1,45 @@
+{
+  "competition": "rsna-2023-abdominal-trauma-detection",
+  "kernel": "shion5/kumite-rsna-abdomen-066-p0",
+  "kernel_version": 4,
+  "submission_ref": 60375259,
+  "submitted_at": "2026-12-24",
+  "submission": "公式 sample_submission.csv をそのまま（2 値群 0.5 / 3 値群 1/3）",
+  "late_submission_available": true,
+  "scores": {
+    "public": 0.87399,
+    "private": 0.87681
+  },
+  "uniform_group_losses": {
+    "bowel": 0.6931471805599453,
+    "extravasation": 0.6931471805599453,
+    "kidney": 1.0986122886681098,
+    "liver": 1.0986122886681098,
+    "spleen": 1.0986122886681098
+  },
+  "theoretical_score_range": {
+    "min": 0.8479327225387308,
+    "max": 0.9634572526320548
+  },
+  "derived_any_injury": {
+    "usage": "diagnostic_only",
+    "note": "metric の定義からの導出であり観測値ではない。前提は提出が公式 sample そのままであること。隠しテストの正解ラベルを使った採点結果から復元した値なので、モデルの較正に使わない（診断専用。P7 の CV と Late の差の分析にだけ使う）。",
+    "uniform_prediction": 0.6666666666666666,
+    "public_loss": 0.5618087728757803,
+    "private_loss": 0.5787287728757802,
+    "public_rate": 0.3639677748185104,
+    "private_rate": 0.3333728859831444,
+    "train_rate": 0.28916428344455036
+  },
+  "notebook": {
+    "kernel_id": "shion5/kumite-rsna-abdomen-066-p0",
+    "enable_gpu": false,
+    "enable_internet": false,
+    "competition_sources": [
+      "rsna-2023-abdominal-trauma-detection"
+    ],
+    "notebook_sha256": "882dd60cb7a5fdef3d88a454bf75a6a31f7583e076df81c08635ed4f9708560d",
+    "generator_sha256": "dd8bd541c306f17cbacc8b3106e699bcd609ff2b3c88cfee4ee41bfc69605192",
+    "writes_sample_submission_unchanged": true
+  }
+}

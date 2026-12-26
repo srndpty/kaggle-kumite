@@ -1,0 +1,33 @@
+{
+  "competition": "rsna-2023-abdominal-trauma-detection",
+  "hash_origin": "local_observed",
+  "observed_at": "2026-12-24",
+  "note": "生データ 460.34 GB / 1,500,872 ファイルのうち、ローカルに置くのはラベル系 CSV のみ。deprecated_files/ の旧版は使わない。",
+  "files": {
+    "train_2024.csv": {
+      "bytes": 106686,
+      "sha256": "e39c5dc503d25fbed11feefd4a70c53067790ed398baa4702b2552aafd7a6b93"
+    },
+    "train_demographics_2024.csv": {
+      "bytes": 34615,
+      "sha256": "3578d7a4e8325019e8d34ff6d197ef39df492102ebfc0175c5b8d73e76a42a45"
+    },
+    "image_level_labels_2024.csv": {
+      "bytes": 463362,
+      "sha256": "e372df670d76667840d2765439a7d5867ad43030284adba7f684e842754ddfb1"
+    },
+    "train_series_meta.csv": {
+      "bytes": 92899,
+      "sha256": "c54547a89a6914c32a15434c888b463f16f21491901d79e54dd3c4f05108a706"
+    },
+    "test_series_meta.csv": {
+      "bytes": 138,
+      "sha256": "f03ea8b9f39c59b3eb432667c7794038b9c27c3437015d342a19f26c6d4d5429"
+    },
+    "sample_submission.csv": {
+      "bytes": 771,
+      "sha256": "0ee97e7bee76a61311d1437b7843853873dae7b698a59bfaa3255158899f68a5"
+    }
+  },
+  "total_bytes": 698471
+}

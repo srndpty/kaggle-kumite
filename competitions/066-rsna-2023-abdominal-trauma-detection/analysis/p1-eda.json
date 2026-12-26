@@ -1,0 +1,213 @@
+{
+  "labels": {
+    "n_patients": 3147,
+    "counts": {
+      "bowel": {
+        "healthy": 3076,
+        "injury": 71
+      },
+      "extravasation": {
+        "healthy": 2932,
+        "injury": 215
+      },
+      "kidney": {
+        "healthy": 2930,
+        "low": 141,
+        "high": 76
+      },
+      "liver": {
+        "healthy": 2807,
+        "low": 273,
+        "high": 67
+      },
+      "spleen": {
+        "healthy": 2775,
+        "low": 210,
+        "high": 162
+      }
+    },
+    "rates": {
+      "bowel": {
+        "healthy": 0.9774388306323483,
+        "injury": 0.02256116936765173
+      },
+      "extravasation": {
+        "healthy": 0.9316809659993645,
+        "injury": 0.06831903400063552
+      },
+      "kidney": {
+        "healthy": 0.9310454401016841,
+        "low": 0.044804575786463297,
+        "high": 0.024149984111852558
+      },
+      "liver": {
+        "healthy": 0.8919605973943439,
+        "low": 0.08674928503336511,
+        "high": 0.02129011757229107
+      },
+      "spleen": {
+        "healthy": 0.8817921830314586,
+        "low": 0.0667302192564347,
+        "high": 0.05147759771210677
+      }
+    },
+    "any_injury": {
+      "n_positive": 910,
+      "rate": 0.28916428344455036,
+      "derived_matches_column": true,
+      "n_mismatch": 0
+    },
+    "injured_group_count": {
+      "0": 2237,
+      "1": 668,
+      "2": 187,
+      "3": 47,
+      "4": 8
+    }
+  },
+  "series_meta": {
+    "n_series": 4711,
+    "n_patients": 3147,
+    "series_per_patient": {
+      "1": 1583,
+      "2": 1564
+    },
+    "patients_with_multiple_series": 1564,
+    "incomplete_organ_rate": 0.06644024623222246,
+    "patients_with_incomplete_organ": 307,
+    "aortic_hu": {
+      "min": -1024.0,
+      "p10": 124.0,
+      "median": 194.0,
+      "p90": 358.0,
+      "max": 1411.0,
+      "n_missing": 0
+    },
+    "patients_in_labels_without_series": 0,
+    "patients_in_series_without_labels": 0
+  },
+  "image_level_labels": {
+    "n_rows": 15632,
+    "n_patients": 269,
+    "n_series": 365,
+    "by_injury_name": {
+      "Active_Extravasation": 8400,
+      "Bowel": 7232
+    },
+    "instance_number": {
+      "min": 11,
+      "median": 278.0,
+      "max": 1065
+    },
+    "Bowel_patients": {
+      "n_with_image_labels": 71,
+      "n_patient_level_positive": 71,
+      "image_labels_not_patient_positive": 0,
+      "patient_positive_without_image_labels": 0
+    },
+    "Active_Extravasation_patients": {
+      "n_with_image_labels": 218,
+      "n_patient_level_positive": 215,
+      "image_labels_not_patient_positive": 3,
+      "patient_positive_without_image_labels": 0
+    }
+  },
+  "demographics": {
+    "n_patients": 3147,
+    "age": {
+      "non_numeric_values": {
+        "90+": 90,
+        "Unknown": 40
+      },
+      "n_numeric": 3017,
+      "min": 18.0,
+      "p10": 22.0,
+      "median": 44.0,
+      "p90": 76.0,
+      "max": 89.0
+    },
+    "sex": {
+      "M": 2164,
+      "F": 949,
+      "Unknown": 34
+    }
+  },
+  "sample_submission": {
+    "n_rows_public": 3,
+    "columns": [
+      "patient_id",
+      "bowel_healthy",
+      "bowel_injury",
+      "extravasation_healthy",
+      "extravasation_injury",
+      "kidney_healthy",
+      "kidney_low",
+      "kidney_high",
+      "liver_healthy",
+      "liver_low",
+      "liver_high",
+      "spleen_healthy",
+      "spleen_low",
+      "spleen_high"
+    ]
+  },
+  "local_baselines": {
+    "uniform": {
+      "description": "2 値群 0.5 / 3 値群 1/3（公式 sample_submission と同じ）",
+      "score": 0.8815079302584613,
+      "any_injury": 0.606916354426548,
+      "bowel": 0.6931471805599453,
+      "extravasation": 0.6931471805599453,
+      "kidney": 1.0986122886681096,
+      "liver": 1.0986122886681098,
+      "spleen": 1.0986122886681098,
+      "ln2": 0.6931471805599453,
+      "ln3": 1.0986122886681098
+    },
+    "train_prior": {
+      "description": "train の出現割合（事後確率）",
+      "score": 0.8115226582841085,
+      "any_injury": 1.5512810663644931,
+      "bowel": 0.1891204285920603,
+      "extravasation": 0.8690866305983087,
+      "kidney": 0.6305492396621745,
+      "liver": 0.7421781815119155,
+      "spleen": 0.8869204029756984
+    },
+    "weighted_prior": {
+      "description": "加重出現割合 q_k = w_k p_k / Σ w_j p_j（群内の加重 log loss の最適定数）",
+      "score": 0.6269864428143879,
+      "any_injury": 0.9470449018514447,
+      "bowel": 0.1808445012056773,
+      "extravasation": 0.6154874789236479,
+      "kidney": 0.5659682570631449,
+      "liver": 0.6753577642860966,
+      "spleen": 0.7772157535563161,
+      "predictions": {
+        "bowel": {
+          "healthy": 0.9558732131758856,
+          "injury": 0.044126786824114354
+        },
+        "extravasation": {
+          "healthy": 0.6944576030317385,
+          "injury": 0.30554239696826146
+        },
+        "kidney": {
+          "healthy": 0.8333333333333335,
+          "low": 0.0802047781569966,
+          "high": 0.0864618885096701
+        },
+        "liver": {
+          "healthy": 0.7752002209334439,
+          "low": 0.15078707539353772,
+          "high": 0.0740127036730185
+        },
+        "spleen": {
+          "healthy": 0.7220921155347385,
+          "low": 0.1092896174863388,
+          "high": 0.1686182669789227
+        }
+      }
+    }
+  }
+}

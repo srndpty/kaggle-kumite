@@ -3,7 +3,10 @@ name = "kumite"
 version = "0.1.0"
 description = "Kaggle 100本ノックの共通ライブラリ"
 readme = "README.md"
-requires-python = ">=3.12,<3.13"
+# Kaggle Notebook の Python は 3.13 系に上がった（2026-12-24 実測: 3.13.18）。
+# 共通基盤を Notebook で import するには上限を 3.13 まで広げる必要がある。
+# ローカルは 3.12 のままで、3.13 での動作は Kaggle 実行で確かめる。
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "numpy>=2.5.4",
     "psutil>=7.2.2",
@@ -86,6 +89,10 @@ explicit = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Kaggle Notebook は生成物（src/*_kernel.py などが文字列から組み立てる）。
+# 実行環境が違う（wheel を入れてから共通基盤を import するので E402 は避けられない）ため、
+# 整形・lint の対象にしない。生成元の Python は通常どおり検査される。
+extend-exclude = ["competitions/*/notebooks/**/*.ipynb"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "PTH", "RUF"]

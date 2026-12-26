@@ -249,11 +249,11 @@ def test_checkpoint_structure_matches_what_the_notebook_expects() -> None:
     from checkpoint_audit import checkpoint_paths
     from export import resolve_weights_run
 
-    run_id = resolve_weights_run()
     try:
+        run_id = resolve_weights_run()
         paths = checkpoint_paths(run_id)
     except FileNotFoundError:
-        pytest.skip("チェックポイントが手元にありません")
+        pytest.skip("選定記録またはチェックポイントが手元にありません")
 
     for fold, path in enumerate(paths):
         state = torch.load(str(path), map_location="cpu", weights_only=True)
@@ -272,11 +272,11 @@ def test_verify_checkpoints_load_locally_rejects_wrong_recipe() -> None:
     from experiment import RECIPES
     from export import resolve_weights_run, verify_checkpoints_load_locally
 
-    run_id = resolve_weights_run()
     try:
+        run_id = resolve_weights_run()
         checkpoint_paths(run_id)
     except FileNotFoundError:
-        pytest.skip("チェックポイントが手元にありません")
+        pytest.skip("選定記録またはチェックポイントが手元にありません")
 
     # 正常系は通る
     assert verify_checkpoints_load_locally(RECIPES[run_id])["n_folds"] == 5

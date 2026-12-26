@@ -26,15 +26,15 @@ def test_verify_sources_rejects_a_changed_digest(
     """原本の SHA-256 が記録と違えば止まる。"""
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    (data_dir / "a.csv").write_text("patient_id\n1\n", encoding="utf-8")
+    (data_dir / "a.csv").write_text("patient_id\n1\n", encoding="utf-8", newline="\n")
     monkeypatch.setattr(sources, "DATA_DIR", data_dir)
     monkeypatch.setattr(sources, "LOCAL_FILES", ("a.csv",))
 
     record = tmp_path / "p0-sources.json"
     _write_record(record, sources.source_digest())
-    assert sources.verify_sources(record)["files"]["a.csv"]["bytes"] == 15
+    assert sources.verify_sources(record)["files"]["a.csv"]["bytes"] == 13
 
-    (data_dir / "a.csv").write_text("patient_id\n2\n", encoding="utf-8")
+    (data_dir / "a.csv").write_text("patient_id\n2\n", encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match="SHA-256 が違う"):
         sources.verify_sources(record)
 

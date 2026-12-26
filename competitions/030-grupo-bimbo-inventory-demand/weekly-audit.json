@@ -1,0 +1,132 @@
+{
+  "inputs": {
+    "train.csv": "584764debc73a48befa0b7537af98e6fde97974499d576b38dfa672554988c22",
+    "test.csv": "f8a1812e55811d35de1eb002fae077974a9c5b0ff15c3a9940149939116760aa",
+    "sample_submission.csv": "3b8070b566cf9d9cf16c2297cbac4415b4ea6bc8c566c8c52195ac5ab3d054fa"
+  },
+  "split_sha256": "4be815b27029de622837b978cf743b2a595d372f4957416d74f36ba57122ff78",
+  "weeks": [
+    {
+      "week": 3,
+      "rows": 11165207,
+      "repeat_pair_rows": 24500,
+      "duplicate_key_rows": 0,
+      "zero": 183845,
+      "p50_p99_max": [
+        3.0,
+        59.0,
+        5000.0
+      ]
+    },
+    {
+      "week": 4,
+      "rows": 11009593,
+      "repeat_pair_rows": 24157,
+      "duplicate_key_rows": 0,
+      "zero": 177644,
+      "p50_p99_max": [
+        3.0,
+        62.0,
+        4800.0
+      ]
+    },
+    {
+      "week": 5,
+      "rows": 10615397,
+      "repeat_pair_rows": 24226,
+      "duplicate_key_rows": 0,
+      "zero": 164877,
+      "p50_p99_max": [
+        3.0,
+        65.0,
+        4759.0
+      ]
+    },
+    {
+      "week": 6,
+      "rows": 10191837,
+      "repeat_pair_rows": 23891,
+      "duplicate_key_rows": 0,
+      "zero": 184546,
+      "p50_p99_max": [
+        3.0,
+        66.0,
+        4999.0
+      ],
+      "new_pair": 2128372,
+      "new_customer": 68429,
+      "new_product": 1467
+    },
+    {
+      "week": 7,
+      "rows": 10382849,
+      "repeat_pair_rows": 23738,
+      "duplicate_key_rows": 0,
+      "zero": 204341,
+      "p50_p99_max": [
+        3.0,
+        67.0,
+        4983.0
+      ],
+      "new_pair": 3075669,
+      "new_customer": 109423,
+      "new_product": 301048
+    },
+    {
+      "week": 8,
+      "rows": 10406868,
+      "repeat_pair_rows": 23566,
+      "duplicate_key_rows": 0,
+      "zero": 213292,
+      "p50_p99_max": [
+        3.0,
+        65.0,
+        5000.0
+      ],
+      "new_pair": 1949338,
+      "new_customer": 37222,
+      "new_product": 954
+    },
+    {
+      "week": 9,
+      "rows": 10408713,
+      "repeat_pair_rows": 23363,
+      "duplicate_key_rows": 0,
+      "zero": 208276,
+      "p50_p99_max": [
+        3.0,
+        64.0,
+        4872.0
+      ],
+      "new_pair": 2611254,
+      "new_customer": 66504,
+      "new_product": 7853
+    },
+    {
+      "week": 10,
+      "rows": 3538385,
+      "repeat_pair_rows": 6464,
+      "duplicate_key_rows": 0,
+      "new_pair": 589296,
+      "new_customer": 11234,
+      "new_product": 1801
+    },
+    {
+      "week": 11,
+      "rows": 3460866,
+      "repeat_pair_rows": 6472,
+      "duplicate_key_rows": 0,
+      "new_pair": 775917,
+      "new_customer": 18820,
+      "new_product": 23839
+    }
+  ],
+  "train_identity": {
+    "week_sha256": "05a999ed7092e2b9bdb30fe12bdb847e29d68ab1ec4d4aea0a120161091abdff",
+    "key_sha256": "0241d50687bd14ce0385094b1037af27641d3d0f5957c9a447732dcac0eaca83"
+  },
+  "test_identity": {
+    "week_sha256": "a23fc2f182f7704fb3bd3783ace72a26855b6d995d1f3447de5d441aee3549a0",
+    "key_sha256": "06cec39b4d7dc74cc8167f0e32384c772d1020adbe7095ade55a8d8fd88330ce"
+  }
+}

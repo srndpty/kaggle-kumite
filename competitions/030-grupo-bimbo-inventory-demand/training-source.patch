@@ -1,0 +1,30 @@
+diff --git a/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py b/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
+index b1bd3b9..1a74230 100644
+--- a/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
++++ b/competitions/030-grupo-bimbo-inventory-demand/src/experiment.py
+@@ -11,6 +11,7 @@ from typing import Any
+ import lightgbm as lgb
+ import numpy as np
+ import polars as pl
++import psutil
+ from design import (
+     KEYS,
+     ORIGINS,
+@@ -28,7 +29,7 @@ from protocol import PLAN, assess_oof, rmsle, source_spec, verify_inputs
+ from kumite.checks import validate_regression
+ from kumite.contracts import ArraySchema, ArtifactContract, CheckRecorder
+ from kumite.experiments import ExperimentRecord
+-from kumite.provenance import code_version, file_sha256, peak_memory_mb
++from kumite.provenance import code_version, file_sha256
+ from kumite.quality_gates import (
+     ExecutionContract,
+     SelectionPlan,
+@@ -74,7 +75,7 @@ def source(cfg: dict[str, Any], extra: tuple[str, ...] = ()) -> SourceSpec:
+ 
+ 
+ def peak_mb() -> float:
+-    return peak_memory_mb()
++    return float(psutil.Process().memory_info().peak_wset) / 2**20
+ 
+ 
+ def load() -> tuple[pl.DataFrame, pl.DataFrame]:

@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-24
+更新日 2026-12-26
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -13,12 +13,12 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 91 |
+| 完了 | 92 |
 | 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 4 |
+| 未着手 | 3 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -61,7 +61,7 @@
 | 027 | [DRW - Crypto Market Prediction](competitions/027-drw-crypto-market-prediction/README.md) | 完了 | — |
 | 028 | [Web Traffic Time Series Forecasting](competitions/028-web-traffic-time-series-forecasting/README.md) | 完了 | — |
 | 029 | [Google Brain - Ventilator Pressure Prediction](competitions/029-ventilator-pressure-prediction/README.md) | 完了 | — |
-| 030 | Grupo Bimbo Inventory Demand | 未着手 | — |
+| 030 | [Grupo Bimbo Inventory Demand](competitions/030-grupo-bimbo-inventory-demand/README.md) | 完了 | E03 の Private RMSLE 0.52047。 |
 | 031 | [LANL Earthquake Prediction](competitions/031-LANL-Earthquake-Prediction/README.md) | 完了 | E04 の OOF MAE 2.24701、F00 の Late Private MAE 2.62490。 |
 | 032 | [Santander Value Prediction Challenge](competitions/032-santander-value-prediction-challenge/README.md) | 完了 | R00 の OOF RMSLE 0.5622、F00 の Late Private 0.58524（復元値の置換を含む）。 |
 

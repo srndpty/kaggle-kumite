@@ -1,0 +1,95 @@
+{
+  "candidates": [
+    "E00",
+    "E02",
+    "E01",
+    "E03"
+  ],
+  "tolerance": 0.001,
+  "configuration": {
+    "architecture": "resnet18",
+    "weights_sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec",
+    "weights_origin": "local_observed",
+    "audit_sha256": "7ee53262b7362f0d57196f6e1d0c9f2a946ba4314a9403b1bae334b1042d1df9",
+    "split_version": "patient-jpeg-v1",
+    "split_hash": "d2ffb3605a86eba999eb6afc0fd8c9ed4898cc49831a4f7704db8570bf2d39ee",
+    "seed": 42,
+    "folds": 3,
+    "labels": [
+      "ETT - Abnormal",
+      "ETT - Borderline",
+      "ETT - Normal",
+      "NGT - Abnormal",
+      "NGT - Borderline",
+      "NGT - Incompletely Imaged",
+      "NGT - Normal",
+      "CVC - Abnormal",
+      "CVC - Borderline",
+      "CVC - Normal",
+      "Swan Ganz Catheter Present"
+    ],
+    "metric": "macro_roc_auc",
+    "loss": "BCEWithLogitsLoss",
+    "positive_weight": "sqrt(n_negative/n_positive) per training fold",
+    "rare": [
+      "ETT - Abnormal",
+      "NGT - Abnormal",
+      "NGT - Borderline"
+    ],
+    "abnormal": [
+      "ETT - Abnormal",
+      "NGT - Abnormal",
+      "CVC - Abnormal"
+    ],
+    "recipes": {
+      "E00": {
+        "size": 384,
+        "weighted": false
+      },
+      "E01": {
+        "size": 640,
+        "weighted": false
+      },
+      "E02": {
+        "size": 384,
+        "weighted": true
+      },
+      "E03": {
+        "size": 640,
+        "weighted": true
+      }
+    },
+    "resize": "aspect_preserving_pad",
+    "interpolation": "bilinear",
+    "pad_value": 0,
+    "normalization": "ImageNet RGB",
+    "optimizer": "AdamW",
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "epochs": 5,
+    "batch": 16,
+    "accumulation": 2,
+    "amp": true,
+    "augmentation": "none",
+    "export": {
+      "policy": "cv_fold_ensemble_from_sealed_checkpoints",
+      "checkpoint": "last_epoch",
+      "folds": [
+        0,
+        1,
+        2
+      ],
+      "aggregation": "mean_probability",
+      "inference_precision": "float32",
+      "tta": false,
+      "fallback": "fail_closed"
+    },
+    "bootstrap": {
+      "invalid": "skip_and_count",
+      "unit": "patient_jpeg_component",
+      "repetitions": 1000,
+      "seed": 42,
+      "threshold": 0.001
+    }
+  }
+}

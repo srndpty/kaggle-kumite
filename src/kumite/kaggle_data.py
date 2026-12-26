@@ -1,10 +1,13 @@
 """kaggle CLI によるデータ取得と提出。"""
 
+import json
 import subprocess
 import zipfile
 from pathlib import Path
+from typing import Any, cast
 
 from kumite.catalog import Competition
+from kumite.submission_status import SubmissionVerdict, format_verdicts, judge_submissions
 
 
 def download_data(competition: Competition, competitions_dir: Path) -> Path:
@@ -51,5 +54,35 @@ def submit(competition: Competition, file: Path, message: str) -> None:
     )
 
 
+def fetch_submission_rows(competition: Competition) -> list[dict[str, Any]]:
+    """提出一覧を JSON で取得する。表形式と違い、提出番号と空のスコアをそのまま読める。"""
+    completed = subprocess.run(
+        [
+            "kaggle",
+            "competitions",
+            "submissions",
+            "-c",
+            competition.slug,
+            "--format",
+            "json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    parsed: Any = json.loads(completed.stdout)
+    if not isinstance(parsed, list) or not all(
+        isinstance(row, dict) for row in cast(list[Any], parsed)
+    ):
+        raise ValueError(f"提出一覧が JSON の配列で返りませんでした: {completed.stdout[:200]!r}")
+    return cast(list[dict[str, Any]], parsed)
+
+
+def fetch_submissions(competition: Competition) -> list[SubmissionVerdict]:
+    """提出一覧を取得し、採点が成立したかを判定して返す。"""
+    return judge_submissions(fetch_submission_rows(competition))
+
+
 def show_submissions(competition: Competition) -> None:
-    subprocess.run(["kaggle", "competitions", "submissions", "-c", competition.slug], check=True)
+    print(format_verdicts(fetch_submissions(competition)))

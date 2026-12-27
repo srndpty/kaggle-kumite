@@ -1,0 +1,75 @@
+{
+  "candidates": [
+    "E00-r3",
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05"
+  ],
+  "tolerance": 0.0,
+  "configuration": {
+    "metric": "total_moves",
+    "greater_is_better": false,
+    "seed": 42,
+    "split_version": "family-length-v1",
+    "split_hash": "41f1f32baa7fa3e35ff6d746f8e918b6dae38aaf0441ed7ae946dd44a23ebc76",
+    "data_hash": "f34fcb5007d34317d064740129ece22b1ffc01e5fe9f3bf672df91d466b3f57a",
+    "audit_sha256": "7d7a34e7614bda148a818b4231e72f7ecbcfbe2a6b7fabe690f3e88bb3cf02a6",
+    "boundaries_sha256": "9bc2da75ab2d12690ff241071c9728f1a64a281fa6059d33ec21ca9485c57bcd",
+    "diagnostics": [
+      "type_depth_first_move_budget_hits_savings",
+      "unique_min_leave_one_out_family_origins",
+      "median_improved_without_longest_top5"
+    ],
+    "gate_sha256": "2e0b0a9c67f11fe569b6c793ca464cf9eeef7964f5d517a5b6208b49f90d7a28",
+    "family_order": [
+      "cube",
+      "globe",
+      "wreath"
+    ],
+    "selection_scope": "development",
+    "recipes": {
+      "E00-r3": "official_sample",
+      "E01": "cancel_inverses",
+      "E02": "first_solved",
+      "E03": "erase_loops",
+      "E04": "rewrite_windows",
+      "E05": "shortest_per_puzzle"
+    },
+    "E04": {
+      "parent_priority": [
+        "E01",
+        "E02",
+        "E03"
+      ],
+      "criterion": "minimum_development_moves",
+      "max_windows": 100,
+      "max_candidates": 1000,
+      "window": 4,
+      "replacement_lengths": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "order": "lexicographic_per_length"
+    },
+    "E05": {
+      "parents": [
+        "E00-r3",
+        "E01",
+        "E02",
+        "E03",
+        "E04"
+      ],
+      "tie": "parent_order",
+      "require_all_valid": true
+    },
+    "export": {
+      "frozen_development_choice": true,
+      "first_holdout_evaluation": true,
+      "full_count": 398
+    }
+  }
+}

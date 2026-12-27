@@ -1,0 +1,24 @@
+version = 3
+
+[v3]
+task_family = "permutation_optimization"
+uses_external_assets = false
+uses_pretrained_model = false
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = false
+uses_holdout = true
+external_evaluation = "unavailable"
+external_evaluation_reason = "公式サンプルと同一の CSV で提出 58879679 と 60529634 がともに採点 ERROR。短縮の調整から80問を隔離し、選定後に全398問を再生する。"
+required_invariants = [
+    "puzzle_identity_and_order",
+    "legal_moves_and_wildcard_limit",
+    "development_holdout_isolation",
+    "non_increasing_move_count",
+]
+
+[v3.not_applicable]
+external_assets = "入力は公式 CSV 3本のみ。"
+model_load = "モデルを学習せず、置換を再生する。"
+derived_cache = "探索状態はメモリ上だけに保持し、依存 run は契約で照合する。"
+execution_path_parity = "候補評価と最終提出は同じローカル再生器を使う。"

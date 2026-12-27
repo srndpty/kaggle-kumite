@@ -1,0 +1,13 @@
+{
+  "id": "shion5/kumite-mercari-018-probe",
+  "title": "Kumite Mercari 018 Probe",
+  "code_file": "probe.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": false,
+  "competition_sources": [
+    "mercari-price-suggestion-challenge"
+  ]
+}

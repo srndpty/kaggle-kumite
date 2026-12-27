@@ -1,0 +1,69 @@
+{
+  "baseline_only": {"candidates": ["B00"], "recipe": "E00", "tolerance": 0.0},
+  "candidates": [
+    "E00",
+    "E01",
+    "E02",
+    "E03"
+  ],
+  "tolerance": 0.0001,
+  "configuration": {
+    "metric": "RMSLE",
+    "direction": "minimize",
+    "split_version": "normalized-title-v1",
+    "n_splits": 5,
+    "seed": 42,
+    "target": "log1p",
+    "model": {
+      "name": "Ridge",
+      "solver": "lsqr",
+      "alpha": 10,
+      "tol": 0.0001,
+      "max_iter": 150,
+      "fit_intercept": true
+    },
+    "features": {
+      "fields": [
+        "name",
+        "item_description",
+        "category_name",
+        "brand_name",
+        "item_condition_id",
+        "shipping"
+      ],
+      "tokens": "NFKC + casefold, field-prefixed word unigrams in name and item_description, whole value for others, explicit blank token, unique within row",
+      "hasher": "sklearn FeatureHasher(input_type=string, dtype=float32)",
+      "normalization": "l2 after hashing",
+      "recipes": {
+        "E00": [
+          65536,
+          false
+        ],
+        "E01": [
+          65536,
+          true
+        ],
+        "E02": [
+          1048576,
+          false
+        ],
+        "E03": [
+          1048576,
+          true
+        ]
+      }
+    },
+    "contrasts": {
+      "H1": "E01-E00 < 0",
+      "H2": "E02-E00 < 0",
+      "H3": "(E01-E00)-(E03-E02) < 0"
+    },
+    "sensitivity": {
+      "gap": 0.0001,
+      "bootstrap": "paired title groups",
+      "replicates": 2000,
+      "seed": 43,
+      "changes_winner": false
+    }
+  }
+}

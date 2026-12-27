@@ -1,0 +1,24 @@
+version = 3
+
+[v3]
+task_family = "tabular_text"
+uses_external_assets = false
+uses_pretrained_model = false
+uses_derived_cache = false
+has_postprocessing = true
+has_dual_execution_path = true
+uses_holdout = false
+external_evaluation = "kaggle_late"
+external_evaluation_reason = ""
+required_invariants = [
+    "raw_row_identity_and_order",
+    "normalized_title_disjoint",
+    "outer_validation_label_independence",
+    "raw_log_prediction_finite",
+    "hash_recipe_and_field_identity",
+]
+
+[v3.not_applicable]
+external_assets = "公式の学習・テスト・提出見本以外は使わない。"
+model_load = "事前学習重みを使わず各 fold 内で回帰を学習する。"
+derived_cache = "特徴行列はメモリ内で構築する。永続的な特徴キャッシュは使わない。"

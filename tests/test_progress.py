@@ -12,7 +12,7 @@ EXPERIMENTED_STATUSES = {
     "実装・学習完了、品質ゲート保留",
     "実装・学習完了、外部評価未達",
 }
-VALID_STATUSES = EXPERIMENTED_STATUSES | {"P0 で中断", "差し替え", "未着手"}
+VALID_STATUSES = EXPERIMENTED_STATUSES | {"P0 で中断", "差し替え", "未着手", "P2 レビュー待ち"}
 
 
 def test_progress_matches_catalog_and_totals() -> None:
@@ -51,6 +51,11 @@ def test_progress_matches_catalog_and_totals() -> None:
                     assert artifact.is_file() and artifact.stat().st_size > 0, (number, filename)
             if status == "完了":
                 assert not re.search(r"^- \[ \] ", readme.read_text(encoding="utf-8"), re.M), number
+            elif status == "P2 レビュー待ち":
+                text = readme.read_text(encoding="utf-8")
+                for phase in range(3):
+                    assert f"- [x] P{phase}." in text, number
+                assert "- [ ] P3." in text, number
             counts[status] += 1
 
     assert seen == set(expected)

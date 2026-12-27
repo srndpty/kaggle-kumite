@@ -22,8 +22,10 @@
   - 差し替え先 8 件（新 #027〜#030・#032・#038・#039・#063）は、どれも賞金付きで `submissions_disabled=False`、データ一覧が 1 件以上返ることを確認した。条件は [大容量データコンペの進め方](../docs/large-data-strategy.md) に従い 30GB 程度以内とした。ダミー提出による採点は各コンペの P0 で確認する。
   - 新 #027 DRW - Crypto Market Prediction は Kaggle 上の区分が Community（他の 7 件は Featured／Research）。賞金 $25k の本番コンペで、Pearson 相関を指標にした最適化を検証できるため、冒頭の除外基準の例外として採用した（2026-12-21 ユーザー承認）。
   - #066 は提出可でデータ一覧も返る。
-  - `#018 2019 Data Science Bowl` は `submissions_disabled=False` だが、データ一覧は 0 件で、`sample_submission.csv` の取得は HTTP 404 だった（旧 #063 と同じ症状）。次の差し替え候補とする（今回は差し替えていない）。
+  - `#018 2019 Data Science Bowl` は `submissions_disabled=False` だが、データ一覧は 0 件で、`sample_submission.csv` の取得は HTTP 404 だった（旧 #063 と同じ症状）。当時は据え置いた。
 
+
+- 2026-12-27 [Phase 2A](../docs/phase2a-selection.md) の承認により #018 を Mercari、#061 を Statoil に差し替えた。
 
 ## A. 表形式・ビジネス予測（18）
 
@@ -46,7 +48,7 @@
 | 015 | [Elo Merchant Category Recommendation](https://www.kaggle.com/competitions/elo-merchant-category-recommendation) | 履歴特徴集約・外れ値への耐性 | 3 | M |
 | 016 | [PetFinder.my Adoption Prediction](https://www.kaggle.com/competitions/petfinder-adoption-prediction) | 順序分類・画像と表の融合 | 3 | M |
 | 017 | [Riiid Answer Correctness Prediction](https://www.kaggle.com/competitions/riiid-test-answer-prediction) | 学習履歴の時系列特徴・逐次推論 | 5 | L |
-| 018 | [2019 Data Science Bowl](https://www.kaggle.com/competitions/data-science-bowl-2019) | ゲームイベント集約・QWKと順序分類 | 4 | M |
+| 018 | [Mercari Price Suggestion Challenge](https://www.kaggle.com/competitions/mercari-price-suggestion-challenge) | 商品価格回帰・符号付き特徴量ハッシュと衝突 | 4 | M |
 
 ## B. 時系列・金融・予測（14）
 
@@ -109,7 +111,7 @@
 |---:|---|---|:---:|:---:|
 | 059 | [Cassava Leaf Disease Classification](https://www.kaggle.com/competitions/cassava-leaf-disease-classification) | 画像分類・転移学習・TTA | 2 | M |
 | 060 | [State Farm Distracted Driver Detection](https://www.kaggle.com/competitions/state-farm-distracted-driver-detection) | 運転手単位GroupCVと見かけの高精度 | 3 | M |
-| 061 | [Planet: Understanding the Amazon from Space](https://www.kaggle.com/competitions/planet-understanding-the-amazon-from-space) | 衛星画像の多ラベル分類・F2閾値 | 3 | M |
+| 061 | [Statoil/C-CORE Iceberg Classifier Challenge](https://www.kaggle.com/competitions/statoil-iceberg-classifier-challenge) | 衛星レーダー画像・バンド差と入射角 | 3 | S |
 | 062 | [RSNA Pneumonia Detection Challenge](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge) | 医療画像物体検出・bboxとmAP | 4 | L |
 | 063 | [RANZCR CLiP - Catheter and Line Position Challenge](https://www.kaggle.com/competitions/ranzcr-clip-catheter-line-classification) | 胸部X線の多ラベル・患者単位CV・AUC | 4 | M |
 | 064 | [RSNA Breast Cancer Detection](https://www.kaggle.com/competitions/rsna-breast-cancer-detection) | 高解像度画像・強い不均衡 | 5 | XL |

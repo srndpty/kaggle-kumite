@@ -21,6 +21,10 @@
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088・#091・#100 は最終外部評価未達のため、完了件数から除く。
 
+2026-12-27 の照合では、現行の番号と slug が一致する100件のうち、98件に実験ログと報告書がある。#018 の差し替え先 #010 と #061 の候補 #059 はすでにこの98件に含まれる。公式採点の有無と再現性は別途確認する。
+
+集計・カテゴリ・README リンクの照合は `uv run pytest tests/test_progress.py` で実行できる。
+
 ## A. 表形式・ビジネス予測（18）
 
 | # | コンペ | 状態 | 補足 |
@@ -137,7 +141,7 @@
 | 085 | [Rainforest Connection Species Audio Detection](competitions/085-rfcx-species-audio-detection/README.md) | 完了 | — |
 | 086 | [BirdCLEF 2021 - Birdcall Identification](competitions/086-birdclef-2021/README.md) | 完了 | E00-final の CV F1 0.637083、Late Public 0.5422、Private 0.4535。 |
 | 087 | [BirdCLEF 2023](competitions/087-birdclef-2023/README.md) | 完了 | — |
-| 088 | [BirdCLEF+ 2026](competitions/088-birdclef-2026/README.md) | 実装・学習完了、外部評価未達 | E03-final の OOF AUC 0.649173。最終モデルの Kaggle 採点待ち。 |
+| 088 | [BirdCLEF+ 2026](competitions/088-birdclef-2026/README.md) | 実装・学習完了、外部評価未達 | E03-final の OOF AUC 0.649173。最終モデルは外部登録の承認待ち。 |
 | 089 | [HMS - Harmful Brain Activity Classification](competitions/089-hms-harmful-brain-activity-classification/README.md) | 完了 | — |
 | 090 | [Child Mind Institute - Detect Sleep States](competitions/090-child-mind-institute-detect-sleep-states/README.md) | 完了 | — |
 | 091 | [Parkinson's Freezing of Gait Prediction](competitions/091-tlvmc-parkinsons-freezing-gait-prediction/README.md) | 実装・学習完了、外部評価未達 | P0・P7 の外部評価が未完了。E04 を選定済み。形式エラーのため再提出を保留。 |

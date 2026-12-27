@@ -33,3 +33,9 @@
 両 export は選定記録に結合して semantic_reverified を確認した。生成時の各チェックは封印済みで、事後検証は再学習・再推論を含まない。
 
 [選定計画](selection-plan.json) → [実験ログ](experiments.jsonl) → [選定記録](selection.json)。全5 run 各3 fold で optimizer 更新は各3,135回、AMP スキップ0回。[P4](analysis-p4.json)・[P7](analysis-p7.json) は保存後に全対象の CV 成果物を semantic_reverified で再検証し、集計を analysis_reproduced まで確認。P7 の metrics にラベル別 AUC、fold 別 logit 平均・標準偏差とペア数を収録。保存モデルの再読込比較は各 fold 先頭16枚で、全 OOF の再推論は未実施。
+
+## P8 レビュー後の追加監査
+
+[公式提出記録](official-final-v1.json) で提出一覧の ref、日時、状態、スコアと [GPU 版の提出 URL](https://www.kaggle.com/code/shion5/kumite-ranzcr-063-final?scriptVersionId=388578313) を照合した。Notebook ID は 155256859、取得時の現行版は v1。版を指定して再取得したコードセルと公開 CSV のハッシュは、それぞれ封印済み Notebook のコードセルと既存の公開出力記録に一致した。提出 URL の内部番号と版番号の直接対応や、隠しテストで生成された CSV の内容までは API で確認できない。公開環境間の最大差 2.36×10⁻⁶ は引き続き許容差超過として扱う。
+
+実験時の分析・検査対象ソースは [f3cb98f](https://github.com/srndpty/kaggle-kumite/commit/f3cb98f8a635175815b561da09661234b61da577) に保存した。当時の学習入口には入力ラベルのハッシュがなく、export の検査もモデル・設定の一致までだった。追加した学習入力の照合は今後の run に適用する。既存結果に新しい判定を遡及適用していない。

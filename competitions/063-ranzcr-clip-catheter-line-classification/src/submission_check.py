@@ -44,6 +44,8 @@ def compare(remote: Path, version: int, export_id: str = "final") -> None:
         if json.loads(path.read_text()) != evidence:
             raise ValueError("既存の外部実行記録と不一致")
     else:
+        if delta.max() > 1e-6:
+            raise ValueError("環境間の差が許容差を超過。新規記録を中止")
         with path.open("x", encoding="utf-8", newline="\n") as out:
             json.dump(evidence, out, indent=2, allow_nan=False)
             out.write("\n")

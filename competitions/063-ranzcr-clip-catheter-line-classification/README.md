@@ -69,7 +69,15 @@ P2 レビュー後に全 JPEG を load・RGB 変換して再監査済み（33,66
 - [7位 analokmaus](https://github.com/analokmaus/kaggle-ranzcr-clip-public) はセグメンテーションと分類を連結し、外部画像でも学習。[SegAndCls12](https://github.com/analokmaus/kaggle-ranzcr-clip-public/blob/main/configs2.py#L143-L178) の [strong](https://github.com/analokmaus/kaggle-ranzcr-clip-public/blob/main/transforms.py#L29-L42) から左右反転だけを採用。画像ごとに確率0.5で学習時に反転し、E00 と比較する（E04、選定外）。左右性がラベルにない一方、解剖学的な配置の変化で悪化する可能性もある。
 - [22位 lRomul](https://github.com/lRomul/ranzcr-clip) は 1024 px とソフト疑似ラベルの二段階学習。解像度は自力比較済みであり、教師モデル由来の追加要因を避けるため疑似ラベルは見送った。
 
+### P8 レビュー後の検査
+
+- 過去の CV・分析・提出の再検証には、レビュー時点の [f3cb98f](https://github.com/srndpty/kaggle-kumite/commit/f3cb98f8a635175815b561da09661234b61da577) のソースと当時の data / outputs を使う。現行コードは実験時のハッシュと異なる。過去の run・判定・manifest は変更していない。
+- 以降の学習では固定済みの fold マスクから期待値を作り、`fit()` で受け取った行番号・ラベル・陽性重みの SHA-256 と件数を検査する。実測値は各 run の `steps.json` に保存し、新しい export でも照合する。E00〜E04 にはこの時点の記録がない。以前の検査で確認できたのは分割と学習回数まで。
+- [公式照合記録](official-final-v1.json) は `uv run python src/official.py verify` でオフライン検証できる。Kaggle CLI の SDK を利用できる認証済み Python 環境では、UTF-8 モードで `python -X utf8 src/official.py live` を実行すると提出一覧と指定版のコード・公開出力を再取得し、手元の封印済み Notebook を含めて照合する。新規の公開比較記録は最大絶対差が 10⁻⁶ を超えれば作成を中止する。過去の差の扱いは[報告書](report.md)を参照。
+
 ### 再現手順
+
+640 px の訓練画像配列だけで主記憶を約 34.43 GiB 使用する（30,083 × 640 × 640 × 3 バイト）。実行機の主記憶は 128 GB。
 
 リポジトリで `dev download 63` 後、このコンペのディレクトリから実行。公式データ、CUDA、Torch Hub の checkpoints に [ResNet-18](https://download.pytorch.org/models/resnet18-f37072fd.pth) が必要。重みはローカル観測ハッシュで照合する。下記は未実行の環境での順序。既存 run を再学習するときは `--attempt r2` 等を指定する。再試行は別 ID・別計画となり、既存の選定記録を変更しない。
 
@@ -84,7 +92,7 @@ uv run python src/finalize.py stage
 uv run python src/analysis.py p7 write
 ```
 
-既存結果に対しては `uv run python src/analysis.py p7 verify`、`uv run python src/finalize.py verify` を使う。配布用の `outputs/deploy-final/models` と `notebook` は非公開。公開サンプルの実行結果を取得後、`uv run python src/submission_check.py outputs/deploy-final/remote/submission.csv --version 1` で照合する。外部環境の値差は別記録とし、ローカルの経路比較とは区別する。
+レビュー時点のコミットで既存結果を検証する場合は `uv run python src/analysis.py p7 verify`、`uv run python src/finalize.py verify` を使う。配布用の `outputs/deploy-final/models` と `notebook` は非公開。公開サンプルの実行結果を取得後、`uv run python src/submission_check.py outputs/deploy-final/remote/submission.csv --version 1` で照合する。外部環境の値差は別記録とし、ローカルの経路比較とは区別する。
 
 ## 最終結果
 

@@ -42,7 +42,7 @@ from kumite.contracts import (
 )
 from kumite.crossfit import folds_to_splits
 from kumite.experiments import ExperimentRecord
-from kumite.provenance import code_version, file_sha256, peak_memory_mb
+from kumite.provenance import array_sha256, code_version, file_sha256, peak_memory_mb
 from kumite.quality_gates import (
     AssessOOF,
     ExecutionContract,
@@ -192,6 +192,29 @@ def loss_part(
     ) / (total * 11)
 
 
+def trace_inputs(
+    k: int, train: np.ndarray, targets: np.ndarray, weight: np.ndarray | None
+) -> dict[str, Any]:
+    return dict(
+        fold=k,
+        n_train=len(train),
+        train_indices_sha256=array_sha256(train),
+        train_labels_sha256=array_sha256(targets),
+        positive_weights_sha256=None if weight is None else array_sha256(weight),
+    )
+
+
+def expected_inputs(y: np.ndarray, f: np.ndarray, weighted: bool) -> list[dict[str, Any]]:
+    """固定 fold のマスクから呼び出し先とは独立に構成する。"""
+    expected = []
+    for k in range(3):
+        labels = y[f != k]
+        positives = np.count_nonzero(labels, axis=0)
+        weight = np.sqrt((len(labels) - positives) / positives) if weighted else None
+        expected.append(trace_inputs(k, np.flatnonzero(f != k), labels, weight))
+    return expected
+
+
 def fit(
     model: torch.nn.Module,
     x: np.ndarray,
@@ -200,7 +223,13 @@ def fit(
     weight: np.ndarray | None,
     cfg: dict[str, Any],
     augment: Callable[[torch.Tensor], torch.Tensor] | None,
-) -> dict[str, int]:
+    *,
+    fold: int,
+    expected: dict[str, Any],
+) -> dict[str, Any]:
+    observed = trace_inputs(fold, train, targets, weight)
+    if observed != expected:
+        raise ValueError(f"fold {fold}: 学習入力が固定分割と不一致")
     model.train()
     opt = torch.optim.AdamW(
         model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"], fused=True
@@ -236,7 +265,7 @@ def fit(
             else:
                 updates += 1
         print("epoch", epoch + 1, updates, skips, flush=True)
-    return {"updates": updates, "skips": skips}
+    return {"updates": updates, "skips": skips, "inputs": observed}
 
 
 @torch.no_grad()
@@ -290,6 +319,7 @@ def run(
         print("画像照合", run_id, flush=True)
         x, y, f, g = data(size)
         splits = folds_to_splits(f)
+        expected = expected_inputs(y, f, cfg["weighted"])
         invariant(
             rec,
             "image_identity_and_label_order",
@@ -334,7 +364,9 @@ def run(
             torch.manual_seed(cfg["seed"] + k)
             model = models[k].to("cuda", memory_format=torch.channels_last)
             print(run_id, k, flush=True)
-            steps.append(fit(model, x, tr, y[tr], weights[k], cfg, augment))
+            steps.append(
+                fit(model, x, tr, y[tr], weights[k], cfg, augment, fold=k, expected=expected[k])
+            )
             pt = Path(tmp) / FILES[k]
             torch.save(
                 dict(
@@ -360,8 +392,7 @@ def run(
         invariant(
             rec,
             "outer_validation_label_independence",
-            all(np.array_equal(t, np.flatnonzero(f != k)) for k, (t, _) in enumerate(splits))
-            and len(steps) == 3,
+            [step["inputs"] for step in steps] == expected,
         )
         rec.verify_parity(
             "execution_path_parity",

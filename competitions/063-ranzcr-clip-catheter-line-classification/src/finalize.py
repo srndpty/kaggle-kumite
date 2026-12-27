@@ -25,6 +25,7 @@ from experiment import (
     asset,
     contract,
     data,
+    expected_inputs,
     invariant,
     source,
 )
@@ -236,9 +237,15 @@ def finalize(action: str, export_id: str) -> None:
                     for k in range(3)
                 ),
             )
+            steps = json.loads(STORE.artifact_path(run, "steps.json").read_text())["folds"]
             invariant(
                 rec,
                 "outer_validation_label_independence",
+                [step["inputs"] for step in steps] == expected_inputs(y, f, cfg["weighted"]),
+            )
+            invariant(
+                rec,
+                "checkpoint_export_policy",
                 all(hashes[n] == file_sha256(path / n) for n in FILES)
                 and cfg["export"] == dict(PLAN.configuration or {})["export"]
                 and cfg["epochs"] == 5,

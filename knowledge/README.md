@@ -103,7 +103,7 @@
 | [K066](K066-empty-image-gating.md) | 仮説 | #073 で船有無ゲートは空画像の誤検出を減らしたが、小型船の一致も減った |
 | [K067](K067-bio-decoding-and-span-recall.md) | 仮説 | #051 で BIO 制約は誤分割を減らした一方、区間 macro F1 は0.030258から0.008357に低下 |
 | [K068](K068-adjacent-mri-slices.md) | 仮説 | #080 で隣接スライスは陽性の Dice を改善し、空スライスの誤検出を増やした。#065 の疎サンプリング CT（約 5 枚間隔の近傍）では分類 LogLoss +0.0077 と悪化 |
-| [K069](K069-cross-fold-auc-pairs.md) | 仮説 | #088 で fold 内と fold 間の正負ペアを分解すると順位性能の差が見えた |
+| [K069](K069-cross-fold-auc-pairs.md) | 再現 | #088 と #063 で fold 内と fold 間の正負ペアの AUC が逆方向に変化した例を確認 |
 | [K070](K070-fixed-steps-recording-exposure.md) | 仮説 | #088 では固定1,000更新で短い録音の8.08%を抽出した |
 | [K071](K071-target-language-adaptation.md) | 仮説 | #043 の対象言語適応は全体 OOF AUC +0.01421。効果は言語内と異言語間の順位で異なった |
 | [K072](K072-retrieved-evidence-and-answer-ranking.md) | 仮説 | #057 では BM25 の教科書本文1件で OOF MAP@3 が0.56667から0.49792に低下。正答固有語の一致だけでは改善を判断できなかった |

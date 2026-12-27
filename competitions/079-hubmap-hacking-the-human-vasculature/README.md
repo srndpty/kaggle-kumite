@@ -91,7 +91,7 @@ GPU 実行が待機列にとどまる場合は、`uv run python "$s/export_vesse
 - [x] P5. 上位解法を2件調査
 - [x] P6. 回転拡張の追加検証
 - [x] P7–P8. 最終提出、エラー分析、報告書と知見カード
-- [ ] 全リポジトリの `dev check`。WSL の #092 既存テストの失敗が残っているため完了保留。
+- [x] 全リポジトリの `dev check`。[PR #111 の全体CI](https://github.com/srndpty/kaggle-kumite/actions/runs/52056227157/job/160958566832) で #079・#092 を含めて通過した。[保留解除の根拠](report.md#全体検査の確認)
 
 ## 歴史的実行の再現
 

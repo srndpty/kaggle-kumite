@@ -81,6 +81,12 @@ S00 の保存 OOF では 100 px² 未満の 27 件中 4 件が IoU 0.60 以上�
 - **データと選定の来歴。** 1,633 タイルの同一 WSI 内座標重複、RGB 画素重複はともに 0 件。P4 の選定記録を全候補の保存 OOF で再検証し、勝者 E02 の証跡と S00・S01 のレシピを照合した。サイズ別集計は AP 評価器が返した対応先をそのまま使う。[データ監査と独立採点の証跡](review-audit.json)
 - **提出の来歴。** Kaggle SDK で提出 ID `59660540` とスコアを照合した。登録 Notebook から取得したスクリプトは export と SHA-256 が一致し、別 Python プロセスで再生した公開サンプル CSV も export と完全一致した。実行時に指定した Notebook は版 1、再確認時の重み Dataset も版 1。採点 API は実際に参照した Notebook・Dataset の版を返さない。[Kaggle 提出照合](review-submission.json)
 - **推論検査の範囲。** 新しい提出スクリプトも F01 の保存重みと公開サンプルで別プロセス再生し、CSV の同一性を確認した。同サンプルで box head と mask head を各 1 回、合計 3 テンソルを検査した。前景信頼度が閾値以下の候補は 107 件、空マスク除外は 0 件。計測の対象は ROI head と返却予測で、backbone・RPN 内部の全テンソルは監査していない。
-- **品質ゲート保留。** #079 のレビュー対応後の固有テスト 13 件、型検査、Ruff は通過した。Windows で再実行した全体 `dev check` は共通テストのシンボリックリンク権限と Bash 環境の 2 件で停止した。過去の WSL 全体実行は #092 の既存テスト `test_fold_predictions_ignore_validation_labels` で停止している。全体検査の通過または例外承認まで #079 の完了判定を保留する。
+- **レビュー時点の保留理由。** #079 の固有テスト 13 件、型検査、Ruff は通過した。Windows の全体 `dev check` は共通テストのシンボリックリンク権限と Bash 環境の 2 件で、WSL の全体実行は #092 の `test_fold_predictions_ignore_validation_labels` で停止したため、全体検査の通過または例外承認まで完了判定を保留した。
 
-`main` に #078・#080 の個別ディレクトリと進捗表の未着手行が併存することを確認した。両コンペの状態はマージ時に個別 README と照合する。
+## 全体検査の確認
+
+2026-12-27 に [PR #111 の GitHub Actions 実行ログ](https://github.com/srndpty/kaggle-kumite/actions/runs/52056227157/job/160958566832) を確認し、全体検査の通過を根拠に保留を解除した。検査対象は `d28e27e` に `127f806` を統合したテスト用コミット `c31c3b6f65b2e2e14e719cd50c6ab16adf8c299e`。ログの `CHECK_MODE: full` と [CI 定義](https://github.com/srndpty/kaggle-kumite/blob/127f8066984515e51c307842cea88b28af0255b4/.github/workflows/ci.yml) から、コンペを絞らずに `dev check` が実行されたことを確認した。
+
+Ubuntu 上で #079 の `test_vasculature.py` は13件、#092 の [test_g2net.py](https://github.com/srndpty/kaggle-kumite/blob/127f8066984515e51c307842cea88b28af0255b4/competitions/092-g2net-gravitational-wave-detection/src/test_g2net.py#L37) は上記の検証ラベル独立性テストを含む15件が通過した。ジョブ全体も成功した。Windows・WSL 固有の事象が解消したかは未確認。
+
+当時は #078・#080 の個別ディレクトリと進捗表の未着手行が併存していた。今回の照合時点では両件とも進捗表に完了と記載されている。

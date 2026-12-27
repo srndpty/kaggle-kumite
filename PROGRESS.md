@@ -13,8 +13,7 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 94 |
-| 実装・学習完了、品質ゲート保留 | 1 |
+| 完了 | 95 |
 | 実装・学習完了、外部評価未達 | 3 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
@@ -124,7 +123,7 @@
 | 076 | [TensorFlow - Help Protect the Great Barrier Reef](competitions/076-tensorflow-great-barrier-reef/README.md) | 完了 | — |
 | 077 | [Sartorius - Cell Instance Segmentation](competitions/077-sartorius-cell-instance-segmentation/README.md) | 完了 | S00 の OOF AP 0.23359、F00 の Late Private AP 0.268。 |
 | 078 | [HuBMAP + HPA - Hacking the Human Body](competitions/078-hubmap-organ-segmentation/README.md) | 完了 | — |
-| 079 | [HuBMAP - Hacking the Human Vasculature](competitions/079-hubmap-hacking-the-human-vasculature/README.md) | 実装・学習完了、品質ゲート保留 | F01 の Late Private AP 0.248。全体の `dev check` は #092 の既存テストで停止。 |
+| 079 | [HuBMAP - Hacking the Human Vasculature](competitions/079-hubmap-hacking-the-human-vasculature/README.md) | 完了 | F01 の Late Private AP 0.248。[全体CI](https://github.com/srndpty/kaggle-kumite/actions/runs/52056227157/job/160958566832) で #092 を含む検査が通過。 |
 | 080 | [UW-Madison GI Tract Image Segmentation](competitions/080-uw-madison-gi-tract-image-segmentation/README.md) | 完了 | — |
 | 081 | [Happywhale - Whale and Dolphin Identification](competitions/081-happy-whale-and-dolphin/README.md) | 完了 | E00 の OOF MAP@5 0.01131、F00 の Late Private 0.04969。P6 診断の P6AB は Private 0.07625。 |
 | 082 | [Google Research - Identify Contrails to Reduce Global Warming](competitions/082-google-research-identify-contrails-reduce-global-warming/README.md) | 完了 | — |

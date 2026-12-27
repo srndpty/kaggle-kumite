@@ -1,0 +1,316 @@
+{
+  "files": {
+    "puzzles.csv": "e7395fba0a9f321710ebb7397ff09da2dc67f78411e389bb2f654dc6c90f35c8",
+    "puzzle_info.csv": "728c039abb2a9f71462590e54df51e99c08ee59893546e3b0f80dcb71aa825dd",
+    "sample_submission.csv": "bf815cc18dd972e1beff50be71dbbf4464047a80a6f087dbf44ebce6aa648ed5"
+  },
+  "data_hash": "f34fcb5007d34317d064740129ece22b1ffc01e5fe9f3bf672df91d466b3f57a",
+  "p0_sha256": "da7cd6a40a63ceb4745a840532b603e603860332698018bb7db92c49fabd57fc",
+  "kinds": 26,
+  "seed": 42,
+  "split_hash": "41f1f32baa7fa3e35ff6d746f8e918b6dae38aaf0441ed7ae946dd44a23ebc76",
+  "holdout_ids": [
+    0,
+    3,
+    4,
+    13,
+    16,
+    19,
+    31,
+    32,
+    37,
+    39,
+    50,
+    59,
+    65,
+    75,
+    82,
+    83,
+    86,
+    87,
+    90,
+    92,
+    101,
+    104,
+    116,
+    119,
+    128,
+    133,
+    136,
+    137,
+    138,
+    155,
+    157,
+    159,
+    166,
+    167,
+    179,
+    185,
+    188,
+    197,
+    200,
+    202,
+    204,
+    206,
+    211,
+    233,
+    237,
+    240,
+    241,
+    242,
+    251,
+    252,
+    253,
+    254,
+    259,
+    269,
+    272,
+    274,
+    281,
+    288,
+    292,
+    298,
+    300,
+    305,
+    310,
+    318,
+    324,
+    327,
+    330,
+    336,
+    343,
+    344,
+    348,
+    355,
+    356,
+    363,
+    370,
+    374,
+    383,
+    386,
+    392,
+    395
+  ],
+  "full": {
+    "all": {
+      "n": 398,
+      "initial_moves": 1220590,
+      "wildcard_positive": 80,
+      "moves_min_median_max": [
+        2,
+        473.5,
+        139629
+      ],
+      "state_range": [
+        10,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        176
+      ]
+    },
+    "cube": {
+      "n": 284,
+      "initial_moves": 764655,
+      "wildcard_positive": 51,
+      "moves_min_median_max": [
+        2,
+        413.5,
+        139629
+      ],
+      "state_range": [
+        24,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        176
+      ]
+    },
+    "globe": {
+      "n": 60,
+      "initial_moves": 356493,
+      "wildcard_positive": 17,
+      "moves_min_median_max": [
+        209,
+        1482.5,
+        32610
+      ],
+      "state_range": [
+        32,
+        450
+      ],
+      "wildcard_range": [
+        0,
+        12
+      ]
+    },
+    "wreath": {
+      "n": 54,
+      "initial_moves": 99442,
+      "wildcard_positive": 12,
+      "moves_min_median_max": [
+        319,
+        485.0,
+        22284
+      ],
+      "state_range": [
+        10,
+        198
+      ],
+      "wildcard_range": [
+        0,
+        8
+      ]
+    }
+  },
+  "development": {
+    "all": {
+      "n": 318,
+      "initial_moves": 947124,
+      "wildcard_positive": 67,
+      "moves_min_median_max": [
+        53,
+        472.5,
+        139629
+      ],
+      "state_range": [
+        10,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        176
+      ]
+    },
+    "cube": {
+      "n": 227,
+      "initial_moves": 577491,
+      "wildcard_positive": 44,
+      "moves_min_median_max": [
+        53,
+        412.0,
+        139629
+      ],
+      "state_range": [
+        24,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        176
+      ]
+    },
+    "globe": {
+      "n": 48,
+      "initial_moves": 288010,
+      "wildcard_positive": 14,
+      "moves_min_median_max": [
+        210,
+        1482.5,
+        32610
+      ],
+      "state_range": [
+        32,
+        450
+      ],
+      "wildcard_range": [
+        0,
+        12
+      ]
+    },
+    "wreath": {
+      "n": 43,
+      "initial_moves": 81623,
+      "wildcard_positive": 9,
+      "moves_min_median_max": [
+        319,
+        484.0,
+        22284
+      ],
+      "state_range": [
+        10,
+        198
+      ],
+      "wildcard_range": [
+        0,
+        8
+      ]
+    }
+  },
+  "holdout": {
+    "all": {
+      "n": 80,
+      "initial_moves": 273466,
+      "wildcard_positive": 13,
+      "moves_min_median_max": [
+        2,
+        478.0,
+        123431
+      ],
+      "state_range": [
+        10,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        10
+      ]
+    },
+    "cube": {
+      "n": 57,
+      "initial_moves": 187164,
+      "wildcard_positive": 7,
+      "moves_min_median_max": [
+        2,
+        415.0,
+        123431
+      ],
+      "state_range": [
+        24,
+        6534
+      ],
+      "wildcard_range": [
+        0,
+        10
+      ]
+    },
+    "globe": {
+      "n": 12,
+      "initial_moves": 68483,
+      "wildcard_positive": 3,
+      "moves_min_median_max": [
+        209,
+        1624.5,
+        28876
+      ],
+      "state_range": [
+        32,
+        264
+      ],
+      "wildcard_range": [
+        0,
+        8
+      ]
+    },
+    "wreath": {
+      "n": 11,
+      "initial_moves": 17819,
+      "wildcard_positive": 3,
+      "moves_min_median_max": [
+        327,
+        489.0,
+        5881
+      ],
+      "state_range": [
+        10,
+        64
+      ],
+      "wildcard_range": [
+        0,
+        8
+      ]
+    }
+  }
+}

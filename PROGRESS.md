@@ -18,7 +18,8 @@
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 2 |
+| P2 レビュー待ち | 1 |
+| 未着手 | 1 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -156,4 +157,4 @@
 | 097 | [Stanford Ribonanza RNA Folding](competitions/097-stanford-ribonanza-rna-folding/README.md) | 完了 | — |
 | 098 | [NeurIPS 2024 - Predict New Medicines with BELKA](competitions/098-leash-BELKA/README.md) | 完了 | — |
 | 099 | [Vesuvius Challenge - Ink Detection](competitions/099-vesuvius-challenge-ink-detection/README.md) | 完了 | — |
-| 100 | Santa 2023 - The Polytope Permutation Puzzle | 未着手 | — |
+| 100 | [Santa 2023 - The Polytope Permutation Puzzle](competitions/100-santa-2023/README.md) | P2 レビュー待ち | 公式サンプルの採点が2回とも異常終了。開発318問・隔離80問でローカル評価。 |

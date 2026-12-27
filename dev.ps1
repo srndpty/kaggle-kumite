@@ -69,6 +69,7 @@ $commands = [ordered]@{
                 Remove-Item -Recurse -Force
         }
     }
+    audit    = @{ Description = "読み取り専用監査: dev audit --competition 061 または --all --level inventory"; Action = { Invoke-Native uv run --offline --no-sync python -B -m kumite.audit @rest } }
     list     = @{ Description = "カタログ一覧と着手状況"; Action = { Invoke-Kumite list } }
     new      = @{ Description = "コンペ用ディレクトリを生成: dev new <番号>"; Action = { Invoke-Kumite new @rest } }
     download = @{ Description = "コンペのデータを取得: dev download <番号>"; Action = { Invoke-Kumite download @rest } }

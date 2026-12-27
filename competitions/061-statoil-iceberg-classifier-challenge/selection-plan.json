@@ -1,0 +1,113 @@
+{
+  "candidates": [
+    "E00",
+    "E01",
+    "E02",
+    "E03"
+  ],
+  "tolerance": 0.001,
+  "score_basis": "pooled",
+  "configuration": {
+    "metric": "LogLoss",
+    "greater_is_better": false,
+    "epsilon": 1e-15,
+    "split_version": "d4-group-v1",
+    "n_folds": 5,
+    "split_seed": 42,
+    "seed": 42,
+    "recipes": {
+      "E00": {
+        "image": true,
+        "difference": false,
+        "angle": false
+      },
+      "E01": {
+        "image": true,
+        "difference": true,
+        "angle": false
+      },
+      "E02": {
+        "image": true,
+        "difference": false,
+        "angle": true
+      },
+      "E03": {
+        "image": true,
+        "difference": true,
+        "angle": true
+      },
+      "E04": {
+        "image": false,
+        "difference": false,
+        "angle": true
+      }
+    },
+    "architecture": {
+      "input_channels": 3,
+      "conv_widths": [
+        16,
+        32,
+        64
+      ],
+      "block": "Conv3x3(pad=1,bias=False) BN ReLU MaxPool2",
+      "pool": "global_mean",
+      "head": "concat(angle) Linear(65,32) ReLU Linear(32,1)"
+    },
+    "training": {
+      "optimizer": "AdamW",
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "epochs": 20,
+      "batch_size": 32,
+      "loss": "BCEWithLogitsLoss",
+      "augmentation": false,
+      "early_stopping": false,
+      "precision": "float32",
+      "shuffle": true
+    },
+    "preprocess": {
+      "bands": "train pixel z-score",
+      "difference": "raw band_1 - band_2 then train pixel z-score",
+      "angle": "train observed median imputation, z-score with train observed mean and population std, no missing flag",
+      "disabled": "zero after scaling"
+    },
+    "contrasts": {
+      "H1": "E01-E00",
+      "H2": "E02-E00",
+      "H3": [
+        "E03-E01",
+        "E03-E02"
+      ],
+      "interaction": "(E03-E01)-(E02-E00)"
+    },
+    "diagnostics": [
+      "angle_missing",
+      "angle_observed",
+      "observed_by_class",
+      "fold",
+      "band_1_below_band_2_mean",
+      "angle_outside_train_range"
+    ],
+    "sensitivity": {
+      "gap": 0.001,
+      "paired_group_bootstrap": 2000,
+      "seed": 43,
+      "changes_winner": false
+    },
+    "export": "single full refit, same epochs"
+  },
+  "baseline_only": {
+    "candidates": [
+      "B00"
+    ],
+    "recipe": "E00",
+    "tolerance": 0
+  },
+  "diagnostic_only": {
+    "candidates": [
+      "E04"
+    ],
+    "recipe": "E04",
+    "tolerance": 0
+  }
+}

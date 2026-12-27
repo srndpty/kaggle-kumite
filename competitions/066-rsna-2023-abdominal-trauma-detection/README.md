@@ -250,7 +250,7 @@ CV run の公開には Quality Gate v3 が必須である。手順は [Quality G
 - [x] P6. 上位解法の着眼点の再現（E05〜E08。勝者は E06 の focal loss）
 - [x] P7a. 最終モデルの選定と、保存チェックポイントからの OOF 再推論による同一性確認
 - [x] P7b. エラー分析（群別・AUC・予測分布・bootstrap）
-- [ ] **P7c. 外部評価の採点結果の取得**（提出は済んでいるがスコアを取得できていない。下記）
+- [x] **P7c. 外部評価の採点結果の取得**（E06 の [提出60473184](analysis/p7-submission-60473184.json) は Public 0.53514、Private 0.52839）
 - [x] P8. 知見の保存（`report.md`、`knowledge/K083`・`K014` への証跡追記）
 
 ## 仮説
@@ -790,7 +790,9 @@ Kaggle 側の一時的な異常だったと考えるのが自然だが、確か�
 | `submit.ipynb` の SHA-256 | `52dafb92228d024fd93c3c36e00f16d56d9e1cedfd203cec440e0d11be97d375` |
 | モデル | `E06_fold0..4.pt`（封印済みハッシュは `analysis/p7_checkpoint_audit_v1.json`。fold0 は `71369d4a…`） |
 | フォールバック方針 | データが読めない例外だけ系列単位で飛ばす。非有限 logit・CUDA・`state_dict`・想定外は即時停止。補完が患者の 1%・系列の 2% を超えたら停止（**上限は Late スコアを見る前に決めた**） |
-| 公式採点結果 | **採点待ち（未記入）** |
+| 公式採点結果 | **Public 0.53514 / Private 0.52839**（[2026-12-27 に照合](analysis/p7-submission-60473184.json)） |
+
+上のハッシュは提出時の記録。Kaggle から取得した version 9 のセルソースが記録と一致し、5個の重みも照合できた。リポジトリの現行 Notebook には提出後の検査強化が含まれる。公式スコアは version 9 に対応する。[OOF との比較](report.md#cv-と-late-スコアの差)
 
 取得できた実行診断情報（公開テスト、version 9）:
 

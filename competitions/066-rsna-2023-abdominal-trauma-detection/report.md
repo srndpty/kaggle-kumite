@@ -8,7 +8,7 @@
   - P4（自力の仮説）の勝者は定数ベースライン E00 の 0.626998。画像を使う 4 run はどれも定数に勝てなかった
   - P6（上位解法の再現）で focal loss が 0.501537 まで下げ、改善幅 0.125462 が許容差 0.002 を超えたので採用した
   - 選定記録: `outputs/selection_p4.json`（`8b9c6369…`）・`outputs/selection_p6.json`（`65d5129c…`）・`outputs/final_selection.json`
-- **外部評価: 1 回目の提出は隠しテストで例外を投げて失敗した**（Code Competition のため Notebook 提出）
+- **最終外部評価は Public 0.53514、Private 0.52839**（E06 の5モデル、Notebook version 9、[提出60473184](analysis/p7-submission-60473184.json)）
   - P0 のダミー提出（公式 sample そのまま）: Public 0.87399 / Private 0.87681
   - 最終モデル E06 の 1 回目: 提出番号 **60440990**、version 4、2026-12-25 10:22:53 UTC。
     API 上は `SubmissionStatus.COMPLETE` だがスコアは空のままで、
@@ -284,8 +284,17 @@ CUDA の畳み込みがバッチサイズで加算順序を変える）。再推
 
 ## CV と Late スコアの差
 
-提出 **60473184**（2026-12-26 01:55:14 UTC、Notebook version 9）が採点待ちである。
-**採点結果を取得できていないため、差については書けない。**
+2026-12-27 に Kaggle の提出一覧で [提出60473184](analysis/p7-submission-60473184.json)（2026-12-26 01:55:14 UTC、Notebook version 9）の両スコアを確認した。提出時刻・説明と提出時の記録を照合し、最終選定記録の E06 と実験ログの pooled OOF が一致した。
+
+| 評価 | 重み付き log loss | OOF との差 |
+|---|---:|---:|
+| E06 pooled OOF | 0.501537 | — |
+| Late Public | 0.53514 | +0.033603 |
+| Late Private | 0.52839 | +0.026853 |
+
+差は丸める前の OOF を引いて求めた。小さいほど良い指標で、両スコアとも OOF より悪かった。提出では患者集約前に5モデルを平均しており、評価対象も異なるため、差を単一の要因には帰属できない。
+
+Kaggle から取得した version 9 のセルソースは下表の記録と一致した。ソース内の `EXPECTED_MODELS` 5件を [観測記録](analysis/p7_checkpoint_audit_v1.json) および手元の重みの SHA-256 と照合した。下表のファイルハッシュは提出時の記録であり、提出後に検査を強化した現行 Notebook のものとは異なる。`quality-gates.toml` の再提出中という記述は当時の経緯として保持した。
 
 提出に使った対象の同定:
 

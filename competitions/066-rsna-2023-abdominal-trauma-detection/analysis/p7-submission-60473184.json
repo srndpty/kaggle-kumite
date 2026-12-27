@@ -1,0 +1,24 @@
+{
+  "competition": "rsna-2023-abdominal-trauma-detection",
+  "observed_at_utc": "2026-12-27",
+  "source": "kaggle competitions submissions -c rsna-2023-abdominal-trauma-detection --csv",
+  "submission_ref": 60473184,
+  "submitted_at_utc": "2026-12-26T01:55:14.977000Z",
+  "file": "submission.csv",
+  "description": "E06 5-fold ensemble, fail-closed export, classified fallback (CV 0.501537)",
+  "status": "COMPLETE",
+  "scores": {
+    "public": 0.53514,
+    "private": 0.52839
+  },
+  "run_id": "E06",
+  "pooled_oof": 0.5015366355330723,
+  "final_selection_sha256": "7f7ea479cb2dbdeb4d0b5b5d4f38a002704313939946a983077a471385ecf07c",
+  "kernel": "shion5/kumite-rsna-abdomen-066-submit",
+  "kernel_version": 9,
+  "cell_source_sha256": "79a0a61d5ea4f5f86222dc28a0f1f4f29cdc3c5e50492563e51af2c0072bc8cb",
+  "checkpoint_audit": "p7_checkpoint_audit_v1.json",
+  "checkpoint_audit_sha256": "7fc737c102424d6a253a82951cbbc4b741a95f6109b6dbbdda8e312f0f81eecc",
+  "verified_checkpoint_count": 5,
+  "hidden_test_fallback_rate": null
+}

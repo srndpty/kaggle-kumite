@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-26
+更新日 2026-12-27
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -13,12 +13,12 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 92 |
+| 完了 | 93 |
 | 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 2 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 3 |
+| 未着手 | 2 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088 と #091 は最終外部評価未達のため、完了件数から除く。
@@ -109,7 +109,7 @@
 | 060 | [State Farm Distracted Driver Detection](competitions/060-state-farm-distracted-driver-detection/README.md) | 完了 | — |
 | 061 | [Planet: Understanding the Amazon from Space](competitions/061-planet-understanding-the-amazon-from-space/README.md) | P0 で中断 | ダミー採点済み。計画に必要な公式 JPEG を取得できず、P1 以降は未着手。 |
 | 062 | [RSNA Pneumonia Detection Challenge](competitions/062-rsna-pneumonia-detection-challenge/README.md) | 完了 | — |
-| 063 | RANZCR CLiP - Catheter and Line Position Challenge | 未着手 | — |
+| 063 | [RANZCR CLiP - Catheter and Line Position Challenge](competitions/063-ranzcr-clip-catheter-line-classification/README.md) | 完了 | E01 の Private macro AUC 0.94553。 |
 | 064 | [RSNA Breast Cancer Detection](competitions/064-rsna-breast-cancer-detection/README.md) | 完了 | — |
 | 065 | [RSNA 2022 Cervical Spine Fracture Detection](competitions/065-rsna-2022-cervical-spine-fracture-detection/README.md) | 完了 | — |
 | 066 | RSNA 2023 Abdominal Trauma Detection | 未着手 | — |

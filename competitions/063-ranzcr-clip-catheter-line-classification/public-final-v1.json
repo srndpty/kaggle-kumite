@@ -1,0 +1,18 @@
+{
+  "export": "final",
+  "version": 1,
+  "rows": 3582,
+  "selection_sha256": "9376a91ad78810153f87ef7c177228ecd0a5045106fe05b2f6c305907a25349f",
+  "local": {
+    "fold0.pt": "2f26565bb7e82d00ba6ef58e6495e75148eb2ec766b6b10c2123ff842c25ff7b",
+    "fold1.pt": "21b5514f1efcdc6876793664288d93a8038f38f849c5408119b7f550e6d8a61a",
+    "fold2.pt": "b3beae3bae0c988b4b9675b46211870e275be5286cb6b20084020d2f1147eacb",
+    "submission.csv": "bcc90c19c8c55ad2ab5c29a7e1083d68475286b78fce460721822faac21c4fb8",
+    "submit.ipynb": "14ebf80600b360ea4eef624f3c42d0df6e4d40365d1454aa37b33f861c7a775d",
+    "kernel-metadata.json": "330559c77f81d5cb058a51954b0107e97cace806fe48f384846a2b7198b599d8",
+    "export_evidence.json": "77f1de7010429a24f76869f075f864e6e38e858694f0f513fb3aaaa52e94cdd1"
+  },
+  "remote_csv_sha256": "c541039a6138f86d0ef4e03a06b21e97804c8cf6f2315ccc52362124d0363266",
+  "mean_abs_diff": 4.903746759551264e-08,
+  "max_abs_diff": 2.3599999999790455e-06
+}

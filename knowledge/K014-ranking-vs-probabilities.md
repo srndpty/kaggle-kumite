@@ -51,6 +51,8 @@ focal loss は不均衡対策として導入したが、効いたのは不均衡
 
 ## 適用条件
 
+#063 の多ラベル画像分類では、学習 fold の陰性数と陽性数の比の平方根を BCE の陽性重みに使った。希少3列の平均 AUC は両解像度で下がった。陽性重みは理想解では列内 logit の定数シフトになるが、実際の再学習で順位が保たれる保証はない。確率較正への影響は未検証。
+
 重み付けの観測はPorto SeguroのLightGBM（固定の層化5分割）とJigsawの単語TF-IDF+LR（文面グループによる多ラベル層化3分割）、いずれもseed42。主指標は同点平均順位の2*AUC-1、補助指標はLogLossとAverage Precision。
 
 BirdCLEF の観測は種構成が重ならない公開２地点、計20録音で、同一 CNN の出力を種ごとに補正した比較。閾値は評価地点を外して決めた。地点補正を外部データで採点した場合の効果は未検証。地域別の投稿録音頻度を使った補正であり、実際の出現率や事前オッズの変化は観測していない。
@@ -83,3 +85,4 @@ upsample 比率そのものによるのか、epoch 数を据え置いて実効�
 | [006 American Express](../competitions/006-amex-default-prediction/report.md) | E01/E03 | 陰性学習重み20で AMEX −0.004095、Gini と上位捕捉の両方が低下 |
 | [066 RSNA 2023 腹部](../competitions/066-rsna-2023-abdominal-trauma-detection/report.md) | E01/E06 | focal loss で AUC はほぼ不変（血管外漏出 0.6715 → 0.6734）、重み付き log loss は 0.627633 → 0.501537。陽性で p<0.01 が 33 人 → 0 人 [分析マニフェスト](../competitions/066-rsna-2023-abdominal-trauma-detection/analysis/p7_final_vs_constant_v1.json) |
 | 同上 | E01/E04 | 重みを一様に戻すと AUC は最高（腸管 0.7991）だが指標は最下位（0.650951） |
+| [063 RANZCR CLiP](../competitions/063-ranzcr-clip-catheter-line-classification/analysis-p7.json) | E02−E00 / E03−E01 | 384 / 640 px で希少3列平均 AUC は −0.004539 / −0.015143、全11列は −0.000598 / −0.008883 |

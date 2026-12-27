@@ -1,0 +1,27 @@
+{
+  "competition": "ranzcr-clip-catheter-line-classification",
+  "submission": {
+    "ref": 60517414,
+    "date_utc": "2026-12-26T21:13:42.360000",
+    "status": "COMPLETE",
+    "public": "0.93762",
+    "private": "0.94553",
+    "file": "submission.csv",
+    "description": "E01 final sealed folds mean probability FP32",
+    "total_bytes": 2911354,
+    "url": "/code/shion5/kumite-ranzcr-063-final?scriptVersionId=388578313"
+  },
+  "kernel": {
+    "id": 155256859,
+    "ref": "shion5/kumite-ranzcr-063-final",
+    "enable_gpu": true,
+    "requested": 1,
+    "current_version": 1,
+    "source_sha256": "ecb1e3f792b5241671a1a8012b68d7be317e2c9af31c2eb7943b6115b02cb156",
+    "output_sha256": "c541039a6138f86d0ef4e03a06b21e97804c8cf6f2315ccc52362124d0363266"
+  },
+  "export": "final",
+  "public_sha256": "bdb91dd9413b4023b960a8a00163a6033c27eb60d3e0c0b12b9105d8f031d7fe",
+  "selection_sha256": "9376a91ad78810153f87ef7c177228ecd0a5045106fe05b2f6c305907a25349f",
+  "local_source_sha256": "ecb1e3f792b5241671a1a8012b68d7be317e2c9af31c2eb7943b6115b02cb156"
+}

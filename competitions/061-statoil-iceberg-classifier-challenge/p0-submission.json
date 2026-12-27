@@ -1,0 +1,12 @@
+{
+  "competition": "statoil-iceberg-classifier-challenge",
+  "submission": 60569063,
+  "date_utc": "2026-12-27T16:43:28.147000Z",
+  "file": "sample_submission.csv",
+  "sha256": "9f29b3a08e97c0e7d6e80729211a7a15581a06c9214c1f76b8cff75f173f6d5e",
+  "rows": 8424,
+  "constant": 0.5,
+  "status": "COMPLETE",
+  "public": 0.69314,
+  "private": 0.69314
+}

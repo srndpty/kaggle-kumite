@@ -1,0 +1,22 @@
+[
+  {
+    "ref": 60570369,
+    "fileName": "submission.csv",
+    "totalBytes": 255918,
+    "date": "2026-12-27T17:21:09.773000+00:00",
+    "description": "Kumite 061 final E03 6bae4efc5e6757e46951e5791aa163d777e449e60323debede0c9508e00057c6",
+    "status": "COMPLETE",
+    "publicScore": "0.46678",
+    "privateScore": "0.49503"
+  },
+  {
+    "ref": 60570165,
+    "fileName": "submission.csv",
+    "totalBytes": 263280,
+    "date": "2026-12-27T17:14:26.983000+00:00",
+    "description": "Kumite 061 baseline B00 a067322703445ef35d30b9086ff05a6187797bdb66c1d8e7ca233b000a831032",
+    "status": "COMPLETE",
+    "publicScore": "0.32616",
+    "privateScore": "0.34160"
+  }
+]

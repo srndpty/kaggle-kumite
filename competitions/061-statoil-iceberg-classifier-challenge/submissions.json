@@ -1,0 +1,30 @@
+{
+  "final": {
+    "run_id": "E03",
+    "submission_ref": 60570369,
+    "submitted_at_utc": "2026-12-27T17:21:09.773000+00:00",
+    "description": "Kumite 061 final E03 6bae4efc5e6757e46951e5791aa163d777e449e60323debede0c9508e00057c6",
+    "status": "COMPLETE",
+    "file_name": "submission.csv",
+    "file_bytes": 255918,
+    "file_sha256": "6bae4efc5e6757e46951e5791aa163d777e449e60323debede0c9508e00057c6",
+    "public_score": 0.46678,
+    "private_score": 0.49503,
+    "selection_sha256": "b48604bb6de66a2e0ff0e661834e2238d7320dbab88e755598a56ed50ec20304",
+    "export_evidence_sha256": "92a556961f70ce1ffb64bc29283c2516ce6b7d36d4c51fea09269931b74a5030"
+  },
+  "baseline": {
+    "run_id": "B00",
+    "submission_ref": 60570165,
+    "submitted_at_utc": "2026-12-27T17:14:26.983000+00:00",
+    "description": "Kumite 061 baseline B00 a067322703445ef35d30b9086ff05a6187797bdb66c1d8e7ca233b000a831032",
+    "status": "COMPLETE",
+    "file_name": "submission.csv",
+    "file_bytes": 263280,
+    "file_sha256": "a067322703445ef35d30b9086ff05a6187797bdb66c1d8e7ca233b000a831032",
+    "public_score": 0.32616,
+    "private_score": 0.3416,
+    "selection_sha256": "90c9ad61f67ea5a7b88e56cfe3c1b38dcf3bf969f95d9143aaf6e8da0420f3b5",
+    "export_evidence_sha256": "288dff8c9d04217d146516a1c54528227b96e7726c0defefecd4be75e77d463c"
+  }
+}

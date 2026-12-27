@@ -10,12 +10,12 @@
 - [x] 学習前に [Quality Gate v3](quality-gates.toml) の特性と不変条件を宣言
 - [x] P1. 全量 EDA と自力仮説の事前記録
 - [x] P2. リーク経路・検証分割・比較軸と選定規則の固定
-- [ ] P3. Baseline の CV と初回モデル提出
-- [ ] P4. 自力の比較実験と角度のみの対照
-- [ ] P5. 異なる上位解法を2〜3件調査
-- [ ] P6. 着眼点を1〜3件アブレーション
-- [ ] P7. 選定済みモデルの外部評価・エラー分析
-- [ ] P8. report.md と知見カード
+- [x] P3. Baseline の CV と初回モデル提出
+- [x] P4. 自力の比較実験と角度のみの対照
+- [x] P5. 異なる上位解法を2〜3件調査
+- [x] P6. 着眼点を1〜3件アブレーション
+- [x] P7. 選定済みモデルの外部評価・エラー分析
+- [x] P8. report.md と知見カード
 
 ## P0　採点経路
 
@@ -74,8 +74,8 @@ E04 は画像をゼロにして角度のみを渡す対照。画像なしでも�
 - [事前計画](selection-plan.json) に CNN の幅、最適化、比較と診断を固定。3×3 Conv・BN・ReLU・最大プールを16、32、64チャネルで積み、空間平均と角度を連結する。AdamW、学習率0.001、weight decay 0.0001、batch 32、seed 42、float32、BCEWithLogitsLoss、20 epoch の最終重み。事前学習、拡張、early stopping なし。
 - 生 logits を sigmoid 前に検査し、確率は有限かつ [0,1] に限定する。二値 Log Loss の計算時だけ float64 で [1e-15, 1−1e-15] に制限する。保存 OOF 全行の平均損失を再計算し、最小値から **0.001以内** の最初の候補を E00 → E01 → E02 → E03 順で選ぶ。小標本で僅差のときは入力の少ない構成、同数なら外部の角度情報を要しない構成を優先する。
 - 僅差の候補には同じ画像群のペア bootstrap（2,000回、seed 43）で損失差の95%区間を併記する。勝者は変えない。初回提出 B00 は E00 と同設定の単独計画。B00、E04、P6、LB は主選定外。最終提出は選定後に全学習行で同じ epoch 数だけ再学習する。
-- P3 の前に計画をコミットする。計算予算の目安は単一 GPU で1候補5 fold 合計2時間・VRAM 12 GiB、全量再学習1時間。実行不能なら部分結果を採用せず、記録を保持して再設計前に停止する。別 attempt の再実行は別 ID に保存する。
-- [Quality Gate v3](../../docs/agent/experiment-quality-gates.md) の data_hash は監査 JSON の SHA-256。P3 で SourceSpec に学習入口を追加し、原本・行順・fold の確認と検証ラベルの摂動対照を予約内で実施する。現段階では学習時の不変条件は未実測。上位解法は P5 まで調査しない。
+- P3 の前に計画を 3656f6f で固定した。計算予算の目安は単一 GPU で1候補5 fold 合計2時間・VRAM 12 GiB、全量再学習1時間。実行不能なら部分結果を採用せず、記録を保持して再設計前に停止する。別 attempt の再実行は別 ID に保存する。
+- [Quality Gate v3](../../docs/agent/experiment-quality-gates.md) の data_hash は監査 JSON の SHA-256。P3 で SourceSpec に学習入口を追加し、原本・行順・fold の確認と検証ラベルの摂動対照を予約内で実施する。実測結果は [振り返り](report.md) を参照。
 
 ## 再現
 
@@ -97,3 +97,35 @@ kaggle competitions submissions statoil-iceberg-classifier-challenge -v
 - 同じ seed 内で毎回モデルを同じ初期状態から作り、独立した順序用乱数で各 epoch の行順を固定する。初期パラメータ、順序のハッシュ、入力幅、パラメータ数を折ごとに比較する。
 - D00 は分析時に各 fold の学習側氷山率を検証側へ割り当て、全行・角度観測行・欠損行で E04 と比べる。選定には使わない。
 - JSON の画素は変換前に全要素が整数または浮動小数であることを検査し、bool 混在も拒否する。原本と変換後の配列はそれぞれ P2 のハッシュで照合する。
+
+## P3 以降の再現と監査
+
+新規環境での実行順。P5 の調査は E04 までの自力比較後に行った。CUDA、決定論的演算、TF32 無効で実行する。乱数は各 fold のモデル初期化とミニバッチ用に独立にリセットする。
+
+```powershell
+uv run python "$d/src/experiment.py" --recipe E00 B00
+uv run python "$d/src/finalize.py" baseline select export
+uv run python "$d/src/experiment.py" --recipe E01 E02 E03 E04
+uv run python "$d/src/experiment.py" --recipe E00 E01 E02 E03 --seed 43 44
+uv run python "$d/src/replicate.py"
+uv run python "$d/src/finalize.py" final select export
+uv run python "$d/src/analysis.py" write
+```
+
+選定記録・分析記録がある環境では生成先を空にするための別作業コピーを用意し、元の証跡を上書きしない。既存の保存物がある場合、`--attempt r2` は別 ID での CV 専用。再選定には独立の計画と出力先が必要。
+
+既存証跡の読み取り専用検査には、公式原本、全 CV の保存物、両 export が必要。通常の合成テストだけで保存物や公式履歴を検証済みとはしない。
+
+```powershell
+uv run python "$d/src/analysis.py" verify
+uv run python "$d/src/receipts.py"
+# 公式再照会が必要な場合（認証済み Kaggle SDK の Python で実行）
+python "$d/src/official.py" > "$d/outputs/recheck.json"
+uv run python "$d/src/receipts.py" --snapshot "$d/outputs/recheck.json"
+```
+
+[提出記録](submissions.json) と [公式一覧の抜粋](official.json) を照合し、各勝者、選定・export・CSV の SHA-256、提出番号、ファイル名・サイズ、日時、説明、状態、両スコアと実験ログの Private を検査する。CSV のハッシュは提出説明にも付記した。API は受信した CSV 自体のハッシュを返さないので、リモート側のバイト一致は独立に証明できない。
+
+## 結果
+
+[選定記録](selection.json) の E03 は OOF 0.360740、Public 0.46678、Private 0.49503。初回 B00 は OOF 0.389419、Public 0.32616、Private 0.34160。外部評価で順序が逆転した。選定の変更や再提出は行っていない。[分析記録](analysis.json) と [振り返り](report.md) に仮説別・学習 seed 別の結果を示す。

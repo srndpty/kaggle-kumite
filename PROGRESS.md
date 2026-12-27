@@ -13,14 +13,13 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 96 |
+| 完了 | 97 |
 | 実装・学習完了、外部評価未達 | 3 |
-| 未着手 | 1 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088・#091・#100 は最終外部評価未達のため、完了件数から除く。
 
-2026-12-28 の照合では、現行の番号と slug が一致する100件のうち、99件に実験ログと報告書がある。[Phase 2A](docs/phase2a-selection.md) で差し替えた旧 #018・旧 #061 は集計対象外。公式採点の有無と再現性は別途確認する。
+2026-12-28 の照合では、現行の番号と slug が一致する100件のうち、**実験済み100件、現行基準で完了97件**。#061 Statoil が異なる100件目。[Phase 2A](docs/phase2a-selection.md) で差し替えた旧 #018・旧 #061 は集計対象外。公式採点率と再現性監査済み率は Phase 3 で確定する。
 
 集計・カテゴリ・README リンクの照合は `uv run pytest tests/test_progress.py` で実行できる。
 
@@ -108,7 +107,7 @@
 |---:|---|---|---|
 | 059 | [Cassava Leaf Disease Classification](competitions/059-cassava-leaf-disease-classification/README.md) | 完了 | — |
 | 060 | [State Farm Distracted Driver Detection](competitions/060-state-farm-distracted-driver-detection/README.md) | 完了 | — |
-| 061 | Statoil/C-CORE Iceberg Classifier Challenge | 未着手 | Phase 2A でデータを確認。[旧 Planet](competitions/061-planet-understanding-the-amazon-from-space/README.md) |
+| 061 | [Statoil/C-CORE Iceberg Classifier Challenge](competitions/061-statoil-iceberg-classifier-challenge/README.md) | 完了 | [選定モデルを公式採点](competitions/061-statoil-iceberg-classifier-challenge/report.md)。[旧 Planet](competitions/061-planet-understanding-the-amazon-from-space/README.md) |
 | 062 | [RSNA Pneumonia Detection Challenge](competitions/062-rsna-pneumonia-detection-challenge/README.md) | 完了 | — |
 | 063 | [RANZCR CLiP - Catheter and Line Position Challenge](competitions/063-ranzcr-clip-catheter-line-classification/README.md) | 完了 | E01 の Private macro AUC 0.94553。 |
 | 064 | [RSNA Breast Cancer Detection](competitions/064-rsna-breast-cancer-detection/README.md) | 完了 | — |

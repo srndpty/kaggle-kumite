@@ -16,7 +16,7 @@
 15,A,Elo Merchant Category Recommendation,elo-merchant-category-recommendation,https://www.kaggle.com/competitions/elo-merchant-category-recommendation,履歴特徴集約・外れ値への耐性,3,M
 16,A,PetFinder.my Adoption Prediction,petfinder-adoption-prediction,https://www.kaggle.com/competitions/petfinder-adoption-prediction,順序分類・画像と表の融合,3,M
 17,A,Riiid Answer Correctness Prediction,riiid-test-answer-prediction,https://www.kaggle.com/competitions/riiid-test-answer-prediction,学習履歴の時系列特徴・逐次推論,5,L
-18,A,2019 Data Science Bowl,data-science-bowl-2019,https://www.kaggle.com/competitions/data-science-bowl-2019,ゲームイベント集約・QWKと順序分類,4,M
+18,A,Mercari Price Suggestion Challenge,mercari-price-suggestion-challenge,https://www.kaggle.com/competitions/mercari-price-suggestion-challenge,商品価格回帰・符号付き特徴量ハッシュと衝突,4,M
 19,B,Rossmann Store Sales,rossmann-store-sales,https://www.kaggle.com/competitions/rossmann-store-sales,店別売上・祝日・時系列CV,2,S
 20,B,Corporación Favorita Grocery Sales Forecasting,favorita-grocery-sales-forecasting,https://www.kaggle.com/competitions/favorita-grocery-sales-forecasting,大規模小売・商品階層・販促効果,4,L
 21,B,M5 Forecasting - Accuracy,m5-forecasting-accuracy,https://www.kaggle.com/competitions/m5-forecasting-accuracy,階層時系列・ラグ・WRMSSE,4,L
@@ -59,7 +59,7 @@
 58,D,Eedi - Mining Misconceptions in Mathematics,eedi-mining-misconceptions-in-mathematics,https://www.kaggle.com/competitions/eedi-mining-misconceptions-in-mathematics,検索ランキング・誤概念の候補生成,5,L
 59,E,Cassava Leaf Disease Classification,cassava-leaf-disease-classification,https://www.kaggle.com/competitions/cassava-leaf-disease-classification,画像分類・転移学習・TTA,2,M
 60,E,State Farm Distracted Driver Detection,state-farm-distracted-driver-detection,https://www.kaggle.com/competitions/state-farm-distracted-driver-detection,運転手単位GroupCVと見かけの高精度,3,M
-61,E,Planet: Understanding the Amazon from Space,planet-understanding-the-amazon-from-space,https://www.kaggle.com/competitions/planet-understanding-the-amazon-from-space,衛星画像の多ラベル分類・F2閾値,3,M
+61,E,Statoil/C-CORE Iceberg Classifier Challenge,statoil-iceberg-classifier-challenge,https://www.kaggle.com/competitions/statoil-iceberg-classifier-challenge,衛星レーダー画像・バンド差と入射角,3,S
 62,E,RSNA Pneumonia Detection Challenge,rsna-pneumonia-detection-challenge,https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge,医療画像物体検出・bboxとmAP,4,L
 63,E,RANZCR CLiP - Catheter and Line Position Challenge,ranzcr-clip-catheter-line-classification,https://www.kaggle.com/competitions/ranzcr-clip-catheter-line-classification,胸部X線の多ラベル・患者単位CV・AUC,4,M
 64,E,RSNA Breast Cancer Detection,rsna-breast-cancer-detection,https://www.kaggle.com/competitions/rsna-breast-cancer-detection,高解像度画像・強い不均衡,5,XL

@@ -1,6 +1,6 @@
 # Kaggle 100本ノックの全体進捗
 
-更新日 2026-12-27
+更新日 2026-12-28
 
 コンペ番号と分類は [カタログ CSV](catalog/kaggle100_catalog.csv) に準拠する。着手済みのコンペ名から個別 README を開ける。
 進捗を変更したときは、個別 README のチェックリストに合わせて、この表の該当行と集計を更新する。
@@ -13,15 +13,14 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 95 |
+| 完了 | 96 |
 | 実装・学習完了、外部評価未達 | 3 |
-| P0 で中断 | 1 |
-| 差し替え | 1 |
+| 未着手 | 1 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088・#091・#100 は最終外部評価未達のため、完了件数から除く。
 
-2026-12-27 の照合では、現行の番号と slug が一致する100件のうち、98件に実験ログと報告書がある。#018 の差し替え先 #010 と #061 の候補 #059 はすでにこの98件に含まれる。公式採点の有無と再現性は別途確認する。
+2026-12-28 の照合では、現行の番号と slug が一致する100件のうち、99件に実験ログと報告書がある。[Phase 2A](docs/phase2a-selection.md) で差し替えた旧 #018・旧 #061 は集計対象外。公式採点の有無と再現性は別途確認する。
 
 集計・カテゴリ・README リンクの照合は `uv run pytest tests/test_progress.py` で実行できる。
 
@@ -46,7 +45,7 @@
 | 015 | [Elo Merchant Category Recommendation](competitions/015-elo-merchant-category-recommendation/README.md) | 完了 | — |
 | 016 | [PetFinder.my Adoption Prediction](competitions/016-petfinder-adoption-prediction/README.md) | 完了 | — |
 | 017 | [Riiid Answer Correctness Prediction](competitions/017-riiid-test-answer-prediction/README.md) | 完了 | — |
-| 018 | [2019 Data Science Bowl](competitions/018-data-science-bowl-2019/README.md) | 差し替え | P0 で公式データを取得できず、[#010](competitions/010-bnp-paribas-cardif-claims-management/README.md) に差し替え。 |
+| 018 | [Mercari Price Suggestion Challenge](competitions/018-mercari-price-suggestion-challenge/README.md) | 完了 | E02 の OOF RMSLE 0.495190、[提出60565832](competitions/018-mercari-price-suggestion-challenge/submissions.json) の Late Private 0.49216。[旧 Data Science Bowl](competitions/018-data-science-bowl-2019/README.md) |
 
 ## B. 時系列・金融・予測（14）
 
@@ -109,7 +108,7 @@
 |---:|---|---|---|
 | 059 | [Cassava Leaf Disease Classification](competitions/059-cassava-leaf-disease-classification/README.md) | 完了 | — |
 | 060 | [State Farm Distracted Driver Detection](competitions/060-state-farm-distracted-driver-detection/README.md) | 完了 | — |
-| 061 | [Planet: Understanding the Amazon from Space](competitions/061-planet-understanding-the-amazon-from-space/README.md) | P0 で中断 | ダミー採点済み。計画に必要な公式 JPEG を取得できず、P1 以降は未着手。 |
+| 061 | Statoil/C-CORE Iceberg Classifier Challenge | 未着手 | Phase 2A でデータを確認。[旧 Planet](competitions/061-planet-understanding-the-amazon-from-space/README.md) |
 | 062 | [RSNA Pneumonia Detection Challenge](competitions/062-rsna-pneumonia-detection-challenge/README.md) | 完了 | — |
 | 063 | [RANZCR CLiP - Catheter and Line Position Challenge](competitions/063-ranzcr-clip-catheter-line-classification/README.md) | 完了 | E01 の Private macro AUC 0.94553。 |
 | 064 | [RSNA Breast Cancer Detection](competitions/064-rsna-breast-cancer-detection/README.md) | 完了 | — |

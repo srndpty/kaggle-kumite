@@ -1,0 +1,60 @@
+{
+  "competition": "mercari-price-suggestion-challenge",
+  "stage": 2,
+  "rows": 3460725,
+  "sample_sha256": "886055770cc0edc1b2a714126b98e1f0ec5f64189134918a0e9b7c98fc0ae5eb",
+  "parity": {
+    "kernel": "shion5/kumite-mercari-018-parity",
+    "version": 1,
+    "script_sha256": "28abc423ffa6caaa0e3634fedb600652abbde74d6aa012df500a1fc7026a7c0f",
+    "output_sha256": "03e05f37b042bb9f21318274a1a1853fbebdaf22801ba7d195fd47871a75490f"
+  },
+  "submissions": [
+    {
+      "export": "baseline",
+      "run_id": "B00",
+      "kernel": "shion5/kumite-mercari-018-baseline",
+      "version": 1,
+      "submission": 60565829,
+      "date_utc": "2026-12-27T15:27:14.583000Z",
+      "status": "COMPLETE",
+      "public": 0.49777,
+      "private": 0.49822,
+      "script_sha256": "bf2a24cc92579fa463058989e985df57017cc3cc73e93d773b68265c3e0809dc",
+      "selection_sha256": "6b63b4bcaba00881aa1e6058aa01704fc69cbe456691d49c443168b3cdb3fe25",
+      "export_evidence_sha256": "1ff6163f50c9725bba68c93bda1d66437e5eeacda8760689a8686f888fa9fd81",
+      "local_csv_sha256": "cc52e74da8152e9b420c7d883e0331b9210f5d39f49e9f86e9c1e95c35b72658",
+      "remote_csv_sha256": "865b19219bda9a26b8ea4e087353e3252bd5ee3b17fc9e7a47efd687bf67ba12",
+      "id_order_equal": true,
+      "max_abs_price_error": 5.684341886080802e-14,
+      "iterations": 108,
+      "local_sec": 173.90700000000652,
+      "local_peak_mib": 2487.11328125,
+      "kernel_sec": 269.159829091,
+      "kernel_peak_kib": 2132688
+    },
+    {
+      "export": "final",
+      "run_id": "E02",
+      "kernel": "shion5/kumite-mercari-018-final",
+      "version": 1,
+      "submission": 60565832,
+      "date_utc": "2026-12-27T15:27:16.637000Z",
+      "status": "COMPLETE",
+      "public": 0.49146,
+      "private": 0.49216,
+      "script_sha256": "03629acd69bc9c3101fc15b5fbbe394ec6cec0ad7a4f02dea571b6a66abd0265",
+      "selection_sha256": "0610ca9e53a61bcb4f79c6f5c01a1b91750ca55a52ba6341eb1317dd720ac134",
+      "export_evidence_sha256": "8aedfaf10708a0ad0d81586b203630cb0186a0630aaf8cc77e1c1968b99106d4",
+      "local_csv_sha256": "f53bb97e43ad40bc1e2f8069a06a562a744c696589e7739c8ae9937442cf3e9f",
+      "remote_csv_sha256": "9f2fb95c3bbbbdb068f224f76fdc93657f62519302df5371ca252b144a263419",
+      "id_order_equal": true,
+      "max_abs_price_error": 1.1368683772161603e-13,
+      "iterations": 107,
+      "local_sec": 181.43700000003446,
+      "local_peak_mib": 2487.5859375,
+      "kernel_sec": 290.138922437,
+      "kernel_peak_kib": 2134404
+    }
+  ]
+}

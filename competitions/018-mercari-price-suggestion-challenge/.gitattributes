@@ -1,0 +1,6 @@
+# P0・学習時の証跡は末尾の CRLF も含むバイト列で照合する。
+/notebooks/kernel-metadata.json -text whitespace=cr-at-eol
+/p0-submission.json -text whitespace=cr-at-eol
+/budget.md -text whitespace=cr-at-eol
+/selection-plan.json -text whitespace=cr-at-eol
+/quality-gates.toml -text whitespace=cr-at-eol

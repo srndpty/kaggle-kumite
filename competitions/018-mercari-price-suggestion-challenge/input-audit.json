@@ -1,0 +1,157 @@
+{
+  "train": {
+    "rows": 1482535,
+    "empty": {
+      "name": 0,
+      "item_condition_id": 0,
+      "category_name": 6327,
+      "brand_name": 632682,
+      "shipping": 0,
+      "item_description": 4
+    },
+    "unique": {
+      "name": 1225273,
+      "item_condition_id": 5,
+      "category_name": 1288,
+      "brand_name": 4810,
+      "shipping": 2,
+      "item_description": 1281427
+    },
+    "description_placeholder": 82489,
+    "shipping": {
+      "0": 819435,
+      "1": 663100
+    },
+    "condition": {
+      "1": 640549,
+      "3": 432161,
+      "2": 375479,
+      "4": 31962,
+      "5": 2384
+    }
+  },
+  "train_identity": "3c9cdaa395fd5d3bfe96a07cc92502fc0a6ed9a9ce484a85bfd302f2f0ac7852",
+  "price_quantiles": {
+    "0.0": 0.0,
+    "0.01": 3.0,
+    "0.25": 10.0,
+    "0.5": 17.0,
+    "0.75": 29.0,
+    "0.95": 75.0,
+    "0.99": 170.0,
+    "1.0": 2009.0
+  },
+  "zero_price": 874,
+  "duplicate_features_excess": 143,
+  "groups": 1114811,
+  "largest_group": 3369,
+  "repeated_title_rows": 469258,
+  "groups_sha256": "c806bc793c79899d73b7ea1ee8ab9fa30680ef110e65e38ea41e5e8f823e460b",
+  "split_sha256": "fa77fc10f80fad7bf90842c5a5c3910d4f1616da920af99df2fa3d5a2d0a22db",
+  "folds": [
+    {
+      "valid": 296507,
+      "groups": 222958,
+      "zero": 164,
+      "median": 17.0
+    },
+    {
+      "valid": 296507,
+      "groups": 222963,
+      "zero": 162,
+      "median": 17.0
+    },
+    {
+      "valid": 296507,
+      "groups": 222963,
+      "zero": 188,
+      "median": 17.0
+    },
+    {
+      "valid": 296507,
+      "groups": 222963,
+      "zero": 181,
+      "median": 17.0
+    },
+    {
+      "valid": 296507,
+      "groups": 222964,
+      "zero": 179,
+      "median": 17.0
+    }
+  ],
+  "test.tsv": {
+    "rows": 693359,
+    "empty": {
+      "name": 0,
+      "item_condition_id": 0,
+      "category_name": 3058,
+      "brand_name": 295525,
+      "shipping": 0,
+      "item_description": 0
+    },
+    "unique": {
+      "name": 601117,
+      "item_condition_id": 5,
+      "category_name": 1224,
+      "brand_name": 3901,
+      "shipping": 2,
+      "item_description": 609555
+    },
+    "description_placeholder": 38503,
+    "shipping": {
+      "0": 382929,
+      "1": 310430
+    },
+    "condition": {
+      "1": 300081,
+      "3": 201673,
+      "2": 175553,
+      "4": 14853,
+      "5": 1199
+    },
+    "identity": "0f8d92c33427aa00f1dd1d65bc5180c4160d65de739e289aa4c5e5efa65f14fc"
+  },
+  "test_stg2.tsv.zip": {
+    "rows": 3460725,
+    "empty": {
+      "name": 0,
+      "item_condition_id": 0,
+      "category_name": 14833,
+      "brand_name": 1476490,
+      "shipping": 0,
+      "item_description": 6
+    },
+    "unique": {
+      "name": 2684022,
+      "item_condition_id": 5,
+      "category_name": 1336,
+      "brand_name": 5861,
+      "shipping": 2,
+      "item_description": 2922101
+    },
+    "description_placeholder": 193571,
+    "shipping": {
+      "0": 1911335,
+      "1": 1549390
+    },
+    "condition": {
+      "1": 1496647,
+      "3": 1008301,
+      "2": 875504,
+      "4": 74280,
+      "5": 5993
+    },
+    "identity": "4c75b0b7b3a4483c76cbc2d1be91abc9c3cf7f7002cb764af3e0e817e9d1cb53"
+  },
+  "files": {
+    "train.tsv": "94b24fbecca842140b6276e9da43ce66be3b56b4b991375228802a74050fe471",
+    "train.tsv.7z": "7eda9f14751d48447cf7caf5e8de04388124b2cbe9e00dd8fad5164d2fd0aa2e",
+    "test.tsv.7z": "9e6e00bafde9e619aa74355a859c8515c8026946db7dac53da35e9124c102ba6",
+    "sample_submission.csv.7z": "124c427bfc23a9b6e1b1795bd80d66fa66d3d719bc80c1e7b89e9e5b919a9ddc",
+    "test.tsv": "5bc0b448fbc4e51a70bcd2760648f8677759f5a9ffeae4a6d954d855d75b333d",
+    "sample_submission.csv": "b3eb4ac1e19373d56d2b791a19d1ca2ed4ecc8a9a7e621058a48131d1fc5c27d",
+    "test_stg2.tsv.zip": "098ffcac5a51d56777ac04ccf50950be6d641ba7298423dc24dc1d5dc971f425",
+    "sample_submission_stg2.csv.zip": "886055770cc0edc1b2a714126b98e1f0ec5f64189134918a0e9b7c98fc0ae5eb"
+  }
+}

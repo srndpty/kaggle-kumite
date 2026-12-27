@@ -13,12 +13,11 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 93 |
+| 完了 | 94 |
 | 実装・学習完了、品質ゲート保留 | 1 |
 | 実装・学習完了、外部評価未達 | 3 |
 | P0 で中断 | 1 |
 | 差し替え | 1 |
-| 未着手 | 1 |
 | **合計** | **100** |
 
 完了は個別の進捗チェックリストを終えたコンペを指す。#088・#091・#100 は最終外部評価未達のため、完了件数から除く。
@@ -112,7 +111,7 @@
 | 063 | [RANZCR CLiP - Catheter and Line Position Challenge](competitions/063-ranzcr-clip-catheter-line-classification/README.md) | 完了 | E01 の Private macro AUC 0.94553。 |
 | 064 | [RSNA Breast Cancer Detection](competitions/064-rsna-breast-cancer-detection/README.md) | 完了 | — |
 | 065 | [RSNA 2022 Cervical Spine Fracture Detection](competitions/065-rsna-2022-cervical-spine-fracture-detection/README.md) | 完了 | — |
-| 066 | RSNA 2023 Abdominal Trauma Detection | 未着手 | — |
+| 066 | [RSNA 2023 Abdominal Trauma Detection](competitions/066-rsna-2023-abdominal-trauma-detection/README.md) | 完了 | E06 の OOF 0.501537、[提出60473184](competitions/066-rsna-2023-abdominal-trauma-detection/analysis/p7-submission-60473184.json) の Late Private 0.52839。 |
 | 067 | [RSNA 2024 Lumbar Spine Degenerative Classification](competitions/067-rsna-2024-lumbar-spine-degenerative-classification/README.md) | 完了 | — |
 | 068 | [SIIM-ISIC Melanoma Classification](competitions/068-siim-isic-melanoma-classification/README.md) | 完了 | — |
 | 069 | [ISIC 2024 - Skin Cancer Detection with 3D-TBP](competitions/069-isic-2024-challenge/README.md) | 完了 | E04 の OOF pAUC 0.15543、F01 の Late Private pAUC 0.14107。 |

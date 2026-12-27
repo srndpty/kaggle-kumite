@@ -1,0 +1,13 @@
+{
+  "split_seed": 42,
+  "training_seeds": [43, 44],
+  "recipes": ["E00", "E01", "E02", "E03"],
+  "run_pattern": "{recipe}-s{seed}",
+  "selection_eligible": false,
+  "hours_per_run": 2,
+  "total_gpu_hours": 16,
+  "vram_gib": 12,
+  "constant": "D00",
+  "compare": "E04",
+  "subsets": ["all", "observed", "missing"]
+}

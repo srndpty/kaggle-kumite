@@ -7,12 +7,26 @@
 - [x] P0. 公式データ取得・採点疎通確認（外部採点未達、ローカル継続を承認済み）
 - [x] P1. 問題設定・EDA・仮説
 - [x] P2. 分割・選定規則・Quality Gate v3 の設計
-- [ ] P3. 開発用基準の固定
-- [ ] P4. 自力の仮説検証
-- [ ] P5. 異なる上位解法を2〜3件調査
-- [ ] P6. 着眼点を1件追試（選定対象外）
-- [ ] P7. 最終評価・エラー分析
-- [ ] P8. レポート・知見カード
+- [x] P3. 開発用基準の固定
+- [x] P4. 自力の仮説検証
+- [x] P5. 異なる上位解法を2〜3件調査
+- [x] P6. 着眼点を1件追試（選定対象外）
+- [x] P7. 最終評価・エラー分析
+- [x] P8. レポート・知見カード
+
+## 結果
+
+[開発318問で選定した E05](selection.json) は隔離80問で273,466手から269,962手、全398問で1,220,590手から **1,199,151手** に短縮した。全問で合法性と許容不一致数を確認した。Kaggle の外部スコアは未取得。
+
+[報告書](report.md) · [検証用集計](analysis-p7.json) · [知見カード](../../knowledge/K110-solution-complementarity.md)
+
+| 実験抜粋 | 開発手数 | 公式サンプルからの削減 |
+|---|---:|---:|
+| E00-r3 公式サンプル | 947,124 | 0 |
+| E03 ループ除去 | 930,681 | 16,443 |
+| E04 局所書き換え | 929,467 | 17,657 |
+| E05 問題ごとの最短解 | 929,189 | 17,935 |
+| E06 選定外のビーム探索 | 920,098 | 27,026 |
 
 ## P0 採点の確認
 
@@ -58,15 +72,21 @@ E05 は全親の全問が有効であることを必須とする。同手数な�
 
 E05 は最良単独候補との差、採用元、単独最短数、各候補を外した場合の増加手数、系統別採用元を集計する。隔離側は問題別短縮率中央値、改善問率、最長問を除いた短縮率、系統別短縮率、削減上位5問の寄与率も示す。いずれも選定には使わない。
 
+### P8 で確認した集計範囲
+
+長短区分は事前計画と異なり、[P7の集計](analysis-p7.json) では各集合の初期手数の中央値以下を短い群、超過を長い群とした。境界は開発472.5手、隔離478手、全体473.5手。長短の考察は開発内に限り、集合間で同じ区分として比較しない。選定には総手数だけを使った。
+
+公開済みの集計コードを保存し、[P8追加監査](analysis-p8-budget.json) で E04 の探索記録を検査した。検証時は下記の両方の `verify` を実行する。
+
 ### 検証と公開の手順
 
 - [Quality Gate v3](quality-gates.toml) に従い、短縮前・短縮後に ID と順序、操作の合法性、終状態を調べる。初期解より長い解や1問でも無効な候補は拒否する。
-- P2 レビューと事前コミットの承認後に P3 の実験入口を追加する。`--recipe` と `--attempt` を分離し、SourceSpec と ExecutionContract を固定して RunStore の `reserve_cv`、`publish_gated_cv` を使う。E04・E05 では `dependency_contracts` で親を照合する。公開時と選定時は保存 CSV を読み直して全操作を再生する。
+- P2 修正と選定計画は `0d88150` で事前コミットした。`--recipe` と `--attempt` を分離し、SourceSpec と ExecutionContract を固定して RunStore の `reserve_cv`、`publish_gated_cv` を使う。E04・E05 では `dependency_contracts` で親を照合する。公開時と選定時は保存 CSV を読み直して全操作を再生する。
 - P7 では開発で決めた勝者と E04 の親を固定し、`publish_export` 内で初めて隔離80問に短縮法を適用する。E05 が勝った場合も同じ5候補・優先順を使う。隔離結果で選び直さず、隔離分の証跡と全398問の提出 CSV を照合して再生する。
 
 ## 再現手順
 
-公式 CSV 3本を `data/` に置き、リポジトリルートで実行する。現段階の入口は原本・分割・選定計画と開発用サンプルの照合のみを行う。
+公式 CSV 3本を `data/` に置き、リポジトリルートで実行する。引数なしでは原本・分割・選定計画と開発用サンプルを照合する。
 
 ```powershell
 dev download 100
@@ -75,3 +95,21 @@ uv run pytest competitions/100-santa-2023/src -q
 ```
 
 旧 run の成果物も手元にある場合は `uv run python competitions/100-santa-2023/src/audit.py` で両方の CSV のハッシュも照合できる。
+
+### 実験の実行順
+
+事前コミット時点の実験ログ（旧2件）に、今回の `src/` を置いた独立した作業先で実行する。データ以外の出力先を共有しない。既存の記録を上書きしないため、公開済みの環境では末尾の検証コマンド2本だけを使う。
+
+```powershell
+$d = "competitions/100-santa-2023"
+uv run python $d/src/run.py --recipe all
+uv run python $d/src/run.py --recipe select
+uv run python $d/src/reproduce.py
+uv run python $d/src/finalize.py export
+uv run python $d/src/analysis.py write
+uv run python $d/src/review.py write
+uv run python $d/src/analysis.py verify
+uv run python $d/src/review.py verify
+```
+
+個別実行は `--recipe E04` などを指定する。`--attempt r2` を付けた再試行は選定外で、依存先には事前計画の親を使う。隔離用 CSV と全問の提出 CSV は `outputs/exports/outputs/runs/final/` に保存する。

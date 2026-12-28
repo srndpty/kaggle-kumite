@@ -13,13 +13,13 @@
 
 | 状態 | 件数 |
 |---|---:|
-| 完了 | 97 |
-| 実装・学習完了、外部評価未達 | 3 |
+| 完了 | 98 |
+| 実装・学習完了、外部評価未達 | 2 |
 | **合計** | **100** |
 
-完了は個別の進捗チェックリストを終えたコンペを指す。#088・#091・#100 は最終外部評価未達のため、完了件数から除く。
+完了は個別の進捗チェックリストを終えたコンペを指す。#100 は代替評価を承認。#088・#091 は最終外部評価未達のため、完了件数から除く。
 
-2026-12-28 の照合では、現行の番号と slug が一致する100件のうち、**実験済み100件、現行基準で完了97件**。#061 Statoil が異なる100件目。[Phase 2A](docs/phase2a-selection.md) で差し替えた旧 #018・旧 #061 は集計対象外。公式採点率と再現性監査済み率は Phase 3 で確定する。
+2026-12-28 の照合では、現行の番号と slug が一致する100件のうち、**実験済み100件、監査前の完了97件、代替承認後の完了98件**。#061 Statoil が異なる100件目。[Phase 2A](docs/phase2a-selection.md) で差し替えた旧 #018・旧 #061 は集計対象外。Phase 3 の内部集計と Phase 5 の公表値は区別する。
 
 集計・カテゴリ・README リンクの照合は `uv run pytest tests/test_progress.py` で実行できる。
 
@@ -156,4 +156,4 @@
 | 097 | [Stanford Ribonanza RNA Folding](competitions/097-stanford-ribonanza-rna-folding/README.md) | 完了 | — |
 | 098 | [NeurIPS 2024 - Predict New Medicines with BELKA](competitions/098-leash-BELKA/README.md) | 完了 | — |
 | 099 | [Vesuvius Challenge - Ink Detection](competitions/099-vesuvius-challenge-ink-detection/README.md) | 完了 | — |
-| 100 | [Santa 2023 - The Polytope Permutation Puzzle](competitions/100-santa-2023/README.md) | 実装・学習完了、外部評価未達 | E05 は全398問のローカル再生で1,199,151手。公式サンプルの採点が2回とも異常終了。 |
+| 100 | [Santa 2023 - The Polytope Permutation Puzzle](competitions/100-santa-2023/README.md) | 完了 | 代替評価承認。 E05 は全398問のローカル再生で1,199,151手。公式サンプルの採点が2回とも異常終了。 |

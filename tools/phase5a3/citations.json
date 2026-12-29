@@ -1,0 +1,307 @@
+{
+  "F01|001-otto-group-product-classification-challenge/knn-old/cv/pooled/42": [
+    "制約",
+    5,
+    "90703048022a6bb921a95dc2e935869c9d968a2353de45f4f525f985e2e7131b"
+  ],
+  "F01|001-otto-group-product-classification-challenge/knn/cv/pooled/42": [
+    "主要根拠",
+    5,
+    "f3e9ef2ec489ea351399a0f028ef07206fa4f4e936fc9834d61ff0469b620f55"
+  ],
+  "F01|001-otto-group-product-classification-challenge/stack-old/cv/pooled/42": [
+    "制約",
+    5,
+    "183c10bb95a03fb1ba97e6bf7b8d12c62ab1733765529f579229db8b8744c278"
+  ],
+  "F01|001-otto-group-product-classification-challenge/stack/cv/pooled/42": [
+    "主要根拠",
+    5,
+    "411e50fd83a90abc28216fda47929fdf714c984ef0afe1bccf9bd0fdab3a8aa2"
+  ],
+  "F02|supplement/019-rossmann-store-sales/E02--E02R": [
+    "背景",
+    5,
+    "9753488a10ea6070362ef31db9f5f9f1429e8d1d402bc0397fe37fa7db06a23c"
+  ],
+  "F02|supplement/019-rossmann-store-sales/E04--E04R": [
+    "背景",
+    5,
+    "25b7bc3f377181c5fea1f281b18ee5496fb5a45bf641466396b6d01edffa4e24"
+  ],
+  "F02|supplement/024-recruit-restaurant-visitor-forecasting/E02--E02R": [
+    "背景",
+    5,
+    "ed58f6af8b1c8fe54ee91b05ba0bfee9ea4ec9e19a15d5508aa68a6bd260577f"
+  ],
+  "F02|supplement/024-recruit-restaurant-visitor-forecasting/E04--E04R": [
+    "背景",
+    5,
+    "50ed5428d3f5952cb28d9479ccfebe4b74cd8ceff5b3cd5301739053d776a318"
+  ],
+  "F03|019-rossmann-store-sales/refit/cv/F0/42": [
+    "条件",
+    6,
+    "74d3504e81ecab0351e39e1586afb4e5c19d92969641582f3a5dbf470176cc17"
+  ],
+  "F03|019-rossmann-store-sales/refit/cv/F1/42": [
+    "条件",
+    6,
+    "f723926503bbf271067282f917c0d7cc847c50662c6ef3c033e8a828de9c874e"
+  ],
+  "F03|019-rossmann-store-sales/refit/cv/F2/42": [
+    "条件",
+    6,
+    "e5da46a03cdc93e69cd01d126aad2f6eae0c7068b15f76cee449a4a9ac5314ba"
+  ],
+  "F03|019-rossmann-store-sales/refit/cv/pooled/42": [
+    "条件",
+    6,
+    "c2fd9b31d45097927d95461d8f4d49a1995ef730050022c8b406034f9e212846"
+  ],
+  "F03|019-rossmann-store-sales/stopping/cv/F0/42": [
+    "条件",
+    6,
+    "41908f08e9a9ed1e7abb584ba53a6d8cfc981480a9cc6c52eff2d6bd20e71632"
+  ],
+  "F03|019-rossmann-store-sales/stopping/cv/F1/42": [
+    "条件",
+    6,
+    "e7d161eaa2f8bdc09a22fd7b63921020163fc4bac44cd6ffab22f117a708b50d"
+  ],
+  "F03|019-rossmann-store-sales/stopping/cv/F2/42": [
+    "条件",
+    6,
+    "02798939e815cc8a2376983bc2d425859fe340f1a70b1c92baae27371a29b3db"
+  ],
+  "F03|019-rossmann-store-sales/stopping/cv/pooled/42": [
+    "主要根拠",
+    6,
+    "7f0e5b212071c3e1579383f9e2c36b25a9a6dea0ebb5b2dce3cb0a6df8304206"
+  ],
+  "F04|096-open-problems-single-cell-perturbations/E04--P6A-r2/096-open-problems-single-cell-perturbations%2Flegacy%2FNone%2FE04/096-open-problems-single-cell-perturbations%2Flegacy%2FNone%2FP6A-r2/cv/pooled/celltype-anchor-v1": [
+    "反例",
+    6,
+    "2249549448c2f8865259abc5e647d0c0bf86610de1cfd2d585103860036a2776"
+  ],
+  "F04|096-open-problems-single-cell-perturbations/E04--P6A/096-open-problems-single-cell-perturbations%2Flegacy%2FNone%2FE04/096-open-problems-single-cell-perturbations%2Flegacy%2FNone%2FP6A/cv/pooled/celltype-anchor-v1": [
+    "主要根拠",
+    6,
+    "9e8f308837995cbfbb3300ab9489ea729cf049f8172004848622556d0d5b13f3"
+  ],
+  "F04|096-open-problems-single-cell-perturbations/external-E04--P6A/private": [
+    "背景",
+    5,
+    "0ba328f73b4a7f511ec78b7b3056265ee4009a4b9685f41e0efee1864b8689d0"
+  ],
+  "F05|K008/019-rossmann-store-sales/claim": [
+    "主要根拠",
+    null,
+    null
+  ],
+  "F06|supplement/019-rossmann-store-sales/E01--E02": [
+    "主要根拠",
+    5,
+    "26d9c3eff5f4258d02bf527a311d2235bb87629d0d26339ae424202e4811f813"
+  ],
+  "F06|supplement/024-recruit-restaurant-visitor-forecasting/E01--E02": [
+    "主要根拠",
+    5,
+    "27c66283f0040e8deb1a636dc5ef007fcc21cab42f98aae9a6e19b380a5012cc"
+  ],
+  "F07|024-recruit-restaurant-visitor-forecasting/external-E06--E07/private": [
+    "反例",
+    5,
+    "6a351a074f3212b95d07e16db8515f0df788c5f36b301c9af96a4ae68ebbddce"
+  ],
+  "F07|060-state-farm-distracted-driver-detection/external-E07--E07F/private": [
+    "背景",
+    5,
+    "8a2511c5e108144440c91c94120811f46ee3babaa6f0e652ae324bbc0846e596"
+  ],
+  "F07|060-state-farm-distracted-driver-detection/external-E07--E07F/public": [
+    "背景",
+    5,
+    "a75d6814d45f1bb446c23c8daae69d84a41ae68957fdbb46f083ea3196fcd31d"
+  ],
+  "F07|K001/001-otto-group-product-classification-challenge/nested": [
+    "主要根拠",
+    null,
+    null
+  ],
+  "F07|K001/019-rossmann-store-sales/E09": [
+    "反例",
+    null,
+    null
+  ],
+  "F07|K001/027-drw-crypto-market-prediction/private": [
+    "反例",
+    null,
+    null
+  ],
+  "F07|K001/027-drw-crypto-market-prediction/public": [
+    "反例",
+    null,
+    null
+  ],
+  "F07|K001/060-state-farm-distracted-driver-detection/private": [
+    "背景",
+    null,
+    null
+  ],
+  "F08|060-state-farm-distracted-driver-detection/E02--E05F/060-state-farm-distracted-driver-detection%2Flegacy%2FNone%2FE02/060-state-farm-distracted-driver-detection%2Flegacy%2FNone%2FE05F/cv/pooled/driver-sgkf5-seed42-v1": [
+    "主要根拠",
+    5,
+    "9537feaca82d221b7a85f93b05183fa733fcbb53d097120ddb9bb40d195e3383"
+  ],
+  "F08|060-state-farm-distracted-driver-detection/external-E02--E05F/private": [
+    "条件",
+    5,
+    "2a99a405de52ecaa991f1f615f1fb7312917650dcb63c6394f3b06242aac2eb1"
+  ],
+  "F08|060-state-farm-distracted-driver-detection/external-E07--E07F/private": [
+    "背景",
+    5,
+    "8a2511c5e108144440c91c94120811f46ee3babaa6f0e652ae324bbc0846e596"
+  ],
+  "F08|060-state-farm-distracted-driver-detection/external-E07--E07F/public": [
+    "背景",
+    5,
+    "a75d6814d45f1bb446c23c8daae69d84a41ae68957fdbb46f083ea3196fcd31d"
+  ],
+  "F09|029-ventilator-pressure-prediction/E00--E01/029-ventilator-pressure-prediction%2Flegacy%2FNone%2FE00/029-ventilator-pressure-prediction%2Flegacy%2FNone%2FE01/cv/pooled/breath-rc-strat5-s42-v1": [
+    "主要根拠",
+    4,
+    "8541bf04adffb4c8f320ce39e697cab8a19f4352f02b0910283be1cbcb449bb8"
+  ],
+  "F09|supplement/029-ventilator-pressure-prediction/E03--E04": [
+    "反例",
+    4,
+    "49f1288a5d49bd63f4a825c0d4fed8b8cdf547912a49cc86e7da5938012b2a04"
+  ],
+  "F10|supplement/028-web-traffic-time-series-forecasting/P01--P02": [
+    "主要根拠",
+    3,
+    "41dcdec8c9b95d31beb4770049df7aa89842421d101369b453cad7584caee852"
+  ],
+  "F11|028-web-traffic-time-series-forecasting/P03--P04/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP03/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP04/cv/pooled/origin-recent4x64-season2016-v1": [
+    "主要根拠",
+    3,
+    "2afcb5765bd90976710ccededf4de6f3be13e9044afd6888b7a35995e0e5a5c3"
+  ],
+  "F12|071-carvana-image-masking-challenge/E00-final--E02-final/071-carvana-image-masking-challenge%2Flegacy%2FNone%2FE00-final/071-carvana-image-masking-challenge%2Flegacy%2FNone%2FE02-final/cv/pooled/vehicle-group-v1": [
+    "反例",
+    5,
+    "7885485e81f3438b5228db5f690a642c5a4a09bc3e522bac709318ddc742ee95"
+  ],
+  "F12|078-hubmap-organ-segmentation/E00--E01/078-hubmap-organ-segmentation%2Flegacy%2FNone%2FE00/078-hubmap-organ-segmentation%2Flegacy%2FNone%2FE01/cv/pooled/donor-group-holdout20-cv5-v1": [
+    "主要根拠",
+    5,
+    "ba3aaabb482b5036a71aca714114f787fba37165c269464a1dc8fab7536e294b"
+  ],
+  "F12|079-hubmap-hacking-the-human-vasculature/E00-r3--E01/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FE00-r3/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FE01/cv/pooled/dataset1-leave-one-wsi-out-v1": [
+    "主要根拠",
+    5,
+    "929de3045db865fc37f44d1216859935278f53e1b364455dc054fa059018ddca"
+  ],
+  "F12|supplement/080-uw-madison-gi-tract-image-segmentation/E00--E03": [
+    "反例",
+    5,
+    "67f1c58916a0abcedb454a238e27ef92344fd7e216a281798701e0ac37aab833"
+  ],
+  "F13|072-severstal-steel-defect-detection/E00-r2--E04/072-severstal-steel-defect-detection%2Flegacy%2FNone%2FE00-r2/072-severstal-steel-defect-detection%2Flegacy%2FNone%2FE04/cv/pooled/v1": [
+    "主要根拠",
+    5,
+    "615884cfbf767376129b17394b5d51d2a4b7ed2b109472a8f13a1bc11edfb0f5"
+  ],
+  "F14|077-sartorius-cell-instance-segmentation/E00--E03/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE00/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE03/cv/pooled/sample-group-v1": [
+    "主要根拠",
+    5,
+    "60712b9d2c3dd3f6a9592cdcdbcbc67a26b562e2f3543033619a93b0718eb8de"
+  ],
+  "F15|065-rsna-2022-cervical-spine-fracture-detection/E00--E01/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE00/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE01/cv/pooled/mlskf_study_v1": [
+    "主要根拠",
+    5,
+    "05bfe8864b83b2b980ec2e3f242f5807687e5dd1fd27e51259b8b6ed2b4f786a"
+  ],
+  "F15|066-rsna-2023-abdominal-trauma-detection/class-weight/cv/pooled/42": [
+    "制約",
+    5,
+    "e4193d5b2ac7ab6efe5ff03bff5356e5686f87e4a368e48b2eb7d17c0aa17811"
+  ],
+  "F15|067-rsna-2024-lumbar-spine-degenerative-classification/E00--E01/067-rsna-2024-lumbar-spine-degenerative-classification%2Flegacy%2FNone%2FE00/067-rsna-2024-lumbar-spine-degenerative-classification%2Flegacy%2FNone%2FE01/cv/pooled/study-stratified-any-severe-5fold-v1": [
+    "主要根拠",
+    5,
+    "0c9d59532a5df97b0d6191d9051834226b70766420fef518e8d608679534792f"
+  ],
+  "F16|056-llm-detect-ai-generated-text/nll/056-llm-detect-ai-generated-text%2Flegacy%2FNone%2FE00-d1/056-llm-detect-ai-generated-text%2Flegacy%2Fr3%2FE02-r3/private/official/%E9%81%B8%E5%AE%9A%E5%BE%8C%E8%A8%BA%E6%96%AD": [
+    "反例",
+    5,
+    "27ab812bc26bc9484b855643ce8f04cabb7ab5b3b92bc6b1914e13262204839c"
+  ],
+  "F16|056-llm-detect-ai-generated-text/nll/056-llm-detect-ai-generated-text%2Flegacy%2FNone%2FE00-d1/056-llm-detect-ai-generated-text%2Flegacy%2Fr3%2FE02-r3/public/official/%E9%81%B8%E5%AE%9A%E5%BE%8C%E8%A8%BA%E6%96%AD": [
+    "反例",
+    5,
+    "e08420a945b7c9bce019e24d4cb71df191c756166c809d6b729ef608c1fee0e5"
+  ],
+  "F16|056-llm-detect-ai-generated-text/nll/056-llm-detect-ai-generated-text%2Flegacy%2Fr3%2FE00-r3/056-llm-detect-ai-generated-text%2Flegacy%2Fr3%2FE02-r3/cv/pooled/%E8%AA%B2%E9%A1%8C%E5%88%86%E5%89%B2": [
+    "主要根拠",
+    5,
+    "c5aca249cb604f08e0f423889759b7fd3a030f6233bf6666125fb865b59eff42"
+  ],
+  "F17|039-quickdraw-doodle-recognition/balance/private": [
+    "反例",
+    5,
+    "e0ba371d9f611d4aa1825c16e3a08db88e30783612c4733e61eedd436a9ade3e"
+  ],
+  "F17|039-quickdraw-doodle-recognition/balance/subgroup": [
+    "反例",
+    5,
+    "5e57e509b7614cb8d0481b63fe3b4b8c6f1bf63df9f6a921554c83c473c2cdc0"
+  ],
+  "F18|061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/42": [
+    "主要根拠",
+    5,
+    "1374168b5fdb652da52124ef1e32a685925cffcce57ef843ced4fb206fe1b7e8"
+  ],
+  "F18|061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/43": [
+    "反例",
+    5,
+    "79fcc01e77a408fc58769b1387a3747babd520866471800602147e7a8f8c41b9"
+  ],
+  "F18|061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/44": [
+    "主要根拠",
+    5,
+    "19b872cde87f839f61a50c25ac931c84033a3cbbcd29b945523790147fd257b1"
+  ],
+  "F18|061-statoil-iceberg-classifier-challenge/band-angle/private/official/42": [
+    "反例",
+    5,
+    "483d634ffe4b3eee5b0edc13c22101c43f4ed37123dded40e68f6645e255b53f"
+  ],
+  "F19|100-santa-2023/initial/development/318/42": [
+    "条件",
+    0,
+    "f98beafeacff780c3bd8ccf30303072184e10e4bc6a68bdb20ecb5fe8511cd4a"
+  ],
+  "F19|100-santa-2023/initial/holdout/80/42": [
+    "条件",
+    0,
+    "d40311fd73505fb40794a5d9b1d9f294b59227daba63b72f8b15d2b6fba262d6"
+  ],
+  "F19|100-santa-2023/portfolio/development/318/42": [
+    "主要根拠",
+    0,
+    "18e546c989685edd5fec5fa5c0f8c93a0041858d4cff6e45d03aece137028193"
+  ],
+  "F19|100-santa-2023/portfolio/holdout/80/42": [
+    "反例",
+    0,
+    "9779448b940a8e6955df9c6be3974e374d537ecb899a0ff8fae90562fc178a15"
+  ],
+  "F19|100-santa-2023/replay/development/318/42": [
+    "制約",
+    0,
+    "81bb43aaa5a78f6670eaa87afad4aa0d8f74e5c0abfede3c4f655249996c7722"
+  ]
+}

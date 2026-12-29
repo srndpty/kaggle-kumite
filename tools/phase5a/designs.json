@@ -1,0 +1,1081 @@
+{
+  "001-otto-group-product-classification-challenge": {
+    "designs": [],
+    "run_notes": {},
+    "exports": {},
+    "pilot": [
+      "001-otto-group-product-classification-challenge/knn-old/cv/pooled/42",
+      "001-otto-group-product-classification-challenge/knn/cv/pooled/42",
+      "001-otto-group-product-classification-challenge/stack-old/cv/pooled/42",
+      "001-otto-group-product-classification-challenge/stack/cv/pooled/42"
+    ],
+    "locations": "report.md#L9-17"
+  },
+  "002-porto-seguro-safe-driver-prediction": {
+    "designs": [
+      {
+        "design": "category",
+        "pairs": [
+          {
+            "baseline": [
+              "E01",
+              null
+            ],
+            "candidate": [
+              "E04",
+              null
+            ],
+            "seed": 42
+          },
+          {
+            "baseline": [
+              "E01-s43",
+              null
+            ],
+            "candidate": [
+              "E04-s43",
+              null
+            ],
+            "seed": 43
+          },
+          {
+            "baseline": [
+              "E01-s44",
+              null
+            ],
+            "candidate": [
+              "E04-s44",
+              null
+            ],
+            "seed": 44
+          }
+        ],
+        "lines": "9-13",
+        "change": "カテゴリを数値扱い",
+        "population": "保険契約",
+        "selection": "mean_fold",
+        "metric": "normalized_gini",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "外側ラベルで停止。seed間で分割も変化",
+        "period": null,
+        "review": "pending",
+        "block": "外側停止",
+        "rule": "majority_positive_mean"
+      },
+      {
+        "design": "remove-calc",
+        "pairs": [
+          {
+            "baseline": [
+              "E04",
+              null
+            ],
+            "candidate": [
+              "E06",
+              null
+            ],
+            "seed": 42
+          },
+          {
+            "baseline": [
+              "E04-s43",
+              null
+            ],
+            "candidate": [
+              "E06-s43",
+              null
+            ],
+            "seed": 43
+          },
+          {
+            "baseline": [
+              "E04-s44",
+              null
+            ],
+            "candidate": [
+              "E06-s44",
+              null
+            ],
+            "seed": 44
+          }
+        ],
+        "lines": "10-13",
+        "change": "calc除外",
+        "population": "保険契約",
+        "selection": "mean_fold",
+        "metric": "normalized_gini",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "seedごとに分割が異なる",
+        "period": null,
+        "review": "pending",
+        "block": "外側停止",
+        "rule": "majority_positive_mean"
+      }
+    ],
+    "run_notes": {},
+    "exports": {}
+  },
+  "017-riiid-test-answer-prediction": {
+    "designs": [
+      {
+        "design": "delayed-history",
+        "pairs": [
+          {
+            "baseline": [
+              "E01",
+              null
+            ],
+            "candidate": [
+              "E02",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "25-38",
+        "change": "配信済み正答履歴",
+        "population": "全質問",
+        "selection": "pooled",
+        "metric": "roc_auc",
+        "maximize": true,
+        "cards": [
+          "K061"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "再生と隔離の再照合未達",
+        "period": null,
+        "review": "pending"
+      }
+    ],
+    "run_notes": {
+      "S00": "再認証・隔離評価対象",
+      "S01": "追試"
+    },
+    "exports": {
+      "F00": [
+        "S00",
+        "隔離評価・再生の報告",
+        59
+      ]
+    }
+  },
+  "018-mercari-price-suggestion-challenge": {
+    "designs": [],
+    "run_notes": {
+      "P60": "選定外追試"
+    },
+    "exports": {},
+    "pilot": [
+      "018-mercari-price-suggestion-challenge/hash-sign/cv/pooled/42",
+      "018-mercari-price-suggestion-challenge/hash-width/cv/pooled/42",
+      "018-mercari-price-suggestion-challenge/hash-width/private/stage2/42",
+      "018-mercari-price-suggestion-challenge/hash-width/public/stage2/42"
+    ],
+    "locations": "analysis.json#results"
+  },
+  "019-rossmann-store-sales": {
+    "designs": [],
+    "run_notes": {
+      "E11-r2": "再試行"
+    },
+    "exports": {},
+    "pilot": [
+      "019-rossmann-store-sales/refit/cv/F0/42",
+      "019-rossmann-store-sales/refit/cv/F1/42",
+      "019-rossmann-store-sales/refit/cv/F2/42",
+      "019-rossmann-store-sales/refit/cv/pooled/42",
+      "019-rossmann-store-sales/stopping/cv/F0/42",
+      "019-rossmann-store-sales/stopping/cv/F1/42",
+      "019-rossmann-store-sales/stopping/cv/F2/42",
+      "019-rossmann-store-sales/stopping/cv/pooled/42"
+    ],
+    "locations": "audit-4e-r1.json#windows",
+    "periods": {
+      "F0": "2015-03-10/04-26",
+      "F1": "2015-04-27/06-13",
+      "F2": "2015-06-14/07-31",
+      "pooled": "2015-03-10/07-31"
+    }
+  },
+  "021-m5-forecasting-accuracy": {
+    "designs": [
+      {
+        "design": "hierarchy",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              null
+            ],
+            "candidate": [
+              "E01-r2",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "23-32",
+        "change": "季節ナイーブから共通回帰",
+        "population": "12階層・点予測",
+        "selection": "mean_fold",
+        "metric": "WRMSSE",
+        "maximize": false,
+        "cards": [
+          "K028"
+        ],
+        "factor": "compound",
+        "other": "説明変数も変更",
+        "limits": "同一M5販売データ",
+        "period": "d_1829/1857/1885直後28日",
+        "review": "pending",
+        "family": "M5",
+        "level_line": 12
+      },
+      {
+        "design": "calendar",
+        "pairs": [
+          {
+            "baseline": [
+              "E01-r2",
+              null
+            ],
+            "candidate": [
+              "E02",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "26-34",
+        "change": "イベントとSNAP追加",
+        "population": "12階層・点予測",
+        "selection": "mean_fold",
+        "metric": "WRMSSE",
+        "maximize": false,
+        "cards": [],
+        "factor": "compound",
+        "other": "イベントと州別施策を併用",
+        "limits": "",
+        "period": "d_1829/1857/1885直後28日",
+        "review": "pending",
+        "family": "M5"
+      }
+    ],
+    "run_notes": {
+      "final-v1": "提出用"
+    },
+    "exports": {}
+  },
+  "022-m5-forecasting-uncertainty": {
+    "designs": [
+      {
+        "design": "hierarchy",
+        "pairs": [
+          {
+            "baseline": [
+              "E01",
+              null
+            ],
+            "candidate": [
+              "E02",
+              null
+            ],
+            "seed": 0
+          }
+        ],
+        "lines": "7-10",
+        "change": "系列別較正から残差共有",
+        "population": "12階層・分位点",
+        "selection": "mean_fold",
+        "metric": "WSPL",
+        "maximize": false,
+        "cards": [
+          "K028"
+        ],
+        "factor": "compound",
+        "other": "売上規模で尺度化",
+        "limits": "同一M5販売データ",
+        "period": "d_1829/1857/1885直後28日",
+        "review": "pending",
+        "family": "M5",
+        "level_line": 14
+      },
+      {
+        "design": "quantile-round",
+        "pairs": [
+          {
+            "baseline": [
+              "E01",
+              null
+            ],
+            "candidate": [
+              "E05",
+              null
+            ],
+            "seed": 0
+          }
+        ],
+        "lines": "9-13",
+        "change": "商品×店舗で整数丸め",
+        "population": "12階層・分位点",
+        "selection": "mean_fold",
+        "metric": "WSPL",
+        "maximize": false,
+        "cards": [
+          "K029"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "",
+        "period": "d_1829/1857/1885直後28日",
+        "review": "pending",
+        "family": "M5"
+      }
+    ],
+    "run_notes": {
+      "baseline-v1": "提出用",
+      "final-v1": "提出用"
+    },
+    "exports": {}
+  },
+  "027-drw-crypto-market-prediction": {
+    "designs": [
+      {
+        "design": "drift",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              null
+            ],
+            "candidate": [
+              "E01",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "7-12",
+        "change": "時系列ドリフト列除外",
+        "population": "検証期間",
+        "selection": "mean_fold",
+        "metric": "pearson",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "",
+        "period": "60日×3、1日除外",
+        "review": "pending",
+        "also_pooled": true,
+        "rule": "ordered_tolerance"
+      },
+      {
+        "design": "clusters",
+        "pairs": [
+          {
+            "baseline": [
+              "E01-p6r2",
+              null
+            ],
+            "candidate": [
+              "P01-p6r2",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "37-48",
+        "change": "相関クラスタの代表列選択",
+        "population": "検証期間",
+        "selection": "mean_fold",
+        "metric": "pearson",
+        "maximize": true,
+        "cards": [
+          "K088"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "平均と最悪foldで方向が異なる",
+        "period": "60日×3、1日除外",
+        "review": "pending",
+        "also_pooled": true,
+        "rule": "ordered_tolerance"
+      }
+    ],
+    "run_notes": {
+      "P03-p6": "P6初回・再実行と別管理",
+      "P04-p6": "P6初回・再実行と別管理",
+      "P02-p6": "P6初回・再実行と別管理",
+      "P01-p6": "P6初回・再実行と別管理",
+      "P05-p6": "P6初回・再実行と別管理",
+      "E01-p6": "P6初回・再実行と別管理"
+    },
+    "exports": {}
+  },
+  "041-jigsaw-toxic-comment-classification-challenge": {
+    "designs": [
+      {
+        "design": "char",
+        "pairs": [
+          {
+            "baseline": [
+              "E01",
+              null
+            ],
+            "candidate": [
+              "E03",
+              null
+            ],
+            "seed": 42
+          },
+          {
+            "baseline": [
+              "E01-s43",
+              null
+            ],
+            "candidate": [
+              "E03-s43",
+              null
+            ],
+            "seed": 43
+          }
+        ],
+        "lines": "11-13",
+        "change": "文字3〜5gram追加",
+        "population": "コメント",
+        "selection": "mean_fold",
+        "metric": "macro_auc",
+        "maximize": true,
+        "cards": [
+          "K016"
+        ],
+        "factor": "compound",
+        "other": "ブロック別正規化と結合後の尺度",
+        "limits": "",
+        "period": null,
+        "review": "pending",
+        "rule": "both_positive"
+      },
+      {
+        "design": "blend",
+        "pairs": [
+          {
+            "baseline": [
+              "E05",
+              null
+            ],
+            "candidate": [
+              "E06",
+              null
+            ],
+            "seed": 42
+          },
+          {
+            "baseline": [
+              "E05-s43",
+              null
+            ],
+            "candidate": [
+              "E06-s43",
+              null
+            ],
+            "seed": 43
+          }
+        ],
+        "lines": "15-18",
+        "change": "文字モデルと固定平均",
+        "population": "コメント",
+        "selection": "mean_fold",
+        "metric": "macro_auc",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "外部モデルの版が未確認",
+        "period": null,
+        "review": "pending",
+        "rule": "both_positive"
+      }
+    ],
+    "run_notes": {},
+    "exports": {}
+  },
+  "044-jigsaw-toxic-severity-rating": {
+    "designs": [
+      {
+        "design": "char",
+        "pairs": [
+          {
+            "baseline": [
+              "E00-final",
+              null
+            ],
+            "candidate": [
+              "E02-final",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "15-21",
+        "change": "文字3〜5gram追加",
+        "population": "順位注釈",
+        "selection": "pooled",
+        "metric": "Average Agreement",
+        "maximize": true,
+        "cards": [
+          "K016"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "区間は0を含む。R3は提出経路",
+        "period": null,
+        "review": "pending"
+      },
+      {
+        "design": "pairwise",
+        "pairs": [
+          {
+            "baseline": [
+              "E00-final",
+              null
+            ],
+            "candidate": [
+              "E01-final",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "15-21",
+        "change": "ペア順序を直接学習",
+        "population": "順位注釈",
+        "selection": "pooled",
+        "metric": "Average Agreement",
+        "maximize": true,
+        "cards": [],
+        "factor": "compound",
+        "other": "学習単位も変更",
+        "limits": "",
+        "period": null,
+        "review": "pending"
+      }
+    ],
+    "run_notes": {},
+    "exports": {}
+  },
+  "055-nbme-score-clinical-patient-notes": {
+    "designs": [
+      {
+        "design": "spaces",
+        "pairs": [
+          {
+            "baseline": [
+              "B00",
+              null
+            ],
+            "candidate": [
+              "E03",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "9-16",
+        "change": "陽性区間の空白連結",
+        "population": "文字",
+        "selection": "pooled",
+        "metric": "character micro-F1",
+        "maximize": true,
+        "cards": [
+          "K056"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "初回はdropout無効",
+        "period": null,
+        "review": "pending"
+      },
+      {
+        "design": "duration",
+        "pairs": [
+          {
+            "baseline": [
+              "B00-r2",
+              null
+            ],
+            "candidate": [
+              "E04",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "22",
+        "change": "期間の単位フィルタ",
+        "population": "文字",
+        "selection": "pooled",
+        "metric": "character micro-F1",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "適用対象なし",
+        "period": null,
+        "review": "pending",
+        "phase": "excluded",
+        "role": "diagnostic"
+      },
+      {
+        "design": "dropout",
+        "pairs": [
+          {
+            "baseline": [
+              "E03-r2-pkg",
+              null
+            ],
+            "candidate": [
+              "E03-dropout",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "40-60",
+        "change": "dropout有効化",
+        "population": "文字",
+        "selection": "pooled",
+        "metric": "character micro-F1",
+        "maximize": true,
+        "cards": [],
+        "factor": "diagnostic",
+        "other": "",
+        "limits": "",
+        "period": null,
+        "review": "pending",
+        "phase": "after_external",
+        "role": "diagnostic",
+        "external_lines": [
+          57,
+          58
+        ]
+      }
+    ],
+    "run_notes": {
+      "B00-r2": "再試行",
+      "E01-r2": "再試行",
+      "E02-r2": "再試行",
+      "E03-r2": "再試行",
+      "B00-r2-pkg": "提出パッケージ再検証",
+      "E01-r2-pkg": "提出パッケージ再検証",
+      "E02-r2-pkg": "提出パッケージ再検証",
+      "E03-r2-pkg": "提出パッケージ再検証",
+      "E04-pkg": "提出パッケージ再検証",
+      "B00-dropout": "外部評価後の診断",
+      "E03-dropout": "外部評価後の診断"
+    },
+    "exports": {
+      "F00": [
+        "E03-r2",
+        "初回配置失敗",
+        26
+      ],
+      "F01": [
+        "E03-r2-pkg",
+        "配置修正後",
+        36
+      ],
+      "F02": [
+        "E03-dropout",
+        "dropout修正後",
+        53
+      ]
+    }
+  },
+  "056-llm-detect-ai-generated-text": {
+    "designs": [
+      {
+        "design": "nll",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              "initial"
+            ],
+            "candidate": [
+              "E02",
+              "initial"
+            ],
+            "seed": 56
+          },
+          {
+            "baseline": [
+              "E00-r2",
+              "r2"
+            ],
+            "candidate": [
+              "E02-r2",
+              "r2"
+            ],
+            "seed": 56
+          },
+          {
+            "baseline": [
+              "E00-r3",
+              "r3"
+            ],
+            "candidate": [
+              "E02-r3",
+              "r3"
+            ],
+            "seed": 56
+          }
+        ],
+        "lines": "7-26",
+        "change": "文字特徴から凍結NLL",
+        "population": "課題分割",
+        "selection": "pooled",
+        "metric": "AUC",
+        "maximize": true,
+        "cards": [
+          "K073"
+        ],
+        "factor": "compound",
+        "other": "特徴抽出器も変更",
+        "limits": "r2のデータ指紋は別。r3のPrivateは定数並み",
+        "period": null,
+        "review": "pending",
+        "external_diagnostic": {
+          "cv": [
+            "E00-r3",
+            "E02-r3"
+          ],
+          "runs": [
+            "E00-d1",
+            "E02-r3"
+          ],
+          "exports": [
+            "F02",
+            "F01"
+          ],
+          "configuration": [
+            "文字3–5gram、選定後再学習・F01採点後の診断",
+            "凍結NLL、選定後の最終提出"
+          ]
+        }
+      },
+      {
+        "design": "random",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              "initial"
+            ],
+            "candidate": [
+              "E03",
+              "initial"
+            ],
+            "seed": 56
+          }
+        ],
+        "lines": "9-17",
+        "change": "ランダム分割対照",
+        "population": "課題分割",
+        "selection": "pooled",
+        "metric": "AUC",
+        "maximize": true,
+        "cards": [],
+        "factor": "invalid",
+        "other": "",
+        "limits": "",
+        "period": null,
+        "review": "pending",
+        "role": "invalid",
+        "phase": "excluded",
+        "different_split": "ランダム分割"
+      }
+    ],
+    "run_notes": {
+      "E00-r2": "再試行",
+      "E01-r2": "再試行",
+      "E02-r2": "再試行",
+      "E00-r3": "再試行",
+      "E01-r3": "再試行",
+      "E02-r3": "再試行",
+      "S00": "選定外対照",
+      "E03": "選定外対照",
+      "E00-d1": "選定外対照"
+    },
+    "exports": {
+      "F00": [
+        "E02-r2",
+        "途中試行",
+        19
+      ],
+      "F01": [
+        "E02-r3",
+        "提出用",
+        24
+      ],
+      "F02": [
+        "E00-d1",
+        "診断提出",
+        33
+      ]
+    }
+  },
+  "061-statoil-iceberg-classifier-challenge": {
+    "designs": [],
+    "run_notes": {
+      "E04": "角度のみ診断",
+      "P60": "選定外追試"
+    },
+    "exports": {},
+    "pilot": [
+      "061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/42",
+      "061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/43",
+      "061-statoil-iceberg-classifier-challenge/band-angle/cv/pooled/44",
+      "061-statoil-iceberg-classifier-challenge/band-angle/private/official/42",
+      "061-statoil-iceberg-classifier-challenge/band-angle/public/official/42",
+      "061-statoil-iceberg-classifier-challenge/band-only/cv/pooled/42"
+    ],
+    "locations": "analysis.json#results"
+  },
+  "066-rsna-2023-abdominal-trauma-detection": {
+    "designs": [],
+    "run_notes": {},
+    "exports": {},
+    "pilot": [
+      "066-rsna-2023-abdominal-trauma-detection/class-weight/cv/pooled/42",
+      "066-rsna-2023-abdominal-trauma-detection/focal/cv/pooled/42"
+    ],
+    "locations": "report.md#L310-330"
+  },
+  "075-vinbigdata-chest-xray-abnormalities-detection": {
+    "designs": [
+      {
+        "design": "nms",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              null
+            ],
+            "candidate": [
+              "E03",
+              null
+            ],
+            "seed": 75
+          }
+        ],
+        "lines": "62-69",
+        "change": "ROI NMSを0.50から0.35へ",
+        "population": "読影者対応proxy v2",
+        "selection": "pooled",
+        "metric": "reader-linkage-proxy-v2",
+        "maximize": true,
+        "cards": [
+          "K082"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "旧正解では方向反転",
+        "period": null,
+        "review": "pending",
+        "old_labels": [
+          64,
+          67
+        ]
+      },
+      {
+        "design": "flip",
+        "pairs": [
+          {
+            "baseline": [
+              "E03",
+              null
+            ],
+            "candidate": [
+              "E05",
+              null
+            ],
+            "seed": 75
+          }
+        ],
+        "lines": "67-69",
+        "change": "水平反転TTA",
+        "population": "読影者対応proxy v2",
+        "selection": "pooled",
+        "metric": "reader-linkage-proxy-v2",
+        "maximize": true,
+        "cards": [],
+        "factor": "single",
+        "other": "",
+        "limits": "",
+        "period": null,
+        "review": "pending",
+        "phase": "staged",
+        "role": "main"
+      }
+    ],
+    "run_notes": {},
+    "exports": {
+      "F00-r3": [
+        "E03",
+        "正式提出",
+        84
+      ]
+    }
+  },
+  "088-birdclef-2026": {
+    "designs": [],
+    "run_notes": {
+      "E04-final": "最終選定候補・周波数マスク追試"
+    },
+    "exports": {},
+    "pilot": [
+      "088-birdclef-2026/pool/cv/pooled/42"
+    ],
+    "locations": "report.md#L16-21"
+  },
+  "091-tlvmc-parkinsons-freezing-gait-prediction": {
+    "designs": [
+      {
+        "design": "window",
+        "pairs": [
+          {
+            "baseline": [
+              "E02",
+              null
+            ],
+            "candidate": [
+              "E04",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "13-17",
+        "change": "過去1秒から3秒へ",
+        "population": "被験者分割3クラス",
+        "selection": "pooled",
+        "metric": "macro_average_precision",
+        "maximize": true,
+        "cards": [
+          "K039"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "StartHesitationは悪化。提出6件は形式エラー",
+        "period": null,
+        "review": "pending",
+        "class_lines": [
+          14,
+          16
+        ]
+      }
+    ],
+    "run_notes": {},
+    "exports": {}
+  },
+  "099-vesuvius-challenge-ink-detection": {
+    "designs": [
+      {
+        "design": "slices",
+        "pairs": [
+          {
+            "baseline": [
+              "E00",
+              null
+            ],
+            "candidate": [
+              "E01",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "11-20",
+        "change": "中央1枚から9枚",
+        "population": "検証断片",
+        "selection": "mean_fold",
+        "metric": "F0.5",
+        "maximize": true,
+        "cards": [
+          "K068"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "一方の断片は両側0。公式0は別イベント",
+        "period": null,
+        "review": "pending",
+        "also_pooled": true
+      },
+      {
+        "design": "flip",
+        "pairs": [
+          {
+            "baseline": [
+              "E01-p6",
+              null
+            ],
+            "candidate": [
+              "E04-p6",
+              null
+            ],
+            "seed": 42
+          }
+        ],
+        "lines": "17-22",
+        "change": "水平反転TTA",
+        "population": "検証断片",
+        "selection": "mean_fold",
+        "metric": "F0.5",
+        "maximize": true,
+        "cards": [
+          "K023"
+        ],
+        "factor": "single",
+        "other": "",
+        "limits": "一方の断片は両側0。公式0は別イベント",
+        "period": null,
+        "review": "pending",
+        "also_pooled": true
+      }
+    ],
+    "run_notes": {
+      "E01-p6": "独立再実行・選定対象"
+    },
+    "exports": {
+      "final-099": [
+        "E01-p6",
+        "封印済み提出",
+        110
+      ]
+    }
+  },
+  "100-santa-2023": {
+    "designs": [],
+    "run_notes": {
+      "E06": "選定外診断"
+    },
+    "exports": {},
+    "pilot": [
+      "100-santa-2023/initial/development/318/42",
+      "100-santa-2023/initial/holdout/80/42",
+      "100-santa-2023/portfolio/development/318/42",
+      "100-santa-2023/portfolio/holdout/80/42",
+      "100-santa-2023/replay/development/318/42"
+    ],
+    "locations": "analysis-p7.json#results"
+  }
+}

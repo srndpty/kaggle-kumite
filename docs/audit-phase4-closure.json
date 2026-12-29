@@ -1,0 +1,173 @@
+{
+  "schema": "phase4.closure/1",
+  "internal": true,
+  "baseline": "phase3d3-approved1",
+  "baseline_sha256": "e56aec90539f34b4d9fc705c9b369de3eb0ed717bddcba14751fc22cce52b8e7",
+  "sources": {
+    "docs/audit-verdict-inventory.md": "3acbfbbb53890b2d7a89edeb156eff27250eed96e9bb5a978cf884a329a6a9a1",
+    "docs/audit-improvement-scope.md": "86c23e36666dcdb0f2db1e1a902b0db3899d80eaee165ac8ce74bd8836218be2",
+    "docs/audit-phase4c.md": "7d1cd4efc3f795e020337b3698dad60c47d3bd29e5dea05a7ec1d405e745ae75",
+    "docs/audit-phase4-midpoint.md": "6ca717a0685809d959750e0b9960b1328ccd22e6dbfed6fbf12239fe0ca59b30",
+    "docs/audit-phase4e-019.md": "31af4ac93dbdc7725aaaaba5d994642842ea9e1a08db54db4f32efaec2cb0bf2",
+    "docs/audit-phase4e-019-results.md": "1ae6454eedfd0258fb674cf3b99acd9d674bfb3645859ec0f48e37968751bf61",
+    "competitions/019-rossmann-store-sales/audit-4e-r1.json": "ede9e363da14510fb0011dd44afe00ee538b62399442893154352738835886b6",
+    "catalog/kaggle100_catalog.csv": "58e764a97fc258b8b44be90a03610d10fe2c098fa76f980eaf9724786689c569",
+    "knowledge/K113-stopping-label-dependence.md": "308ec88b36cfc51ba6b5fd51f6ddd28decbd39d233865df07b03bb1bcc3b9a0f"
+  },
+  "before": {
+    "legacy_log_rows": 916,
+    "cards": 112,
+    "diagnostic_runs": 0,
+    "実験実施": 100,
+    "歴史的完了": 97,
+    "進捗完了案": 98,
+    "最終公式スコア記録": 93,
+    "構造化提出証跡照合": 30,
+    "提出CSV結合確認": 6,
+    "厳密な共通公式確認": 2,
+    "代替評価承認": 1,
+    "公式記載または承認済み代替": 94
+  },
+  "after": {
+    "legacy_log_rows": 916,
+    "cards": 113,
+    "diagnostic_runs": 3,
+    "実験実施": 100,
+    "歴史的完了": 97,
+    "進捗完了案": 98,
+    "最終公式スコア記録": 93,
+    "構造化提出証跡照合": 30,
+    "提出CSV結合確認": 6,
+    "厳密な共通公式確認": 2,
+    "代替評価承認": 1,
+    "公式記載または承認済み代替": 94
+  },
+  "verdict_counts": {
+    "official_recorded": 93,
+    "historical_complete_pending_review": 4,
+    "external_pending": 2,
+    "alternative_approved": 1
+  },
+  "verdict_changes": [],
+  "work": {
+    "006-amex-default-prediction": [
+      "C"
+    ],
+    "008-microsoft-malware-prediction": [
+      "C"
+    ],
+    "009-talkingdata-adtracking-fraud-detection": [
+      "C"
+    ],
+    "013-bosch-production-line-performance": [
+      "C"
+    ],
+    "017-riiid-test-answer-prediction": [
+      "B",
+      "C"
+    ],
+    "019-rossmann-store-sales": [
+      "E"
+    ],
+    "035-kkbox-music-recommendation-challenge": [
+      "D"
+    ],
+    "036-kkbox-churn-prediction-challenge": [
+      "D"
+    ],
+    "041-jigsaw-toxic-comment-classification-challenge": [
+      "D"
+    ],
+    "043-jigsaw-multilingual-toxic-comment-classification": [
+      "B",
+      "C"
+    ],
+    "044-jigsaw-toxic-severity-rating": [
+      "D"
+    ],
+    "052-feedback-prize-effectiveness": [
+      "D"
+    ],
+    "053-feedback-prize-english-language-learning": [
+      "D"
+    ],
+    "056-llm-detect-ai-generated-text": [
+      "C"
+    ],
+    "057-kaggle-llm-science-exam": [
+      "C"
+    ],
+    "062-rsna-pneumonia-detection-challenge": [
+      "C"
+    ],
+    "068-siim-isic-melanoma-classification": [
+      "C"
+    ],
+    "071-carvana-image-masking-challenge": [
+      "D"
+    ],
+    "075-vinbigdata-chest-xray-abnormalities-detection": [
+      "C"
+    ],
+    "076-tensorflow-great-barrier-reef": [
+      "B",
+      "C"
+    ],
+    "078-hubmap-organ-segmentation": [
+      "A"
+    ],
+    "084-freesound-audio-tagging-2019": [
+      "D"
+    ],
+    "085-rfcx-species-audio-detection": [
+      "D"
+    ],
+    "086-birdclef-2021": [
+      "C"
+    ],
+    "088-birdclef-2026": [
+      "A",
+      "C"
+    ],
+    "091-tlvmc-parkinsons-freezing-gait-prediction": [
+      "A"
+    ],
+    "099-vesuvius-challenge-ink-detection": [
+      "C"
+    ]
+  },
+  "deferred": [
+    "001-otto-group-product-classification-challenge"
+  ],
+  "input_gaps": {
+    "005": 3,
+    "037": 9,
+    "058": 3,
+    "072": 1,
+    "084": 1
+  },
+  "storage": {
+    "id": "phase4c-review2",
+    "references": 575,
+    "runs": 120,
+    "unique_paths": 575,
+    "status": {
+      "blocked": 0,
+      "candidate": 0,
+      "match": 0,
+      "mismatch": 0,
+      "not_checked": 0,
+      "unknown": 575
+    }
+  },
+  "diagnostic": {
+    "source": "competitions/019-rossmann-store-sales/audit-4e-r1.json",
+    "run_ids": [
+      "P4E-A-r1",
+      "P4E-B-r1",
+      "P4E-C-r1"
+    ],
+    "fits": 27,
+    "card": "K113"
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "log": "2d934a9e3227c4bd783e5934ec9ef93e03750cf0e339aeb9c854d870875ef32e",
+  "data": "cf4e644a452df9fa08c670bc45ab83aa758a65e5bb3ee370d62c819a8ebcb006",
+  "raw": {
+    "train.csv": "f6e4597c142d7d909a13d53b68a8e85c00b9a4c7b5ff40adbb37d6829cc1f4cc",
+    "test.csv": "e75f79972de046d88c2fd55da19df627f5ca654aaf418090d4d30c60ea7dbe26",
+    "store.csv": "f56bd124a2849489e6bbb5c000f5fc9640204355e316475c918ae4d089afb344"
+  },
+  "split": "9c762ee3ed80f7a6f0156d59417df49599a02a1d01483499db28edfa0397414f",
+  "keys": "5bb240d339c9b9bf377feaefab6150dc4623e46bdba4011bf1f6735cee995e2a",
+  "target": "dd24f433ac8d1dd779a74441eb3abda41ebdf17870de13c3f4143e38d1279c52",
+  "valid": "9d1c5b2d6b20f5999ed575bfb883f6bad612d9eea56bc4081af750d3584a79e0",
+  "rows": 844338,
+  "evaluated": 101772,
+  "scores": [
+    0.09754858674844857,
+    0.09997146955665452,
+    0.11224845543555215,
+    0.1036297106034752
+  ],
+  "artifacts": {
+    "fold_info.json": "dac712fccb48bf5f513f2ac7d027cc59ab690cd4070a43b7fd9f143115c11744",
+    "oof.npy": "5dcd086a4ab9d20ff6da64fedb41422bc308c959be53959c29b7f2edec327315",
+    "submission.csv": "343615d4437de913018bb839e191ffedab245bc708266f5ecccbb2530714eb0b",
+    "test.npy": "9f09b639aff150bcbb847ebb010a235c48df4f268ecda65a296e17d15ba42eb9"
+  },
+  "folds": [
+    {
+      "best_iteration": 1180,
+      "refit_rounds": 1357
+    },
+    {
+      "best_iteration": 2204,
+      "refit_rounds": 1357
+    },
+    {
+      "best_iteration": 687,
+      "refit_rounds": 1357
+    }
+  ],
+  "windows": {
+    "2014-12-04": {
+      "start": "2014-12-04",
+      "end": "2015-01-20",
+      "train_end": "2014-12-03",
+      "train": 627622,
+      "valid": 28457,
+      "stores": 856,
+      "tr": "231dade179fdf96bc8c7199dd8e85fee6f2ecf30764a2bef4e6c694a80aab25b",
+      "va": "448cc289f97c37490ee872857ed3c4f4265d2b2e1f81ba5b3fee80a2ad36d500",
+      "x_train": "4615350df056fb91f2d7bc6e5f42f5b26f5dbc6a1a954a51d509ed76bf571ab3",
+      "x_valid": "d6e3c1febcde8b2d2e6e1c31aa983b62ac5a9cfd083800b894ea19a7719b1529"
+    },
+    "2015-01-21": {
+      "start": "2015-01-21",
+      "end": "2015-03-09",
+      "train_end": "2015-01-20",
+      "train": 665915,
+      "valid": 35103,
+      "stores": 856,
+      "tr": "2bc9ebe46f33b8990a8721f853298e785311a87918fae262d9809736ba8f3e66",
+      "va": "9bf7911fa89878aab4a14b85b2168c23eebb0408f3deacacc0cce84a4bcfda52",
+      "x_train": "efdd2d589139e215caffc1b369e098806a18d751b492b315d7c5817b6fc8781c",
+      "x_valid": "bb3e6eb6bedc27053f66c5beadd208caaf2d47f1d94bc9d0b5bdf50e71de9550"
+    },
+    "2015-03-10": {
+      "start": "2015-03-10",
+      "end": "2015-04-26",
+      "train_end": "2015-03-09",
+      "train": 711668,
+      "valid": 33580,
+      "stores": 856,
+      "tr": "a7cbd82efb09224de793142c897b8afd437f2f866861f7ebdedea0f2745893a0",
+      "va": "7457c98fabc2fecfcbf50c664258183c9f9e16e40b1872eaa4158d762b2faf24",
+      "x_train": "e0786e4af808110ea7d37a8d0b9bf524c7057d88c258d0b9f0e14cde91d41b3f",
+      "x_valid": "74201ff3e01f5a4d376f29ab4ade5ec17c6e9db5c8b3a233c2b17349f5988f52"
+    },
+    "2015-04-27": {
+      "start": "2015-04-27",
+      "end": "2015-06-13",
+      "train_end": "2015-04-26",
+      "train": 755389,
+      "valid": 32930,
+      "stores": 856,
+      "tr": "e9aada15c9527d8646e8ce05e9b4eec62b49e565860ee6943b718d55687d0e1b",
+      "va": "1988b3973303f50a0f8c370a2ab3220ecd6393270a26571d761c049b30931cba",
+      "x_train": "70ab5f239d0dfdfca3725ccf1fe78d4d74f6ba775965b6a1c5ff09d99f47540f",
+      "x_valid": "46a38cb86fb745beaeb6cbee7f64263d843f73e9323507925891c0d0a0f3014c"
+    },
+    "2015-06-14": {
+      "start": "2015-06-14",
+      "end": "2015-07-31",
+      "train_end": "2015-06-13",
+      "train": 798454,
+      "valid": 35262,
+      "stores": 856,
+      "tr": "fad094343e768e46e3ffda0b239d1e4bae5e449a83621f2600565e3887ff9c81",
+      "va": "7deac81ed8a5a9a586f8f0fd1f62f950e957a313cf0a552adfddd08b998d1e62",
+      "x_train": "1325bdf5e2dd190b700e9cd305710b86a5fc7ecce1222be36e5a804aad1d3daa",
+      "x_valid": "96313438606ccf07640078009be82557f4aafba4519db7a15022e1a38c221bc3"
+    }
+  },
+  "schedule_delta": {
+    "2014-12-04": 762,
+    "2015-01-21": 508,
+    "2015-03-10": 254,
+    "2015-04-27": 264,
+    "2015-06-14": 1524
+  },
+  "groups": [
+    [
+      "2014-12-04",
+      "2015-01-21",
+      "2015-03-10"
+    ],
+    [
+      "2015-01-21",
+      "2015-03-10",
+      "2015-04-27"
+    ],
+    [
+      "2015-03-10",
+      "2015-04-27",
+      "2015-06-14"
+    ]
+  ],
+  "versions": {
+    "numpy": "2.5.4",
+    "pandas": "3.1.1",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.9.1"
+  },
+  "python": "3.12.9",
+  "system": "Windows"
+}

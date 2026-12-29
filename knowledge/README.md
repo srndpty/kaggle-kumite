@@ -115,6 +115,7 @@ Phase 3 の監査時点は112枚。Phase 4 終了時は K113 を追加して113�
 | [K076](K076-row-rmse-loss-for-skewed-multitarget.md) | 仮説 | #096 の 18,211 遺伝子多出力回帰で同一 MLP の損失を MSE（`E04D` 1.401888）→ 行単位 MRRMSE（`E04` 1.167209）に変えると −0.2347（95% CI `[-0.2590, -0.2098]`）、Late Private 0.885（ダミー 0.902 改善） |
 | [K077](K077-fold-local-loo-target-stats-extrapolation.md) | 条件付き | #096 で共通基底＋グループ集計時 LOO の SVD-32 ターゲット統計量（`P6A`）は OOF 0.933250・Late Private 0.839 へ改善したが、中心化・SVD・標準化まで内側 5-fold 独立分離した `P6A-r2` は OOF 1.309242 と `E04`（1.167209）より悪化（反例） |
 | [K078](K078-molecular-representation-ood-generalization.md) | 仮説 | #098 BELKA の BB 分割 CV で、SMILES 1D-CNN（`E03`）は `share` `0.42344` に対し `non-share` `0.02463` へ急落した一方、分子グラフ MPNN（`E04`）は `non-share` `0.11971`（4.86 倍）を維持。4 表現統合 `P6B` は OOF `0.37045`（`+0.01761` vs `E00`）・Late Private `0.18577`→`0.19863` |
+| [K079](K079-organ-threshold-calibration-under-area-skew.md) | 仮説 | #078 では臓器別の閾値較正で2構成の平均Diceが改善。肺と腎臓で改善し、前立腺と脾臓では低下した。 |
 | [K080](K080-sed-temporal-attention-weak-audio.md) | 仮説 | #087 BirdCLEF 2023 で GlobalAvgPool（`E00` 0.389962 / 通常 AP 0.180976）を SED 時間アテンションヘッド（`E07`）へ単独置換すると OOF padded cMAP5 `0.487513`（`+0.097551`）・通常 AP `0.287235`（`+0.106259`）、Late Private `0.66235`（ダミー比 `+0.06017`） |
 | [K081](K081-one-frame-carry-false-positives.md) | 仮説 | 同じ検出への 1 フレーム補完で FN は 203 件減ったが FP は 6,372 件増え、プールした F2 は 0.013355 低下。動画別では効果の方向が分かれた |
 | [K082](K082-roi-nms-and-reader-overlap.md) | 仮説 | #075 で固定 ROI 候補の NMS 強化は主代理 mAP を +0.008325、旧正解では −0.018298。重複 FP と近接病変 recall はともに減少 |
@@ -122,6 +123,7 @@ Phase 3 の監査時点は112枚。Phase 4 終了時は K113 を追加して113�
 | [K084](K084-learned-localizer-crop-by-condition.md) | 仮説 | 学習した局所化器での切り出しは、#067 の外側陥凹で −0.105 改善、椎間孔で +0.068 悪化。全体 −0.0131 は区間が 0 をまたぐ |
 | [K085](K085-low-rank-target-basis-blend.md) | 仮説 | #095 の高次元多出力回帰で fold 別ターゲット低ランク基底をブロック結合すると原空間ブレンドと数学的に厳密一致し省容量で再採点可能（固定等重みは `E05` −0.000499、`S02` +0.000490 を観測） |
 | [K086](K086-alibi-conv2d-squeezeformer-length-extrapolation.md) | 仮説 | #097 の RNA 位置別予測で RoPE 系レシピ (`E04`) は Length-OOD A で +0.0132 劣化を観測。ALiBi + 2D ConvNet 対合バイアス (`S01`) + Squeezeformer DW-Conv (`S02`) で主 CV 0.162821（`−0.01631` vs `E00`）・Length-OOD A 0.169108・Late Private `0.16478`（`−0.01876`）へ改善 |
+| [K087](K087-pf1-scale-vs-discrimination.md) | 仮説 | #064 では陽性重みを増やすとpF1が上がりAUCが下がった。提出指標と識別・較正を分けて評価する。 |
 | [K088](K088-correlation-cluster-medoids-under-drift.md) | 仮説 | #027 で相関クラスタの代表列（750→約105列）に絞ると、fold 平均は −0.0010 で同程度、最悪 fold +0.0167、分析用提出の Private +0.0107 |
 | [K089](K089-pearson-loss-mix-for-correlation-metric.md) | 仮説 | #027 の MLP で損失を 0.6 MSE + 0.4 (1 − Pearson) にしても fold 平均 −0.0022（区間は 0 をまたぐ）。MLP 自体が LightGBM より大きく弱い条件 |
 | [K090](K090-masked-loss-by-model-family.md) | 仮説 | 採点区間（吸気）だけに損失を入れると、#029 の行単位 LightGBM は MAE −0.0247、BiLSTM は +0.0048 と向きが逆 |

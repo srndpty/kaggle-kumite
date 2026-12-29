@@ -1,0 +1,44 @@
+{
+  "principles": {
+    "001":{"knn":"neighbors","knn-old":"leakage","stack":"stacking","stack-old":"leakage"},
+    "002":{"category":"representation","remove-calc":"ablation"},
+    "017":{"delayed-history":"history"},
+    "018":{"hash-sign":"signed-hash","hash-width":"hash-dimension"},
+    "019":{"refit":"control","stopping":"stopping-rule"},
+    "021":{"calendar":"calendar","hierarchy":"shared-regression"},
+    "022":{"hierarchy":"shared-residual","quantile-round":"rounding"},
+    "027":{"clusters":"correlation-filter","drift":"drift-filter"},
+    "041":{"blend":"ensemble","char":"character"},
+    "044":{"char":"character","pairwise":"pairwise-ranking"},
+    "055":{"dropout":"regularization","duration":"duration","spaces":"decode"},
+    "056":{"nll":"language-model","random":"split"},
+    "061":{"band-angle":"multichannel","band-only":"difference"},
+    "066":{"class-weight":"class-weight","focal":"loss"},
+    "075":{"flip":"flip-tta","nms":"nms"},
+    "088":{"pool":"pooling"},
+    "091":{"window":"temporal"},
+    "099":{"flip":"flip-tta","slices":"slices"},
+    "100":{"initial":"optimization","portfolio":"portfolio","replay":"control"}
+  },
+  "attempts": {
+    "026":[[32,"再実行","r2","予測一致","E01-r2"]],
+    "031":[[22,"再実行","r2","最終計画で再実行","B00-r2 E01-r2 E02-r2 E03-r2"]],
+    "054":[[25,"再評価","r2","推論ソース固定、初回提出とは別","E01-r2 E02-r2 E03-r2 E04-r2 E05-r2"]],
+    "057":[
+      [34,"初期比較","r1","初期比較","E00-r1 E01-r1 E02-r1 E03-r1"],
+      [34,"中断","r2","埋め込み設定で中断","E00-r2 E01-r2"],
+      [34,"共有入力","r3","埋め込みを接続、視覚問題が残存","E00-r3 E01-r3 E02-r3 E03-r3 S00-r3"],
+      [34,"除外規則","r4","除外規則修正、export停止","E00-r4 E01-r4 E02-r4 E03-r4 S00-r4 S01-r4"],
+      [34,"最終評価","r5","選定・最終評価","E00-r5 E01-r5 E02-r5 E03-r5 S00-r5 S01-r5"]
+    ],
+    "093":[[27,"初回","r2","初回Notebook経路","E01-r2"],[27,"再実行","r3","推論実装を統一","E01-r3 E02-r3 E03-r3 E04-r3 E05-r3 E01-row-r3"]],
+    "096":[[41,"再評価","r2","内側OOF再評価","P6A-r2 P6B-r2 P6AB-r2"]]
+  },
+  "seeds": {
+    "004":[["E02--E06","E02-s43--E06-s43"]],
+    "007":[["E01--E02","E01-s43--E02-s43"],["E01--E03","E01-s43--E03-s43"],["E01--E04","E01-s43--E04-s43"]],
+    "083":[["E01--E05-r2","E01-s43--E05-s43"]],
+    "090":[["E01--E04","E01-seed2026--E04-seed2026"]],
+    "094":[["E00--E01","E00-s2--E01-s2"]]
+  }
+}

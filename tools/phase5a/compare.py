@@ -97,9 +97,9 @@ def observations(idx: Row, owner: str, s: Row, pair: Row) -> list[Row]:
         scores.append([value("pooled"), *(value(f"fold-{n}") for n in range(r["folds"]))])
     loc = report + "#L" + s["lines"]
     for method in [s["selection"]] + (["pooled"] if s.get("also_pooled") else []):
-        check(method in ("pooled", "mean_fold"), "集約方法")
+        check(method in ("pooled", "mean_fold", "recorded"), "集約方法")
         emit(
-            [v[0] if method == "pooled" else fmean(v[1:]) for v in scores],
+            [v[0] if method != "mean_fold" else fmean(v[1:]) for v in scores],
             method,
             s["population"],
             loc,
@@ -212,7 +212,7 @@ def mapped(idx: Row, owner: str, s: Row) -> list[Row]:
             )
             effect = delta(*(dict(args, value=x) for x in obs["values"]))
             if s["factor"] == "invalid":
-                effect = dict(outcome="比較不能", reason="分割・母集団が異なる")
+                effect = dict(outcome="比較不能", reason=s.get("other") or "分割・母集団が異なる")
             scoped = scope(spec, effect, 0)
             blockers = restrictions(idx, owner, obs["parents"], s)
             blocked_sources = [
@@ -258,7 +258,7 @@ def mapped(idx: Row, owner: str, s: Row) -> list[Row]:
                     id=key,
                     design=s["design"],
                     maximize=s["maximize"],
-                    principle=s["design"],
+                    principle=s.get("principle", s["design"]),
                     phase=phase,
                     role=role,
                     seed=pair["seed"],
@@ -279,7 +279,7 @@ def mapped(idx: Row, owner: str, s: Row) -> list[Row]:
                     **scoped,
                 )
             )
-    policy = proof.rule(idx, owner, s, rows)
+    policy = s.get("policy") or proof.rule(idx, owner, s, rows)
     for item in rows:
         item["policy"] = policy
         item["seed_use"] = "selection" if policy.get("seeds") else "unconfirmed"
@@ -338,10 +338,13 @@ def pilot(idx: Row, x: Row, location: str) -> Row:
     )
 
 
-def assemble(idx: Row, plan: Row) -> Row:
+def assemble(idx: Row, plan: Row, *, additional: Row | None = None) -> Row:
     check(canonical_sha256(plan) == COVERAGE, "対応表の欠落・重複・変更")
     pilots = [k for v in plan.values() for k in v.get("pilot", [])]
     check(sorted(pilots) == sorted(idx["Comparison"]), "代表比較の被覆")
+    if additional:
+        check(not (plan.keys() & additional.keys()), "重複枠")
+        plan = {**plan, **additional}
     links: dict[str, list[str]] = defaultdict(list)
     comparisons: Row = {}
     contexts: Row = {}

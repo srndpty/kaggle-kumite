@@ -1,0 +1,47 @@
+{
+  "approved": [
+    "018-mercari-price-suggestion-challenge/hash-sign/cv/pooled/42",
+    "018-mercari-price-suggestion-challenge/hash-width/cv/pooled/42",
+    "028-web-traffic-time-series-forecasting/E00--E01/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FE00/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FE01/cv/pooled/origin-recent4x64-season2016-v1",
+    "028-web-traffic-time-series-forecasting/P03--P04/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP03/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP04/cv/pooled/origin-recent4x64-season2016-v1",
+    "030-grupo-bimbo-inventory-demand/E00--E02/030-grupo-bimbo-inventory-demand%2Flegacy%2FNone%2FE00/030-grupo-bimbo-inventory-demand%2Flegacy%2FNone%2FE02/cv/pooled/weekly-v1",
+    "030-grupo-bimbo-inventory-demand/E01--E03/030-grupo-bimbo-inventory-demand%2Flegacy%2FNone%2FE01/030-grupo-bimbo-inventory-demand%2Flegacy%2FNone%2FE03/cv/pooled/weekly-v1",
+    "035-kkbox-music-recommendation-challenge/E00-final--E02-final/035-kkbox-music-recommendation-challenge%2Flegacy%2FNone%2FE00-final/035-kkbox-music-recommendation-challenge%2Flegacy%2FNone%2FE02-final/cv/pooled/pair-group-v1",
+    "038-humpback-whale-identification/P01--P02/038-humpback-whale-identification%2Flegacy%2FNone%2FP01/038-humpback-whale-identification%2Flegacy%2FNone%2FP02/cv/pooled/open-set-matched-5f-s42-v2",
+    "051-feedback-prize-2021/E00-final--E01-final/051-feedback-prize-2021%2Flegacy%2FNone%2FE00-final/051-feedback-prize-2021%2Flegacy%2FNone%2FE01-final/cv/pooled/essay-group-v1",
+    "061-statoil-iceberg-classifier-challenge/band-only/cv/pooled/42",
+    "063-ranzcr-clip-catheter-line-classification/E00--E02/063-ranzcr-clip-catheter-line-classification%2Flegacy%2FNone%2FE00/063-ranzcr-clip-catheter-line-classification%2Flegacy%2FNone%2FE02/cv/pooled/patient-jpeg-v1",
+    "064-rsna-breast-cancer-detection/E00--E01/064-rsna-breast-cancer-detection%2Flegacy%2FNone%2FE00/064-rsna-breast-cancer-detection%2Flegacy%2FNone%2FE01/cv/pooled/sgkf_patient_v1",
+    "065-rsna-2022-cervical-spine-fracture-detection/E00--E01/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE00/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE01/cv/pooled/mlskf_study_v1",
+    "067-rsna-2024-lumbar-spine-degenerative-classification/E00--E01/067-rsna-2024-lumbar-spine-degenerative-classification%2Flegacy%2FNone%2FE00/067-rsna-2024-lumbar-spine-degenerative-classification%2Flegacy%2FNone%2FE01/cv/pooled/study-stratified-any-severe-5fold-v1",
+    "073-airbus-ship-detection/E00-final--E02-final/073-airbus-ship-detection%2Flegacy%2FNone%2FE00-final/073-airbus-ship-detection%2Flegacy%2FNone%2FE02-final/cv/pooled/image-group-v1",
+    "077-sartorius-cell-instance-segmentation/E00--E03/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE00/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE03/cv/pooled/sample-group-v1",
+    "079-hubmap-hacking-the-human-vasculature/S00--S01/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FS00/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FS01/cv/pooled/dataset1-leave-one-wsi-out-v1",
+    "080-uw-madison-gi-tract-image-segmentation/S00--S01/080-uw-madison-gi-tract-image-segmentation%2Flegacy%2FNone%2FS00/080-uw-madison-gi-tract-image-segmentation%2Flegacy%2FNone%2FS01/cv/pooled/v1",
+    "089-hms-harmful-brain-activity-classification/E01-final--E04-final/089-hms-harmful-brain-activity-classification%2Flegacy%2FNone%2FE01-final/089-hms-harmful-brain-activity-classification%2Flegacy%2FNone%2FE04-final/cv/pooled/patient-group-v1",
+    "100-santa-2023/portfolio/development/318/42"
+  ],
+  "tracked_unverified": [
+    "028-web-traffic-time-series-forecasting/E00--E01/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FE00/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FE01/cv/pooled/origin-recent4x64-season2016-v1",
+    "028-web-traffic-time-series-forecasting/P03--P04/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP03/028-web-traffic-time-series-forecasting%2Flegacy%2FNone%2FP04/cv/pooled/origin-recent4x64-season2016-v1",
+    "032-santander-value-prediction-challenge/P00--R00/032-santander-value-prediction-challenge%2Flegacy%2FNone%2FP00/032-santander-value-prediction-challenge%2Flegacy%2FNone%2FR00/cv/pooled/chain-stratified-group5-v1",
+    "038-humpback-whale-identification/P01--P02/038-humpback-whale-identification%2Flegacy%2FNone%2FP01/038-humpback-whale-identification%2Flegacy%2FNone%2FP02/cv/pooled/open-set-matched-5f-s42-v2",
+    "064-rsna-breast-cancer-detection/E00--E01/064-rsna-breast-cancer-detection%2Flegacy%2FNone%2FE00/064-rsna-breast-cancer-detection%2Flegacy%2FNone%2FE01/cv/pooled/sgkf_patient_v1",
+    "065-rsna-2022-cervical-spine-fracture-detection/E00--E01/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE00/065-rsna-2022-cervical-spine-fracture-detection%2Flegacy%2FNone%2FE01/cv/pooled/mlskf_study_v1",
+    "077-sartorius-cell-instance-segmentation/E00--E03/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE00/077-sartorius-cell-instance-segmentation%2Flegacy%2FNone%2FE03/cv/pooled/sample-group-v1",
+    "079-hubmap-hacking-the-human-vasculature/S00--S01/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FS00/079-hubmap-hacking-the-human-vasculature%2Flegacy%2FNone%2FS01/cv/pooled/dataset1-leave-one-wsi-out-v1",
+    "080-uw-madison-gi-tract-image-segmentation/S00--S01/080-uw-madison-gi-tract-image-segmentation%2Flegacy%2FNone%2FS00/080-uw-madison-gi-tract-image-segmentation%2Flegacy%2FNone%2FS01/cv/pooled/v1",
+    "092-g2net-gravitational-wave-detection/E01--E02/092-g2net-gravitational-wave-detection%2Flegacy%2FNone%2FE01/092-g2net-gravitational-wave-detection%2Flegacy%2FNone%2FE02/cv/pooled/v1",
+    "092-g2net-gravitational-wave-detection/E04--E05/092-g2net-gravitational-wave-detection%2Flegacy%2FNone%2FE04/092-g2net-gravitational-wave-detection%2Flegacy%2FNone%2FE05/cv/pooled/v1"
+  ],
+  "prior": [
+    "018-mercari-price-suggestion-challenge/hash-sign/cv/pooled/42",
+    "018-mercari-price-suggestion-challenge/hash-width/cv/pooled/42",
+    "061-statoil-iceberg-classifier-challenge/band-only/cv/pooled/42",
+    "100-santa-2023/portfolio/development/318/42"
+  ],
+  "external_diagnostic": [
+    "055-nbme-score-clinical-patient-notes/dropout/055-nbme-score-clinical-patient-notes%2Flegacy%2FNone%2FE03-r2-pkg/055-nbme-score-clinical-patient-notes%2Flegacy%2FNone%2FE03-dropout/private/official/%E6%8F%90%E5%87%BA",
+    "055-nbme-score-clinical-patient-notes/dropout/055-nbme-score-clinical-patient-notes%2Flegacy%2FNone%2FE03-r2-pkg/055-nbme-score-clinical-patient-notes%2Flegacy%2FNone%2FE03-dropout/public/official/%E6%8F%90%E5%87%BA"
+  ]
+}

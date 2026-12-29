@@ -1,0 +1,1903 @@
+{
+  "003-santander-customer-transaction-prediction": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E05"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            37,
+            "6cd0c592d27ee3a686442ee0fa23754b1cd12ba8def4a60ff0ab41ab121f8633"
+          ],
+          [
+            "report.md",
+            38,
+            "c3bb9ae9f82735b5129361d8d954d1169e553ceaa8068383889959f60204fca0"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "004-home-credit-default-risk": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E06"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            9,
+            "4c676efdd0e837d0f19d1b03b04a04c0273fa12c12aa6ca4baed8e0c8548e4e2"
+          ],
+          [
+            "report.md",
+            7,
+            "0be4108157fcd990056a352330fa2c8b764886a80c86030d2b7daf60dc2a12b6"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            4
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "005-home-credit-credit-risk-model-stability": {
+    "pairs": [
+      {
+        "runs": [
+          "F-E00-r2",
+          "F00"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            15,
+            "23f4bb978d69ee27d68d48c5892ff4e379a46d3312923b3eb8d6b1fb4bd9c79b"
+          ],
+          [
+            "report.md",
+            49,
+            "cec912fc5183b30d569d0316363ae1fed75da196d7664620d322b2cd5ddf76e7"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "006-amex-default-prediction": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "007-ieee-fraud-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "baseline-v1",
+          "final-v1"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            58,
+            "197d3890b8f0e6e4586ff04d338b3d7ece83955204eb16636d3bd1da0b4720dc"
+          ],
+          [
+            "report.md",
+            59,
+            "9ddd9831e74b09f4856ad275bea032196a0520224bb12b062cabbe8deefd0992"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "CVとPublicで改善、Privateで悪化。全量学習",
+    "status": "対比較可能"
+  },
+  "008-microsoft-malware-prediction": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "009-talkingdata-adtracking-fraud-detection": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "010-bnp-paribas-cardif-claims-management": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "011-allstate-claims-severity": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            36,
+            "f23e4b49e0d59ed0bc2d80ff43604964e5c56e3398152e28eb8beab311cf77d7"
+          ],
+          [
+            "report.md",
+            37,
+            "abdcfd43d9b23b540e65a484c4d1f6b279e20cf23ad3d2b4f564055c7181ff4b"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ],
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "012-mercedes-benz-greener-manufacturing": {
+    "pairs": [],
+    "note": "同じ予測の再利用",
+    "status": "比較対象なし"
+  },
+  "013-bosch-production-line-performance": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "014-zillow-prize-1": {
+    "pairs": [
+      {
+        "runs": [
+          "baseline-v1",
+          "final-v1"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            59,
+            "7b540d0df0286e8961f0bda9a935bbf2458eeaa3deef05bfa311d55e1685022e"
+          ],
+          [
+            "report.md",
+            60,
+            "ca7cea0cb6d2865f731f047ae10a06fbbbb8de8cdd8a8b0b0692cc2226c9fea0"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "015-elo-merchant-category-recommendation": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E05"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "a7ef3ea68d1b0d7dfa21ff4996124535e263d20a1bf7ad5ecb342ac5267a5cb1"
+          ],
+          [
+            "report.md",
+            16,
+            "462b7863f2859aa9e5e1050412da873f42daca2f8e135d372ef48a5c96a64f3f"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "016-petfinder-adoption-prediction": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E03"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            16,
+            "1b080cafe4a8fac22222c202e612eee9d4db5cbd4ab21aeb00c2dcdfaa653e47"
+          ],
+          [
+            "report.md",
+            18,
+            "f6dbdb6fe1f39033c964c12ab671dd8bcc0b1a28988888b0aa97e48b1386e2f7"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            4
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "020-favorita-grocery-sales-forecasting": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E01-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            66,
+            "e36a22e8425ddd9faeded47a82d11f636fe6d240b58b64ed693b5096a4b18b09"
+          ],
+          [
+            "report.md",
+            67,
+            "a6f3150e3473f67ccd2679beebece9e01ffee348d7a2c57e9b2fd7cfdd5ac12d"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ],
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "旧CVに将来の販売記録有無が混入。外部悪化、E02-finalは是正後で未提出",
+    "status": "条件差あり"
+  },
+  "023-ashrae-energy-prediction": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "024-recruit-restaurant-visitor-forecasting": {
+    "pairs": [
+      {
+        "runs": [
+          "E06",
+          "E07"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            11,
+            "17f715d59fa575e5faede80f66af1ec9f632c99049c4a6c9752880267f43f23b"
+          ],
+          [
+            "report.md",
+            12,
+            "d35e2697b582ad20b5b9a771b52799307a548ac92c9ef6499140ff411fa36157"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      },
+      {
+        "runs": [
+          "E07",
+          "E09"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "d35e2697b582ad20b5b9a771b52799307a548ac92c9ef6499140ff411fa36157"
+          ],
+          [
+            "report.md",
+            13,
+            "fd11b778017c8bd02fe45c244576c10d4ca95dd65b3e144ed79df9eaa34840d8"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "条件差あり"
+  },
+  "025-optiver-realized-volatility-prediction": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "026-optiver-trading-at-the-close": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "028-web-traffic-time-series-forecasting": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            9,
+            "ce78bca1713ef862fe05b0dd24b8d9985df033163ab6b97e65e84af4e3abd959"
+          ],
+          [
+            "report.md",
+            9,
+            "ce78bca1713ef862fe05b0dd24b8d9985df033163ab6b97e65e84af4e3abd959"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            0
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "029-ventilator-pressure-prediction": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            9,
+            "8397cc52103b0a17860da3f67b4e682f21ea2bbf801a20645a88408cb2101ef5"
+          ],
+          [
+            "report.md",
+            9,
+            "8397cc52103b0a17860da3f67b4e682f21ea2bbf801a20645a88408cb2101ef5"
+          ]
+        ],
+        "columns": {
+          "public": [
+            2,
+            0
+          ],
+          "private": [
+            3,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "030-grupo-bimbo-inventory-demand": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "031-LANL-Earthquake-Prediction": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "032-santander-value-prediction-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "R00"
+        ],
+        "anchors": [
+          [
+            "late_submissions.json",
+            17,
+            "d848a5bbe4a3cba46d274c0bfb52a16dbfbbd767c0f6696b561124240513d672"
+          ],
+          [
+            "late_submissions.json",
+            33,
+            "b3f7f623be4e809bddc1163aef52a1715ff79fe34f7745696bb02f1fb357d23a"
+          ]
+        ],
+        "columns": {
+          "private": [
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "runs": [
+          "E00",
+          "R00"
+        ],
+        "anchors": [
+          [
+            "late_submissions.json",
+            16,
+            "f950133410070a46b42f47724c0412b1212d5b53859c7d021ea72a8e1717a41a"
+          ],
+          [
+            "late_submissions.json",
+            32,
+            "fba2702a0b2cc4574c9a908ba850b22ea6b7c94cb11f84270aa32accf07e5149"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "runs": [
+          "P00",
+          "R00"
+        ],
+        "anchors": [
+          [
+            "late_submissions.json",
+            48,
+            "dc06134d33113ae3ce3eefd5c6973ea5efa515e7933ae8863a39d2080f358458"
+          ],
+          [
+            "late_submissions.json",
+            33,
+            "b3f7f623be4e809bddc1163aef52a1715ff79fe34f7745696bb02f1fb357d23a"
+          ]
+        ],
+        "columns": {
+          "private": [
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "runs": [
+          "P00",
+          "R00"
+        ],
+        "anchors": [
+          [
+            "late_submissions.json",
+            47,
+            "96e2d65bf00d6c924010c907e9914c2748e10a65b84dcb39e0de14745cac305c"
+          ],
+          [
+            "late_submissions.json",
+            32,
+            "fba2702a0b2cc4574c9a908ba850b22ea6b7c94cb11f84270aa32accf07e5149"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "note": "E00→R00は構成差。P00→R00は置換を外した診断提出との比較。提出IDは保存JSONを参照。",
+    "status": "事後診断"
+  },
+  "033-h-and-m-personalized-fashion-recommendations": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-p3",
+          "E06"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            6,
+            "ec2a111bb4c0891bcb70780446a648da95747f12fa8b5d8f0455f55996d8e185"
+          ],
+          [
+            "report.md",
+            5,
+            "952d24cbd802d46fc79516c95ad42465fac1b6584a11ee6d97eff9d60d1b0733"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            5
+          ]
+        }
+      }
+    ],
+    "note": "README 115行。B00は再実行E00-p3のexport。E00で代替しない。",
+    "status": "対比較可能"
+  },
+  "034-santander-product-recommendation": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E06"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            40,
+            "37ad99f3b7e461529eea215f23b0bc58835cb91d2ef0fba9128becc6550ebf62"
+          ],
+          [
+            "report.md",
+            41,
+            "c5204f5f5b7248f9b9e87e4ac267d9c76afcfaf1c36ca763f8c2b7dbee8567b2"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ],
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "035-kkbox-music-recommendation-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E02-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            55,
+            "127bc204aaaca72789a0b4026fc6b54a8410d67b00bc56990fc3ce39575134d2"
+          ],
+          [
+            "report.md",
+            57,
+            "ae52b7b60ad2441fc5e310d5cff603cee825e0a0965116bbbce4803eebdd921d"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "CV改善・外部悪化。時期差",
+    "status": "対比較可能"
+  },
+  "036-kkbox-churn-prediction-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E02-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            39,
+            "8c8cb7622dcf306613facc111f7d97d4a27774308d1b7673e26a6cc7bc227c2a"
+          ],
+          [
+            "report.md",
+            40,
+            "bd04cefb978d68beb69153ff552f7177fb62ad0ec008437b67bd89e89b1e2a1a"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "037-shopee-product-matching": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            15,
+            "dcf57c658d2788ca788f4dd02a50c7ad04fac18e4b48b56e88c6555619c3e14e"
+          ],
+          [
+            "report.md",
+            15,
+            "dcf57c658d2788ca788f4dd02a50c7ad04fac18e4b48b56e88c6555619c3e14e"
+          ]
+        ],
+        "columns": {
+          "private": [
+            4,
+            6
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "038-humpback-whale-identification": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            9,
+            "c2a52fe06c6edc442da99b36654ae8308cc3e0fb8f5f825f994a1b8b7e61db4b"
+          ],
+          [
+            "report.md",
+            9,
+            "c2a52fe06c6edc442da99b36654ae8308cc3e0fb8f5f825f994a1b8b7e61db4b"
+          ]
+        ],
+        "columns": {
+          "public": [
+            2,
+            0
+          ],
+          "private": [
+            3,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "039-quickdraw-doodle-recognition": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "fb1fcb4787bfa3c1a2123da7d92f7eae10deddce62c1b8a2651649207b05aae6"
+          ],
+          [
+            "report.md",
+            12,
+            "fb1fcb4787bfa3c1a2123da7d92f7eae10deddce62c1b8a2651649207b05aae6"
+          ]
+        ],
+        "columns": {
+          "public": [
+            2,
+            0
+          ],
+          "private": [
+            3,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "初回構成とF00の構成差。事後の件数均等化は別比較",
+    "balance": [
+      [
+        "report.md",
+        12,
+        "fb1fcb4787bfa3c1a2123da7d92f7eae10deddce62c1b8a2651649207b05aae6"
+      ],
+      [
+        "report.md",
+        14,
+        "a8d4c03acb1c53590e593f9049f4cdf9b4eda76d71d14b9c879499c93d4a21e5"
+      ],
+      [
+        "report.md",
+        41,
+        "a7d4eb865034b67c1597e3a8e036eebc562d5600fe18f0154db29daa97d37bdf"
+      ],
+      [
+        "report.md",
+        44,
+        "c5b273706a1624573425b370bfb01cc436370cbe1cd226d775ae5eaae4b5def2"
+      ]
+    ],
+    "status": "対比較可能"
+  },
+  "040-otto-recommender-system": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "042-jigsaw-unintended-bias-in-toxicity-classification": {
+    "pairs": [],
+    "note": "定数のみの初回提出",
+    "status": "比較対象なし"
+  },
+  "043-jigsaw-multilingual-toxic-comment-classification": {
+    "pairs": [],
+    "note": "公開ラベル閲覧、隔離条件未確認",
+    "status": "証跡不足"
+  },
+  "045-quora-question-pairs": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E03"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            14,
+            "3b03160f61744193ff886dd27ebf1b0e0dc8c14f3c1fb368027d118a7aade52a"
+          ],
+          [
+            "report.md",
+            16,
+            "2019c289e23ac17e9b5e14fc39e3bf45b89a09917666b595ed7bce178d24f3fa"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "046-quora-insincere-questions-classification": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            5,
+            "598ea880f8e7a61803f4e6f62180750353497e114f138197ab2f87f172696e63"
+          ],
+          [
+            "report.md",
+            9,
+            "bcdaac65b48b04adee6c95082f7e345953df0854ab9cca791137ee38d9447b31"
+          ]
+        ],
+        "columns": {
+          "private": [
+            4,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "047-google-quest-challenge": {
+    "pairs": [],
+    "note": "形式エラーとダミーを除外",
+    "status": "比較対象なし"
+  },
+  "048-tweet-sentiment-extraction": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            21,
+            "75274d676fce7ca0a3d6ffd7f4a153ec48bbefc34bce36841d4e1cef3fd0e4c5"
+          ],
+          [
+            "report.md",
+            22,
+            "080f578b5a2376f09bbf60cfc5676f4ed5a8c71dc9b2a1962bc395ef37ec8589"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "049-commonlitreadabilityprize": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "0565a74f14f3ce81375f02c713c2a46ddf37c2133741350568e882b54f6c9c96"
+          ],
+          [
+            "report.md",
+            13,
+            "1509d33c5c04a2663d4b49f85ad54eddfa868057f67031fd018d14815b14bb71"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "050-commonlit-evaluate-student-summaries": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            30,
+            "211bc0ba2ec9aa62b744fe4e352e50ed395ed3e0be33cda5549bfe8e96e4ed19"
+          ],
+          [
+            "report.md",
+            31,
+            "213493aea1bca0dc42481935446cb40d650b54eb5541490ee68a7a180bdc0453"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "051-feedback-prize-2021": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E03-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            77,
+            "e9d1e0afda878b734db34596027906d55c18e9f1d893be569da71cc2fd3e98c7"
+          ],
+          [
+            "report.md",
+            78,
+            "fbf35213ff1c63ce04052e37d0c2ff1db959f75f55d70e6f0d3474f0cd1dab42"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "052-feedback-prize-effectiveness": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E03-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            44,
+            "680bc0675bf894c643dbdb2bfbe312e24a27c10508db0dff537bb46b71951f47"
+          ],
+          [
+            "report.md",
+            45,
+            "824850c7ff0454b9d46c1635e312f92bcfff983faf0ecf580038b738ac100399"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "053-feedback-prize-english-language-learning": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E01-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            29,
+            "35c2fabb8fe164efe47d88300e3e42552f1f3663da3c2578af1cfefa890e6dd5"
+          ],
+          [
+            "report.md",
+            30,
+            "17dfcbe7fb6598bf6ebe3dee309af793ce579f891191691480a654c25686bd1e"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "054-us-patent-phrase-to-phrase-matching": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E05"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            19,
+            "e058e135d1cfb48ffab6bf38be3d734d0b0a4be5a158fc573aab68081aa7bcd7"
+          ],
+          [
+            "report.md",
+            19,
+            "e058e135d1cfb48ffab6bf38be3d734d0b0a4be5a158fc573aab68081aa7bcd7"
+          ]
+        ],
+        "columns": {
+          "public": [
+            1,
+            0
+          ],
+          "private": [
+            3,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "初回のみ。再評価runに外部値を転用しない",
+    "status": "対比較可能"
+  },
+  "057-kaggle-llm-science-exam": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "058-eedi-mining-misconceptions-in-mathematics": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "final-E04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            45,
+            "4b647e9d50bbd14dad92ef5793185f2ab300ec851aa04c5794544e756a0f337d"
+          ],
+          [
+            "report.md",
+            46,
+            "44d21293fde42a2fa1774ed514380e4885edfc3b2f56fe5a01ab5e5c3bf9eb6d"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "059-cassava-leaf-disease-classification": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            41,
+            "2184ce0c28aaa922858722722b8c0d633cbb41f66ad7960c2518ef745b43ab28"
+          ],
+          [
+            "report.md",
+            42,
+            "5700655300734db2451ffa37a45d18cb0ed0828889d8b2b838024144a17e8ddb"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "060-state-farm-distracted-driver-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "E02",
+          "E05F"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            10,
+            "d690d2a43d4bbc5d03ef51dea2c5f22a4fe21c3a8c2cf3f77e7f05532ede4746"
+          ],
+          [
+            "report.md",
+            11,
+            "c50e9a2eca1faf5d38ac3bd6968136743c51aae0a2d91ac9c9cb043b860597f8"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      },
+      {
+        "runs": [
+          "E07",
+          "E07F"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "610b538ae73970e3d8698f117e05bd233be5f9da34e17810ef647ea3524cb984"
+          ],
+          [
+            "report.md",
+            13,
+            "9322b2150fe55432ed62984bc47c1c10090a9fd3599461c8d39a9f299d648f54"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "条件差あり"
+  },
+  "062-rsna-pneumonia-detection-challenge": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "063-ranzcr-clip-catheter-line-classification": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "064-rsna-breast-cancer-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P6B"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            37,
+            "557c0afbc876b7985a36ca66dd8ce8931307e9e5b2a4902931349a8f5d9bd267"
+          ],
+          [
+            "report.md",
+            43,
+            "1d1042f2bc2d8132b18c518393ebf92f00b268b4c1d6b3001740f1cf40b05b63"
+          ]
+        ],
+        "columns": {
+          "private": [
+            6,
+            10
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "065-rsna-2022-cervical-spine-fracture-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E01"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            8,
+            "bb4cebdb9c20ffe4ab51321bf90b2643259026e5c148908b4a8c178abca1a6ce"
+          ],
+          [
+            "report.md",
+            8,
+            "bb4cebdb9c20ffe4ab51321bf90b2643259026e5c148908b4a8c178abca1a6ce"
+          ]
+        ],
+        "columns": {
+          "public": [
+            2,
+            0
+          ],
+          "private": [
+            3,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "067-rsna-2024-lumbar-spine-degenerative-classification": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "068-siim-isic-melanoma-classification": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "069-isic-2024-challenge": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "070-tgs-salt-identification-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "E03"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            41,
+            "0febc6bcafd976e5230fd21472bb3f853575e87d6abb5f67022c5f645208d1d2"
+          ],
+          [
+            "report.md",
+            42,
+            "8e4a766c88f44668fcb0740616028c82f2369f18723d4fc7e374391079aa5006"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "071-carvana-image-masking-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-baseline",
+          "E03-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            79,
+            "7956080b0b87de4d1a00e813fe4509879387db3b77f2879b164e37a59b41e3ae"
+          ],
+          [
+            "report.md",
+            80,
+            "f7c10c0919d0d27063c8baebfcfef9c68aa758cacf27bc6b07e09860b8295c27"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "072-severstal-steel-defect-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "late-E00",
+          "final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            52,
+            "4c55e5838dca17197befea66bfe14df6d59a31020d68981412121fe36a20e8c3"
+          ],
+          [
+            "report.md",
+            53,
+            "bc54ed741bdfbef32be2b7bed1a6a37430e6fcd1a8c5e7144b9f34da839f836e"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "073-airbus-ship-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E02-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            76,
+            "4dd7a8995980c49764939304245dd11d81ff1c19f31c3a7b49d20fe95f18507d"
+          ],
+          [
+            "report.md",
+            77,
+            "fa2d5e0bd9a7c63b97ea8a4e5ed00e40acefd3a08cb73ea50f475dc496aff633"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "074-global-wheat-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-r2",
+          "E02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            7,
+            "72bf420e8b768c032e36ef3729ec748c422a2e10dc59f525f04b4d232afc0bac"
+          ],
+          [
+            "report.md",
+            43,
+            "fbac2571a4133a04bb6116306858f7fdf974b6748c9bfcc3581f901cb3be2772"
+          ]
+        ],
+        "columns": {
+          "private": [
+            5,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "076-tensorflow-great-barrier-reef": {
+    "pairs": [],
+    "note": "隔離動画の再生条件未確認",
+    "status": "証跡不足"
+  },
+  "077-sartorius-cell-instance-segmentation": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "078-hubmap-organ-segmentation": {
+    "pairs": [],
+    "note": "局所再生と公式採点を区別",
+    "status": "証跡不足"
+  },
+  "079-hubmap-hacking-the-human-vasculature": {
+    "pairs": [],
+    "note": "S00の予備提出と本提出の学習条件差",
+    "status": "条件差あり"
+  },
+  "080-uw-madison-gi-tract-image-segmentation": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "081-happy-whale-and-dolphin": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P6AB"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            7,
+            "343ac9f9e928f294ced8beffbf3382c30c103d9b85b0dfdb91e021979504cd88"
+          ],
+          [
+            "report.md",
+            8,
+            "55a09c46c74d50dab37008916565e32d019ba15984d4ca3b70ffc580a8ce4bb0"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "note": "選定後診断",
+    "status": "事後診断"
+  },
+  "082-google-research-identify-contrails-reduce-global-warming": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "083-tensorflow-speech-recognition-challenge": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "E05-r2"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            12,
+            "701180ced26f48547b3ef8394f0a1cdf186a3bd4af6f07f7887c384823b9d653"
+          ],
+          [
+            "report.md",
+            12,
+            "701180ced26f48547b3ef8394f0a1cdf186a3bd4af6f07f7887c384823b9d653"
+          ]
+        ],
+        "columns": {
+          "private": [
+            0,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "084-freesound-audio-tagging-2019": {
+    "pairs": [
+      {
+        "runs": [
+          "E01",
+          "final-E05"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            29,
+            "1e5ba6c1df99fcddcb9297202dd1accaaf6a457d8aecbcffa2bf2c18c7508585"
+          ],
+          [
+            "report.md",
+            31,
+            "a202e1c1b9992d1cfd36b1d8b3be737b763a796e9d104660f65a30e6dff048af"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            0
+          ]
+        }
+      }
+    ],
+    "note": "fold点検用提出を除外",
+    "status": "条件差あり"
+  },
+  "085-rfcx-species-audio-detection": {
+    "pairs": [],
+    "note": "同構成・同一CSV",
+    "status": "条件差あり"
+  },
+  "086-birdclef-2021": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "087-birdclef-2023": {
+    "pairs": [],
+    "note": "ダミーを除外",
+    "status": "比較対象なし"
+  },
+  "089-hms-harmful-brain-activity-classification": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-external",
+          "E04-final"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            91,
+            "4419dfa535f41960a7ce7ac4ce2f84f64fed308b0b3ef8e296aeb19420edc0f1"
+          ],
+          [
+            "report.md",
+            92,
+            "1fd207f4f2efc3cc71dd09d23f3ddabdd80f7a86aa88252ecf5589d13b1b5600"
+          ]
+        ],
+        "columns": {
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "090-child-mind-institute-detect-sleep-states": {
+    "pairs": [
+      {
+        "runs": [
+          "E00-capped",
+          "E04-capped"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            46,
+            "248cdd1162a56630ca4cc72c4399276b3fe394a962bdd622fcedd2c351caead8"
+          ],
+          [
+            "report.md",
+            47,
+            "73686d0aa8c6332dd208fa522707be4417431a4ca7fe0aad06d4d68b26f756d8"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ],
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "形式エラー後、両端とも候補制限。制限前と混在させない",
+    "status": "事後診断"
+  },
+  "092-g2net-gravitational-wave-detection": {
+    "pairs": [
+      {
+        "runs": [
+          "B00-initial",
+          "E04"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            56,
+            "ca26552fbeca5d2555f4593dc1befa3e34151a2658e6f55a558c816c19213c97"
+          ],
+          [
+            "report.md",
+            58,
+            "196cc5f4559e822f2bf5c379fa5d1fabc0d33a895a082c8391ccdefc2a572eb7"
+          ]
+        ],
+        "columns": {
+          "public": [
+            3,
+            0
+          ]
+        }
+      }
+    ],
+    "note": "初回Publicのみ",
+    "status": "対比較可能"
+  },
+  "093-lish-moa": {
+    "pairs": [
+      {
+        "runs": [
+          "E01-r3",
+          "E02-r3"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            34,
+            "4ea9b9b20f88ac7e07ec61b75e2a2193f2431723d8f0475f71afc1aa44b7355c"
+          ],
+          [
+            "report.md",
+            35,
+            "5b858340460301973d65741fe346216cce605bee26ae293eb21c72624b51c64f"
+          ]
+        ],
+        "columns": {
+          "private": [
+            2,
+            2
+          ]
+        }
+      }
+    ],
+    "note": "CPU再学習の旧Notebookを除く",
+    "status": "対比較可能"
+  },
+  "094-stanford-covid-vaccine": {
+    "pairs": [],
+    "note": "",
+    "status": "比較対象なし"
+  },
+  "095-open-problems-multimodal": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "S01"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            7,
+            "9d9fcc00988990f0ad13edf8411c3d8d3cf04bcb451f3c76271f62cb379eca62"
+          ],
+          [
+            "report.md",
+            8,
+            "88b0e847e00da219ed3dfee3f3eaa1da5e59621142c309431defe5a75132977e"
+          ]
+        ],
+        "columns": {
+          "private": [
+            3,
+            6
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "096-open-problems-single-cell-perturbations": {
+    "pairs": [
+      {
+        "runs": [
+          "E04",
+          "P6A"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            8,
+            "f0718a44dce488aa44e110740ac62c1973d4726e741106b312cb97db79195062"
+          ],
+          [
+            "report.md",
+            9,
+            "53edbf105bf06231d021bc3bc814ce7052a9c686507953a04f7326e75763d7f6"
+          ]
+        ],
+        "columns": {
+          "public": [
+            1,
+            1
+          ],
+          "private": [
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "runs": [
+          "E04",
+          "P6B-r2"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            8,
+            "f0718a44dce488aa44e110740ac62c1973d4726e741106b312cb97db79195062"
+          ],
+          [
+            "report.md",
+            10,
+            "283aad3ba1a6382a3e83d6b10b238271c35a515cbfacde7523009908c7683402"
+          ]
+        ],
+        "columns": {
+          "public": [
+            1,
+            4
+          ],
+          "private": [
+            2,
+            5
+          ]
+        }
+      }
+    ],
+    "note": "旧LOOと厳密内側OOFを区別。自己依存除去とSVD座標再推定が交絡",
+    "status": "条件差あり"
+  },
+  "097-stanford-ribonanza-rna-folding": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "S02"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            28,
+            "97181e7c7d404dec80b7b5068bbccde4717d372b6f009cd4ba25de3ce57b1f04"
+          ],
+          [
+            "report.md",
+            29,
+            "356d97e104a63cce2b899301093a39d2f1887d9b38d9ef1c534afcb4c4f9c5d5"
+          ]
+        ],
+        "columns": {
+          "public": [
+            0,
+            0
+          ],
+          "private": [
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  },
+  "098-leash-BELKA": {
+    "pairs": [
+      {
+        "runs": [
+          "E00",
+          "P6B"
+        ],
+        "anchors": [
+          [
+            "report.md",
+            24,
+            "7c22b57b23d029333de9ec8a5c5e211e0554af92af36e5325a625495a769825e"
+          ],
+          [
+            "report.md",
+            25,
+            "f6fc39d1ca6090215a1504ca5d73f591a2a5b4e0a8691ceac66eba6832b8fbc5"
+          ]
+        ],
+        "columns": {
+          "public": [
+            -2,
+            -2
+          ],
+          "private": [
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "note": "",
+    "status": "対比較可能"
+  }
+}

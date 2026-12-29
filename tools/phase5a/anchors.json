@@ -1,0 +1,1925 @@
+{
+  "030-grupo-bimbo-inventory-demand/E00--E02": {
+    "before": "E00--E02",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        17,
+        "1850af496daccf38f88713976d10f18f704b5aae948e29dda47ecf593ab1f666"
+      ],
+      [
+        "README.md",
+        38,
+        "4df19564b1dfad36fff17ede141750bdcbd1ba89a4188a548092c3ff5108d2c9"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "64d8b25e04c29420812d8131bc7a1b304983e72a5bee3a04815c5ce604cd217c"
+      ],
+      [
+        "experiments.jsonl",
+        3,
+        "b3134957033ffee9360cdba9353e26aff72a6dc3f275f6218b2a95c594b384e1"
+      ]
+    ]
+  },
+  "030-grupo-bimbo-inventory-demand/E01--E03": {
+    "before": "E01--E03",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        17,
+        "1850af496daccf38f88713976d10f18f704b5aae948e29dda47ecf593ab1f666"
+      ],
+      [
+        "README.md",
+        47,
+        "98bb6d7aaced8301251103438ae1fbfd5f30b98cc0e4dcccdf162f0f2088c125"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "5481f0b7a87d3b930eab4c10ee10820d4922a2495ca1bd237ff0a11c98a341dc"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "428f89ce0ece72383334c3803f68bbf4d163e99fee703caa19e9f9e860790ade"
+      ]
+    ]
+  },
+  "035-kkbox-music-recommendation-challenge/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        15,
+        "b1ae24265d544907a6c6f35b284a7eba1befb6c5a24041150e587d8e1946781a"
+      ],
+      [
+        "README.md",
+        25,
+        "9a2f21b9178fe4d10188d080c6e54dd3144b992191e77033d5669e89fd2a95af"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "06071e5cfed83815ee9b8fca55b6c5698509acfd5dc42c4d5c4132fe9fd31722"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "bcf2e3c1a76640c0bfecddb2ec41b563b5251fa7a43a3b9a69592a0280d897b0"
+      ]
+    ]
+  },
+  "036-kkbox-churn-prediction-challenge/E00-final--E01-final": {
+    "before": "E00-final--E01-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        10,
+        "47d12e44a49bd93a002e3ff046cfa80028b5583904c8ef1232d609d64d234c17"
+      ],
+      [
+        "README.md",
+        33,
+        "4accd13ae768ace2acdf5e2fa73632e450f6188b8141aa1751033d91d13d3f28"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "cfbabe3bb456e8c3d770e30e91d4950c688395956ecc800cb3a366ec44cf3319"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "6670c5c67ebccda594e367b9be835b4e3e800807c1568b353c6f672bb855c544"
+      ]
+    ]
+  },
+  "036-kkbox-churn-prediction-challenge/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        11,
+        "4e9d8b932e0d9faaf55cb080b1c8b3260203d0c32e6ebe08d040f7bd589a5352"
+      ],
+      [
+        "README.md",
+        33,
+        "4accd13ae768ace2acdf5e2fa73632e450f6188b8141aa1751033d91d13d3f28"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "cfbabe3bb456e8c3d770e30e91d4950c688395956ecc800cb3a366ec44cf3319"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "e6f59136a2189dafe324d886fd5e94ce70075ab98d6e3f9d22e2c3dc91f0fd58"
+      ]
+    ]
+  },
+  "052-feedback-prize-effectiveness/E00-final--E03-final": {
+    "before": "E00-final--E03-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        12,
+        "79479dd2f3cc6d3f6193c0806e11ca0a2dbb02a1177186e2942c52fd3ee68136"
+      ],
+      [
+        "README.md",
+        26,
+        "9862e49548fb306a02b1161ace0ca7791805dd687945a9f607c6ed864d0a4830"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "f8631468c61b3e34d6b9befef42bac1dae6c83c9b11499b447a999c524e7110f"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "344aa1c19b3fe7204efddfcaa25066a3415126fbf1001ef0e08b82e370390aa5"
+      ]
+    ]
+  },
+  "052-feedback-prize-effectiveness/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        11,
+        "2039d773ffba8877dbb1f8522754e9589f6596ae5eabf87835d89a6b7a344bc7"
+      ],
+      [
+        "README.md",
+        26,
+        "9862e49548fb306a02b1161ace0ca7791805dd687945a9f607c6ed864d0a4830"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "f8631468c61b3e34d6b9befef42bac1dae6c83c9b11499b447a999c524e7110f"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "3abd6c8835aabd96e8ccf4f715220e375aaf7924bf874e1566b0dbcefa42f364"
+      ]
+    ]
+  },
+  "053-feedback-prize-english-language-learning/E00-final--E01-final": {
+    "before": "E00-final--E01-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        10,
+        "0c327df1c921efde9a590fdb5382c27ddaa646640bd0d48e9d90aae4e18bbd75"
+      ],
+      [
+        "README.md",
+        22,
+        "caa3e4b071aed9367a5b675317e4a8ce9788c74cc3aef905ea08823ed7cce2e9"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "4f5025d7ff6338c1603d05ee805dcc4c839bff1eeaabcab88072cfc1cb0c001e"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "45d1f85ec517c0bef1c75826c38b029798ff63f660c01659237776cd18a497e7"
+      ]
+    ]
+  },
+  "053-feedback-prize-english-language-learning/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        11,
+        "c1a54ae6f01edcad403af51164bbebcc939e3cc54d2f23e5c550bb2ed22f0b82"
+      ],
+      [
+        "README.md",
+        23,
+        "2685485ba54d3919bf75eaa86400bf5c1c97a3fc3784890238a77bc0ed4a342c"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "4f5025d7ff6338c1603d05ee805dcc4c839bff1eeaabcab88072cfc1cb0c001e"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "2b4e5002edbcdb54390fb4a395c3fbf99c71e89aae51fcdd1001a699a0202481"
+      ]
+    ]
+  },
+  "053-feedback-prize-english-language-learning/E00-final--E04-final": {
+    "before": "E00-final--E04-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        17,
+        "db7b05876bcfd8a5e332c0edb2e6ab9a72b2cfe3e5ce147f738c8ef19eac534a"
+      ],
+      [
+        "README.md",
+        34,
+        "eafee1cb16f105ffffa1e977089edb7890b639c587f35e28d302988656c1064e"
+      ],
+      [
+        "report.md",
+        17,
+        "db7b05876bcfd8a5e332c0edb2e6ab9a72b2cfe3e5ce147f738c8ef19eac534a"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "4f5025d7ff6338c1603d05ee805dcc4c839bff1eeaabcab88072cfc1cb0c001e"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "768df0cef842cfde94996cee666c2da8769ab2f7d3f176ef2fd8061f95b8b65e"
+      ]
+    ]
+  },
+  "063-ranzcr-clip-catheter-line-classification/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        15,
+        "d9eba1d3e76faf174804ddd7fef6a9c31f28f75ae60bc965510d628a77b4192b"
+      ],
+      [
+        "README.md",
+        45,
+        "99f74c215dd180ecbce726658d02de789a3fbf6d25a70dd03273e012e40c7cb3"
+      ],
+      [
+        "report.md",
+        15,
+        "d9eba1d3e76faf174804ddd7fef6a9c31f28f75ae60bc965510d628a77b4192b"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "077ad56a6129350fb01bd5de9095fc6fef83fc97e1e463f0448c910002141c4e"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "433de28cf07eff9a146a7cc9d220e3111b1b3680793e0caf81d1e3f5450b16e6"
+      ]
+    ]
+  },
+  "063-ranzcr-clip-catheter-line-classification/E00--E02": {
+    "before": "E00--E02",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        16,
+        "8725085f2823483074e57934e91cbfe36ddd5e41f61085e42e56df2234474f74"
+      ],
+      [
+        "README.md",
+        18,
+        "17957fd74e43b6e0b21d368487f18c19cb06b582f132dd305d0f06d27173ce32"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "077ad56a6129350fb01bd5de9095fc6fef83fc97e1e463f0448c910002141c4e"
+      ],
+      [
+        "experiments.jsonl",
+        3,
+        "e3598e6c38f6ddd24310da9a33a61824079fcbdd917142d121f300bc1855769a"
+      ]
+    ]
+  },
+  "065-rsna-2022-cervical-spine-fracture-detection/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        12,
+        "a0d28db77b9a4c802c9fb27a4bea6ffdf8b7821171602c72214a8a15dfdf9de8"
+      ],
+      [
+        "README.md",
+        60,
+        "a26c1955a452f42807e9b678d9b91464c79a460d7bdd84fb304e521c97b7a4bc"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "b58a3b1fc847784ea2252b532646648d99cea4c4267c27802d4762998de7c4fd"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "d72180cd2a03be7a2e5519a7a6c57dabda9539adea2a82fdd9fb6d3fcb8499df"
+      ]
+    ]
+  },
+  "071-carvana-image-masking-challenge/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        37,
+        "2cbd478caa08c2f798551e22bd8911665ae4a3cc9873ba1ed9eceb430518a63b"
+      ],
+      [
+        "README.md",
+        24,
+        "4b6be7e26c015153c2867b5ba3826ffe2765facfdfd99377743f885aa3c79714"
+      ],
+      [
+        "report.md",
+        37,
+        "2cbd478caa08c2f798551e22bd8911665ae4a3cc9873ba1ed9eceb430518a63b"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "dbc361b4d78c46734750e382fb97e4cd3303497725dd65bd8aabf901f132b10d"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "5ee486cd59d621b3cebb927aae6b6e1cd0bd383ebe3a592ef039203cae61d782"
+      ]
+    ]
+  },
+  "071-carvana-image-masking-challenge/E00-final--E03-final": {
+    "before": "E00-final--E03-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        20,
+        "88c9215b2f9c6949f3a001a992695d692c94436976e44f8e2b1fc0e0bd80bc25"
+      ],
+      [
+        "README.md",
+        22,
+        "bb7ea47a2902bbb1458174663d0f6ae58962c4199656d9a7a6f75f183cdfcafc"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "dbc361b4d78c46734750e382fb97e4cd3303497725dd65bd8aabf901f132b10d"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "967f0a44026d2286e39d018e402aa6eeaf8935917895be2837e8e9084a8205a6"
+      ]
+    ]
+  },
+  "085-rfcx-species-audio-detection/E00-final--E01-final": {
+    "before": "E00-final--E01-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        20,
+        "515aa1bf98e9d1a156036c1cc29b79844cf8ae116e3da278f6dcc7ac6dd571e2"
+      ],
+      [
+        "README.md",
+        31,
+        "769a383d19a3bc3713fa6f64e143b88ccd6a622eb9b91364bd086acba7f7cb45"
+      ],
+      [
+        "report.md",
+        20,
+        "515aa1bf98e9d1a156036c1cc29b79844cf8ae116e3da278f6dcc7ac6dd571e2"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "08402bdd32997a930727155ec68b547c419a805b86b3abdb9acf387aba0b0ad9"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "494b151e2ae074b746e552d2016dbab3d701c6f0beaa61eedfab1be87d5d5027"
+      ]
+    ]
+  },
+  "089-hms-harmful-brain-activity-classification/E00-final--E01-final": {
+    "before": "E00-final--E01-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        28,
+        "3c2f05dc2b04e096e20f97b745500d74da9d8dbd7fc20e5e3db8f0d6f798f8d1"
+      ],
+      [
+        "README.md",
+        21,
+        "3ac716fbb6378572d766d5004c1aa748295822dc553c4f680dc443963020c17c"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "c58fbf601e0bc2990bdb9e28d033f0a7b27e60cedc901f24e1fec41c7dc8546a"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "877405322a9dc6e9b38ef3a05fe59aa61e293085759e374feb77247a226e4f83"
+      ]
+    ]
+  },
+  "089-hms-harmful-brain-activity-classification/E01-final--E04-final": {
+    "before": "E01-final--E04-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        36,
+        "195495da9aa06aea17cce6284b58e990345a3662c449564c8f1fd462ce664c1b"
+      ],
+      [
+        "README.md",
+        49,
+        "75295c0856d2b13395030068eacbf61f0e66d36340093d047821864f94c8c518"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "877405322a9dc6e9b38ef3a05fe59aa61e293085759e374feb77247a226e4f83"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "b8490e5b3da841c0c181a3924cbd1cabc462ac870f950775e65b6eafacb2586e"
+      ]
+    ]
+  },
+  "092-g2net-gravitational-wave-detection/E01--E02": {
+    "before": "E01--E02",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        31,
+        "7ffad9d70f791caafb9ae6ffc9ade0c3c2f824a1033fac7dd9e44c26448de21f"
+      ],
+      [
+        "README.md",
+        39,
+        "d42883718331cf32a06f0b7d9ed6db7faaf1a35a645ed0122f0254bd2356a823"
+      ],
+      [
+        "experiments.jsonl",
+        3,
+        "38abc88fa82bd62b258a7d98c79cc79b693277ec0a73227f9c14eee7bc3de956"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "062008b355db2f09f1e24391d4f1c6d1fe289d72b33043a46afa5197ff9b68cc"
+      ]
+    ]
+  },
+  "092-g2net-gravitational-wave-detection/E02--E03": {
+    "before": "E02--E03",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        10,
+        "db5dfd9755c5f85a88c35a9a77415cf4c577a7783556bb15335c1d0030f9b8d0"
+      ],
+      [
+        "README.md",
+        40,
+        "776c894d65a61a312f629864ce114ab6487666ca2fca2c17c8f48420861d6650"
+      ],
+      [
+        "report.md",
+        10,
+        "db5dfd9755c5f85a88c35a9a77415cf4c577a7783556bb15335c1d0030f9b8d0"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "062008b355db2f09f1e24391d4f1c6d1fe289d72b33043a46afa5197ff9b68cc"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "ae5b9e1cb4d8862747001c8e1064f08cec918ce62cc5b36c949fe201a7dbee5b"
+      ]
+    ]
+  },
+  "092-g2net-gravitational-wave-detection/E04--E05": {
+    "before": "E04--E05",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        31,
+        "7ffad9d70f791caafb9ae6ffc9ade0c3c2f824a1033fac7dd9e44c26448de21f"
+      ],
+      [
+        "README.md",
+        62,
+        "cceecb8aca7b6b02e01cfb887e1fc45e75fa796cb14f2dccca9a1cfe69bba511"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "04c47a65057a06917ba572b83786672c9474e0b8ce2147b7fc5ed946a7e57016"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "47fdc12b118eae356afc52b3997198eb3cffee9e20132927b77685227b1cafc8"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01--E03": {
+    "before": "E01--E03",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        39,
+        "c733ffef6057403448793a67fe507b218bc4f6ce88c2a1d3d1f4bd84804dc6fd"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "cde5bce8d3d82630eb6f2502734006a14a9551d67d43edb4c755881fc603e9f4"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "2ebc55b85692209b808655219b58eb4c01884ff7bacd8de0e671ffaa8d5948cf"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01--E05": {
+    "before": "E01--E05",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        39,
+        "c733ffef6057403448793a67fe507b218bc4f6ce88c2a1d3d1f4bd84804dc6fd"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "cde5bce8d3d82630eb6f2502734006a14a9551d67d43edb4c755881fc603e9f4"
+      ],
+      [
+        "experiments.jsonl",
+        11,
+        "5d1f6eca76b25417f8feaddc56ebf978eb5d84c8e37196c9b71f8cb9aebf90da"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01--E02": {
+    "before": "E01--E02",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        15,
+        "bfbf530b45cfbce74260d7726349c04dcd85c737b8622fff1cc246b60ab5f72f"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "report.md",
+        15,
+        "bfbf530b45cfbce74260d7726349c04dcd85c737b8622fff1cc246b60ab5f72f"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "cde5bce8d3d82630eb6f2502734006a14a9551d67d43edb4c755881fc603e9f4"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "97440a623fa6adce35d0d37acad779a352a7e885ba9e008a8d4e73eda91c5284"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01-s43--E02-s43": {
+    "before": "E01-s43--E02-s43",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        15,
+        "bfbf530b45cfbce74260d7726349c04dcd85c737b8622fff1cc246b60ab5f72f"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "report.md",
+        15,
+        "bfbf530b45cfbce74260d7726349c04dcd85c737b8622fff1cc246b60ab5f72f"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "39504f88d9002bd8248325e9e4664468b3bed5c01b8e42b72cee2a5686d1393d"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "0e48c8cd5ccc2820c228eb31e687038a3fe2250535ae79c2395b39bc36d6869a"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01-s43--E03-s43": {
+    "before": "E01-s43--E03-s43",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        39,
+        "c733ffef6057403448793a67fe507b218bc4f6ce88c2a1d3d1f4bd84804dc6fd"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "39504f88d9002bd8248325e9e4664468b3bed5c01b8e42b72cee2a5686d1393d"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "ca0ae0c161d9e32e9708dfd9ef6c13ad7f355b5e0bd7ca8202b63fbaaa2d4368"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01--E04": {
+    "before": "E01--E04",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        39,
+        "c733ffef6057403448793a67fe507b218bc4f6ce88c2a1d3d1f4bd84804dc6fd"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "cde5bce8d3d82630eb6f2502734006a14a9551d67d43edb4c755881fc603e9f4"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "8e6a8a71907f538be789554ebfbda23e19cc75ffa03571651ebebdbf05a2fbc6"
+      ]
+    ]
+  },
+  "007-ieee-fraud-detection/E01-s43--E04-s43": {
+    "before": "E01-s43--E04-s43",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        39,
+        "c733ffef6057403448793a67fe507b218bc4f6ce88c2a1d3d1f4bd84804dc6fd"
+      ],
+      [
+        "README.md",
+        57,
+        "357e168b041d81eb20a79fa986153296273f31f1f509c07cb9703b8dc866260d"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "39504f88d9002bd8248325e9e4664468b3bed5c01b8e42b72cee2a5686d1393d"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "672dcc3beee8fe85f57a7f44fefb3f0ffac9d7da5a66aa66925e85a4026d8222"
+      ]
+    ]
+  },
+  "028-web-traffic-time-series-forecasting/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        22,
+        "69cef5da5e59f6140217cab475cdecab9c1f5dac6f1027f1aace41738668752b"
+      ],
+      [
+        "README.md",
+        96,
+        "58a3b087c3a3497ff48c80daba03d9bc2edd1b582b6ef8878cc86517725c804d"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "6fb705da7c82fd4e8a4ddb72c9e4cfa1f0a361038f10387a62369ae5d3c20fb6"
+      ],
+      [
+        "experiments.jsonl",
+        3,
+        "4659bd6556ee7740fab715465a30f01fcf7bd0e93ce50ec55c75f30734b7249b"
+      ]
+    ]
+  },
+  "028-web-traffic-time-series-forecasting/P03--P04": {
+    "before": "P03--P04",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        24,
+        "82e6b0dfb2bb7cbf21174cd7649136726c4dc7aecf96244305683e7821863224"
+      ],
+      [
+        "README.md",
+        128,
+        "937f03f5d95ddd707901e269420430de32500f9dad58e5800ec0ebc0dcf6b3f3"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "79cbf840b8037b8afc044a6449f53a6cbcefd5f2c9bd6f83bf81525884cefaa7"
+      ],
+      [
+        "experiments.jsonl",
+        11,
+        "aa67bfc88f0892f4d127f0f1e3ee9d5e991bcff23b958bc8d214e853f8514387"
+      ]
+    ]
+  },
+  "029-ventilator-pressure-prediction/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        18,
+        "dcae8e15c5814ee2f4874a8cd309e94fe816c5f0834de412e989d80f2cabeb1c"
+      ],
+      [
+        "README.md",
+        57,
+        "4b00fe77d2c5a06b104fd33a19c06f5170cabf503f8b94cf8898dbdeb15c6ea0"
+      ],
+      [
+        "report.md",
+        12,
+        "c2757af46169b80bc11d1210acb715e5e0cf34b3d03903545c9be3c3c0036934"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "26ca86d0e3de73d6d87d9204e15f9134ebead786f79c12b74f24c6c390ede504"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "634cb96002854afa820fb675a3048a93ae767e037150ea9b54a4b06631b16b2c"
+      ]
+    ]
+  },
+  "029-ventilator-pressure-prediction/P05--P04": {
+    "before": "P05--P04",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        38,
+        "e01ccd098967d1c371476044f7ccfd40bf761fe23b2b13758614718b65573a58"
+      ],
+      [
+        "README.md",
+        171,
+        "7e115c37602d524e5b52afdcd486be30fa30461d8938f5af95e354b6a3b6e7c5"
+      ],
+      [
+        "experiments.jsonl",
+        11,
+        "557af5e19ca379ab79d9d62c91a6765ca9adde1e7492d0aab6cb3ea68fc21b9e"
+      ],
+      [
+        "experiments.jsonl",
+        12,
+        "f25326bdc09ae435d4ee385d1fb34650de137ba37d3df287bb5ea1e6d44ab1e8"
+      ]
+    ]
+  },
+  "031-LANL-Earthquake-Prediction/B00-r2--E01-r2": {
+    "before": "B00-r2--E01-r2",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        18,
+        "d210af4abed69877ebefa733ed5c1c69738a530b1a557855c8ad300e2a8ad144"
+      ],
+      [
+        "README.md",
+        60,
+        "7a425baebd3b1d03dd6cb678bdfdb92019ac6c0fa70543251171151b3d292bc1"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "d87118b1715765ec5ae2cf151ced7af06fc6fbc3e5f687dc815fbade11a12d3f"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "2f1bd80865ee605954ee350328e088101493e0f9ff472c631a5ca3d508575f79"
+      ]
+    ]
+  },
+  "031-LANL-Earthquake-Prediction/E01-r2--E04": {
+    "before": "E01-r2--E04",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        22,
+        "dabe97149d3e28cb81861cf63c87f5ca85a4dad967dc505f9bf36861aaab2012"
+      ],
+      [
+        "README.md",
+        60,
+        "7a425baebd3b1d03dd6cb678bdfdb92019ac6c0fa70543251171151b3d292bc1"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "2f1bd80865ee605954ee350328e088101493e0f9ff472c631a5ca3d508575f79"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "e3ec42b123edefc5f3278f58ab6240462e2a50ee6ea2f653edd607e2cf708c2c"
+      ]
+    ]
+  },
+  "032-santander-value-prediction-challenge/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        16,
+        "0398a30e030f6db95f495aff2ffcb40ae63961da6f7d9be15e0a141f04dd909b"
+      ],
+      [
+        "README.md",
+        69,
+        "fff47ea28e8c562e06a2dbb3ace838c3eb43ff2558ecc5dff440e2548ec12ca1"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "6584b0f0b3b680ce41348830e3da117d60e29c58787fd6953a585f961fc85079"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "6c9ff766e9880f94f2d5caf7e2bcf14c48577ef5c238e4fde44bafada3776468"
+      ]
+    ]
+  },
+  "032-santander-value-prediction-challenge/P00--R00": {
+    "before": "P00--R00",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        19,
+        "94efaed09fe1f2db02fb30b507bc465335c81c904253e613285df838f09cd6c7"
+      ],
+      [
+        "README.md",
+        195,
+        "bffc6e933ea3da21bdda9647d44dad1a919e211efdefdce194be8c3a0fb54297"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "58f947fcd805762a021943b5afa68eeb82786cabe8555d0f95e32f7175f57305"
+      ],
+      [
+        "experiments.jsonl",
+        13,
+        "d1f5c4b49169c97e58f29d689a89c0f4945ef4c68e6fa84ab046a2f024cbbbc3"
+      ]
+    ]
+  },
+  "038-humpback-whale-identification/P01--P02": {
+    "before": "P01--P02",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        45,
+        "ba860317af73b0ca58d81f497650734b6fc2d6ae08154b570bdd319b5111b19e"
+      ],
+      [
+        "README.md",
+        213,
+        "679fa232a4b033515d4269430030926adf8f3f51b8701c167b1c7e2730169460"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "e2b5a815aa5ea7834e9f30b98a708f75877b8b3d6897dba5607a8fb811f1a099"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "31a5e90f300068b13b0890ea5ec67abd6e8597d054788aacf091928de6fecf6d"
+      ]
+    ]
+  },
+  "039-quickdraw-doodle-recognition/P03--P04": {
+    "before": "P03--P04",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        40,
+        "74d576879333c012aeb5291a0f834ecd532bd2926a16b7cfe26070e36e828eee"
+      ],
+      [
+        "README.md",
+        167,
+        "0b91d08c0a8ddd7989e81276a1b3c2c176e1ec4bdd1304d351e88b48eb5edaba"
+      ],
+      [
+        "report.md",
+        40,
+        "74d576879333c012aeb5291a0f834ecd532bd2926a16b7cfe26070e36e828eee"
+      ],
+      [
+        "experiments.jsonl",
+        10,
+        "fec99a192216d749c2371be9361a2a14a37347c6f315e097c94f22479c228df2"
+      ],
+      [
+        "experiments.jsonl",
+        11,
+        "b5f4cd616df9b5b6f31ae57490f7e347078f21f22e0fbd51c140f06098cbda7d"
+      ]
+    ]
+  },
+  "040-otto-recommender-system/E01-final--E02-final": {
+    "before": "E01-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        16,
+        "97cb7cbc4a56f4c259b396ae4f014f7e9f925d4c6bb73eca30bf9301d264948a"
+      ],
+      [
+        "README.md",
+        89,
+        "f0484a13e9ff4311a4d44651e92ab4fe542dd3d51bcac9c6d6e0a43589685577"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "a2724a125f15c8c9058ae6fefd611fa2528f0011e56ef2ae8cd51c58b318eb28"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "4178558ad0448f0dad0a32b6ea7ad970be959d15f3028b03c9fd9a1d29258c1d"
+      ]
+    ]
+  },
+  "040-otto-recommender-system/E02-final--E03-final": {
+    "before": "E02-final--E03-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        20,
+        "2cb4ba8c3be056346b7586256f04cee35b9c9f3e5c4570cf4be9b58ad4225f34"
+      ],
+      [
+        "README.md",
+        89,
+        "f0484a13e9ff4311a4d44651e92ab4fe542dd3d51bcac9c6d6e0a43589685577"
+      ],
+      [
+        "report.md",
+        20,
+        "2cb4ba8c3be056346b7586256f04cee35b9c9f3e5c4570cf4be9b58ad4225f34"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "4178558ad0448f0dad0a32b6ea7ad970be959d15f3028b03c9fd9a1d29258c1d"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "8424b477542b2cf75928fd74b166f7599367eb9861b5c0ed6c81344eec0ab281"
+      ]
+    ]
+  },
+  "047-google-quest-challenge/B00--E01": {
+    "before": "B00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        14,
+        "24344970a7d87f4a1d8f66a3ab9fe6bafacdc3ce17ee3c1818d5180a34607226"
+      ],
+      [
+        "README.md",
+        49,
+        "600d708d6dcc742449b2c290d4042e0fc95c592888cfbc5ade9fe779c3703ff1"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "908af94c9f69582318edfbbbdc3b92510c20c0181299476584cf927770355504"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "f2b21655e2986dc9a91feac64834cf60d009e45495600d2e7214bf44197efd42"
+      ]
+    ]
+  },
+  "047-google-quest-challenge/E01-review--E04-review": {
+    "before": "E01-review--E04-review",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        12,
+        "ff492b40ba6afebec6dc407e641f8f0652b36cc5db7ccee39de91af1385ed2e9"
+      ],
+      [
+        "README.md",
+        56,
+        "7aaf43f468ed67ec6dabb8b3395bfe3e05f66ae843f797a96a53e2293854f071"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "635d456d56f6c63b24393918dd001201fbeba7d9cd9bb5cbeb42ae4a4d1a5d10"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "c501e7523dd24d0791f29fbbe1776e83f6c34ea9d971b45cb8e89d608a91f766"
+      ]
+    ]
+  },
+  "081-happy-whale-and-dolphin/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        14,
+        "21465f338bf3152ded97e4f00910f7ab4d9f8148dbc67b8d3a0b6f24c8e8653e"
+      ],
+      [
+        "README.md",
+        56,
+        "ba507e3188b34cb0873321cc147e22b9b1ee321bf4f6d55e8a0ccd7bda022ece"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "982e41b46c06931c42132bf7d1a3c54ee9722cdf36083870dc573772cd7ecbdf"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "50847b0d37b1559da1edf45167a8204febeba94c43772e0e75f244093a546cc5"
+      ]
+    ]
+  },
+  "087-birdclef-2023/E00--E07": {
+    "before": "E00--E07",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        73,
+        "b72428688f6fdd59115c3dc9d82f81693445ac0c8902b12b6dfed753ca5de5b1"
+      ],
+      [
+        "README.md",
+        72,
+        "2f74ebb1c3656c6cb8664751dd03295eca2e0e779bf6cba5c42a02b2ca2a8954"
+      ],
+      [
+        "report.md",
+        73,
+        "b72428688f6fdd59115c3dc9d82f81693445ac0c8902b12b6dfed753ca5de5b1"
+      ],
+      [
+        "report.md",
+        73,
+        "b72428688f6fdd59115c3dc9d82f81693445ac0c8902b12b6dfed753ca5de5b1"
+      ],
+      [
+        "report.md",
+        76,
+        "77774b9eeb75ef0794f08b04ceb8ccc597136c3fd57d4e21ff55f1dd274131da"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "c286476c11539ade6b5f60841387c660fda13557f268942bf5d0133f00d64a04"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "5e8b26ed3798572f79b7b0e12ad676fbdcc502e9a427678731c208d730fba84f"
+      ]
+    ]
+  },
+  "087-birdclef-2023/E00--E03": {
+    "before": "E00--E03",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        60,
+        "062d31a5b7bf5d9d3cf3ec4015d34bcf386088e8920eb196167d01647ee94d35"
+      ],
+      [
+        "README.md",
+        95,
+        "b3a02be089ff284f8a5b4e3dcdae718a39baeb126917ea1d1b4210f0d220df1e"
+      ],
+      [
+        "report.md",
+        60,
+        "062d31a5b7bf5d9d3cf3ec4015d34bcf386088e8920eb196167d01647ee94d35"
+      ],
+      [
+        "report.md",
+        73,
+        "b72428688f6fdd59115c3dc9d82f81693445ac0c8902b12b6dfed753ca5de5b1"
+      ],
+      [
+        "report.md",
+        76,
+        "77774b9eeb75ef0794f08b04ceb8ccc597136c3fd57d4e21ff55f1dd274131da"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "c286476c11539ade6b5f60841387c660fda13557f268942bf5d0133f00d64a04"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "968f2d65c7c06e9e302a41bc300d8106f433422bbfe7c83588c905fc073b8441"
+      ]
+    ]
+  },
+  "051-feedback-prize-2021/E00-final--E03-final": {
+    "before": "E00-final--E03-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        30,
+        "8dd2ef060604f5525c57c7b874338e3cf6ad1d7c3d956c5262b6c1f680c8b3f9"
+      ],
+      [
+        "README.md",
+        24,
+        "a5a8b09e82961654c5c130ebb93635a961d794c5780e3db0bdc97b5d60ca8017"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "c90ace226e216c508dc5d78257cf4a11580c6d704eadedc0909ad83039ebfaf6"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "3931d49684706cb8cc97c76f552fe1972be962606688a893f91015be14a405ee"
+      ]
+    ]
+  },
+  "051-feedback-prize-2021/E00-final--E01-final": {
+    "before": "E00-final--E01-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        28,
+        "39e3b4909605f3a26d2e57b6c10d0ef7953ac7771a2dbb8fe6a07f261e1460a9"
+      ],
+      [
+        "README.md",
+        24,
+        "a5a8b09e82961654c5c130ebb93635a961d794c5780e3db0bdc97b5d60ca8017"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "c90ace226e216c508dc5d78257cf4a11580c6d704eadedc0909ad83039ebfaf6"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "2807e29ec2b76819cd7533f6f0698d880ed7e2224fa87b7a482f8d1432da2193"
+      ]
+    ]
+  },
+  "064-rsna-breast-cancer-detection/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        38,
+        "0b870b83235771ca98a076655416b2521f3ea31523fcb339983e10315140c9bf"
+      ],
+      [
+        "README.md",
+        51,
+        "0d737062da230f730bb988af53c80d62554a1fab2881d4c186b77b18501c6a69"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "48a5a9c1a5c1c8ea77a95cdffbff7ee0419f951004c23199a7c7af694a629a66"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "e1efd39785a47338b7c4a4ba09552e6b4b7fcc81d86428de684d75dbb5ee78d6"
+      ]
+    ]
+  },
+  "067-rsna-2024-lumbar-spine-degenerative-classification/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        25,
+        "0b81ba02c93bbbe39fb8fadf80e85494503e6c00fef3bee4e34b3d448859b983"
+      ],
+      [
+        "README.md",
+        109,
+        "857ba5b4f8824d358aacc4a8af476664bf1a88b89ee10fbc09cf2fdfcd4a01a0"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "c8c29738743b9237d868e66961d36932990e403fe205b7e9efaa508e1c3f04ed"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "56f60078aada116304382484c868e54ac240676f7fe409ea20243a77dc9a60aa"
+      ]
+    ]
+  },
+  "067-rsna-2024-lumbar-spine-degenerative-classification/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        37,
+        "b4e5154e773ad9021f7d4be91532397f1371f4a23b81d8df6703b50c8ecb823c"
+      ],
+      [
+        "README.md",
+        134,
+        "923b41cf2523190db0ad2023a48e076ff3ec9ba34ece6529e338be0fa14f4352"
+      ],
+      [
+        "report.md",
+        37,
+        "b4e5154e773ad9021f7d4be91532397f1371f4a23b81d8df6703b50c8ecb823c"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "49a295ada6915f200c2ff384a7970734dd60d3997a79d57b6cf419cfe4bc477b"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "58eec13ed8a2e9b08f8a3fffe9da754a93a22759b7223fb7f7602d08cf0a5415"
+      ]
+    ]
+  },
+  "069-isic-2024-challenge/B00-p6--E04": {
+    "before": "B00--E04",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        17,
+        "01fbe422bd10433573258ac16139037cfd5c50f478781a1c6fc89f4f9ec7c25c"
+      ],
+      [
+        "README.md",
+        65,
+        "e4d9ee10cf3f8ce737cc2eba7e3655d8e8182e9f20b485bab60f6f5eb15bf50f"
+      ],
+      [
+        "report.md",
+        17,
+        "01fbe422bd10433573258ac16139037cfd5c50f478781a1c6fc89f4f9ec7c25c"
+      ],
+      [
+        "report.md",
+        36,
+        "020b1a37779614114dfb43466048b3a69b21baf1e901d1d9d2261c801f61cb6e"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "98689c905beead39df0722be91e856c58cf04b4c4659c219cde9ecdde44c13a8"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "85d5a30bf6def4d7397d3d765e713fe7cb0f6a7551458c4ea6983d632dcfe8e7"
+      ]
+    ]
+  },
+  "073-airbus-ship-detection/E00-final--E02-final": {
+    "before": "E00-final--E02-final",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        18,
+        "9582fae8903b8785c06bba2b4483b9320c8610d79ea37600d6a28b348d95c18f"
+      ],
+      [
+        "README.md",
+        23,
+        "3ea1ba25695b28ebea88b02b99b8f7c698ca7180af9676d18f1b654cd90aead2"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "ef749ff32a0b3582339d688701500c92bde71e622d03f580a8306c18e0c0fd3c"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "228effa6e725e30d5bb429e8bdc2c0051de9d9efd7e06d5195ee510a24ef7369"
+      ]
+    ]
+  },
+  "077-sartorius-cell-instance-segmentation/E00--E03": {
+    "before": "E00--E03",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        22,
+        "3186ae0d79be69abb93b687ca7d95f5a6d838367e773deb97cf187033b047f03"
+      ],
+      [
+        "README.md",
+        45,
+        "fa38cedd6ec1b34ee93b2bc07da8b7cfab099ee4bf304236516282d5b5522a62"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "cc53a7a73dd2e2dd8ffde71c2eb91c65f1d3743da074966a06ed025f5735e809"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "a56247d54039ff7814c25cb96893dd85cd3eba938d0a2b4d1d43fe8ec1ca25b4"
+      ]
+    ]
+  },
+  "077-sartorius-cell-instance-segmentation/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        33,
+        "81ab87a054215045af8c3f0354d1b75832893b5bb2eb25c6e81220dafba32b07"
+      ],
+      [
+        "README.md",
+        58,
+        "bb2274d5cc73327bbdc28834824d15ffaf87b32f0a8de578a7dd061fe3804c1f"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "1888fe44bfae5877a5011c349b02075835955cb3a1e6ffcd9fb8dc9c5b0627e1"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "3cad10fde945e978ab763cec5375934ee1b0aa61a63d3cbf9d4a520ff037b74f"
+      ]
+    ]
+  },
+  "078-hubmap-organ-segmentation/P6B--P6C": {
+    "before": "P6B--P6C",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        38,
+        "01a2699d974a39099b3b0f32a01f96b22b6de0ae57ae550bde4862f2b356a6f3"
+      ],
+      [
+        "README.md",
+        49,
+        "b440e95225ceae5fa2bec838b7f0c251b831b55385540e97281603106196d7b3"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "6c56272ad8b08e518900852e079856487be371eb83d2c19617b921482f513f44"
+      ],
+      [
+        "experiments.jsonl",
+        9,
+        "82e2ae4c0fa342f6de596dacaa91c532bb09a25ffbd9f91aa0f72c0dbedbd13f"
+      ]
+    ]
+  },
+  "079-hubmap-hacking-the-human-vasculature/E00-r3--E01": {
+    "before": "E00-r3--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        18,
+        "b97ab72dca0b6fe720b2a194f2822220bcd1be58e4facae135c60cbf357a7cad"
+      ],
+      [
+        "README.md",
+        25,
+        "ac80051ecf8be5124da97f31917d0d808ae9dc4875ad2ffb375b3031acbbb78e"
+      ],
+      [
+        "report.md",
+        17,
+        "931ec0d7d7953033ea4cd98c1c598c5eb449b88848b600f011e356af08b3ad01"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "e8893accd81c2b73af8629e0fffee0eaea8ea2b2df2559e0248dfc4a2afa686a"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "f651878354039a06b126634e0ccc9cc8981717640098148280e6ffca79de1fdd"
+      ]
+    ]
+  },
+  "079-hubmap-hacking-the-human-vasculature/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        44,
+        "b8029f45f3f385388062d2c4cce3839ffcb00ddaf634808f97b0cf113193dc34"
+      ],
+      [
+        "README.md",
+        54,
+        "bceb248d150408dc4fe3dea2ff6454fe05c31172bf4457c9e6c72c039e4af2cb"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "35422380b416edc90df47339eb293aea8ffc1a01cedbb4557e4b86644553fc22"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "131b49c67d95683ef8de507bd8f8deed5ae83084173bde36d1a601bc8b955ef6"
+      ]
+    ]
+  },
+  "080-uw-madison-gi-tract-image-segmentation/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        17,
+        "ac1590d1e042aae451dfeb1c1f0357c529afbb81900b872a234d9d84d50e51b3"
+      ],
+      [
+        "README.md",
+        54,
+        "052c34134838c24d6ad4fe20e1fd50292544b470a93237cf3db2da29f85ee467"
+      ],
+      [
+        "report.md",
+        15,
+        "c857bbbaae1267b8bf5d244bd78025bde85ec3f23dd50f7bf0b4f55482406d8e"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "c3ad943d9aef3abd9429fe82ef53e54e0bdeab772d88424fd348bbd3bed72715"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "1efb78f32eca8f9fa843b758a63e78d9e67bae81678ba41cecadb45dcb6d27b1"
+      ]
+    ]
+  },
+  "080-uw-madison-gi-tract-image-segmentation/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        31,
+        "98babb933c08f99d761d4651ec697fabd8c25d1702d2bc544f6db21d7a346454"
+      ],
+      [
+        "README.md",
+        105,
+        "8d07c750df0dda35dfd7890160133a88d8c344f11eccc7a9be7012bb8123c3dc"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "62f38eead3754db3a9370cc0cda5135831ff67561abd9502cafcd273c798402a"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "a202fe837b3679d772be98eee63279661d3d3e07c3e73bda4c6cb112266c9dac"
+      ]
+    ]
+  },
+  "082-google-research-identify-contrails-reduce-global-warming/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        31,
+        "7f749c1c4176a3ce8ff69e7612af3f738de06a2a1ad9e7fa5c1cb14eafd8707b"
+      ],
+      [
+        "README.md",
+        45,
+        "c9a3a23a63822c50797d68811360713074058cc596971fca4276a5f877fb422a"
+      ],
+      [
+        "report.md",
+        31,
+        "7f749c1c4176a3ce8ff69e7612af3f738de06a2a1ad9e7fa5c1cb14eafd8707b"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "6cbcfc39d059ea4a31c17f7197080fdd330046b68af5704cc78daddf57695f48"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "27afb6f5d43d0ba863808c8f4856f440657dae7ace0620e0794ae323a83a114f"
+      ]
+    ]
+  },
+  "082-google-research-identify-contrails-reduce-global-warming/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        42,
+        "cc699e931b1cef73773cfc94161b1e77fd89b7f4d8fa23c36973ed3d1219ab34"
+      ],
+      [
+        "README.md",
+        54,
+        "a7cda9c9a135b099675da54ac4ef6ef74774de113b0fa9bd922632f6898914f3"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "227bd6a6ebcc9364c2f6b3a6349b1db786579bac9c466aafe00b7d2dd165cd43"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "52f498c60153995e5cb5ed0a004898319988e49dbf4abaa22a2225d31ceb23a1"
+      ]
+    ]
+  },
+  "095-open-problems-multimodal/E02--E03": {
+    "before": "E02--E03",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        27,
+        "c74cb66fe394386ef4330495d4dea030581eac9e338417a95014c65656522b39"
+      ],
+      [
+        "README.md",
+        79,
+        "5f6a41853b49d6460de252929a9b8bd2de198de6386a9f01626bd3c1049e4e48"
+      ],
+      [
+        "report.md",
+        27,
+        "c74cb66fe394386ef4330495d4dea030581eac9e338417a95014c65656522b39"
+      ],
+      [
+        "experiments.jsonl",
+        3,
+        "34c45c4afcff311c8dd9ad74258bc488578a4a51e7d9001fd1e9bb76c3fdcde6"
+      ],
+      [
+        "experiments.jsonl",
+        4,
+        "bfbe9a57582fc81692910bd25cb80b536fbae5783e76106a4c5084c951b54290"
+      ]
+    ]
+  },
+  "095-open-problems-multimodal/S00--S01": {
+    "before": "S00--S01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        31,
+        "d6af740ad865e7d65ba3f843a618674944a33381498320f43c7cf6cf402e5260"
+      ],
+      [
+        "README.md",
+        82,
+        "3b64b6741a6962c7e84efd91368a9b82529c4c0502c4078bed672ab71c1a10b2"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "1b5a6356fdf6097fea8e522157bc93fb9da0085b97a9cb2029e46caad28fb940"
+      ],
+      [
+        "experiments.jsonl",
+        8,
+        "357276ff71564e2d09638313e6562478db2fc8698d5ebde39f446dd18d4378ab"
+      ]
+    ]
+  },
+  "096-open-problems-single-cell-perturbations/E04--P6B-r2": {
+    "before": "E04--P6B-r2",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        10,
+        "283aad3ba1a6382a3e83d6b10b238271c35a515cbfacde7523009908c7683402"
+      ],
+      [
+        "README.md",
+        77,
+        "98f434f646ce725b0337f9429c6aa883a27083674106ddca4f68b81b1ede69e8"
+      ],
+      [
+        "report.md",
+        42,
+        "b53b66966ffc499f1b699d7a15b2c4f3f39ae33cb396fd7a19990319c4aba982"
+      ],
+      [
+        "report.md",
+        44,
+        "d1afaabe664787025799533d58bcf58490e5590395e200c308485fb290edbcb0"
+      ],
+      [
+        "report.md",
+        60,
+        "1f685831fcf4f947c4fad2981f98650224fde89c578d12ff1fb35c93c992ee46"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "2cba9c49ec6c33835bdc166c7a9bb8358637f1050169904bc781e4f7a0e69ce4"
+      ],
+      [
+        "experiments.jsonl",
+        12,
+        "875138649c4b1cd0dff3c0e033859267fed7918e8fe3d3ecc670323a0d5edcb1"
+      ]
+    ]
+  },
+  "096-open-problems-single-cell-perturbations/E04--P6A-r2": {
+    "before": "E04--P6A-r2",
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        43,
+        "c1013eae3fdd8b8062464cd6afef21ac202bdca760ae4bf32e7fa0684c40448d"
+      ],
+      [
+        "README.md",
+        77,
+        "98f434f646ce725b0337f9429c6aa883a27083674106ddca4f68b81b1ede69e8"
+      ],
+      [
+        "report.md",
+        42,
+        "b53b66966ffc499f1b699d7a15b2c4f3f39ae33cb396fd7a19990319c4aba982"
+      ],
+      [
+        "report.md",
+        44,
+        "d1afaabe664787025799533d58bcf58490e5590395e200c308485fb290edbcb0"
+      ],
+      [
+        "report.md",
+        60,
+        "1f685831fcf4f947c4fad2981f98650224fde89c578d12ff1fb35c93c992ee46"
+      ],
+      [
+        "experiments.jsonl",
+        5,
+        "2cba9c49ec6c33835bdc166c7a9bb8358637f1050169904bc781e4f7a0e69ce4"
+      ],
+      [
+        "experiments.jsonl",
+        11,
+        "110f631502f16a6329dfc082f72183eb04c9f39e7e330d088f43a11a48b0fd7e"
+      ]
+    ]
+  },
+  "097-stanford-ribonanza-rna-folding/E00--E01": {
+    "before": "E00--E01",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        40,
+        "e7050a60b8af866b48704e0a5444f0e5daa78acbe7530d7942d39d2a3815a970"
+      ],
+      [
+        "README.md",
+        92,
+        "34812b7168d71fc749abd1f6cf83302e6521367adbb10e9d09162543cee1fa35"
+      ],
+      [
+        "report.md",
+        40,
+        "e7050a60b8af866b48704e0a5444f0e5daa78acbe7530d7942d39d2a3815a970"
+      ],
+      [
+        "experiments.jsonl",
+        1,
+        "dca4d90e42b53fd25243516318f028cf0eb35dd44572605638dddfa81d0fc807"
+      ],
+      [
+        "experiments.jsonl",
+        2,
+        "2b929f99d07e118cd67757f55acbd96692c85760ba354631fc725336507ced7f"
+      ]
+    ]
+  },
+  "097-stanford-ribonanza-rna-folding/S01--S02": {
+    "before": "S01--S02",
+    "proposal": true,
+    "refs": [
+      [
+        "report.md",
+        54,
+        "4746c741e85231990cd46022bb01da8446328ca5e9bb0c48398a5887c24fa7d2"
+      ],
+      [
+        "README.md",
+        84,
+        "e00a9707b69bd29da7af69201f6069664b2bc49e77ae1dcec0725b41966cfbe0"
+      ],
+      [
+        "report.md",
+        54,
+        "4746c741e85231990cd46022bb01da8446328ca5e9bb0c48398a5887c24fa7d2"
+      ],
+      [
+        "experiments.jsonl",
+        6,
+        "012a508da0839c7341a9fa1919aee887b787b76272e03c424c8452c5585125fe"
+      ],
+      [
+        "experiments.jsonl",
+        7,
+        "6aa282f31c7c1dd76f8224b6b19366c4f652df6b7e7a3f057b0891133bd31766"
+      ]
+    ]
+  },
+  "096-open-problems-single-cell-perturbations/E04--P6A": {
+    "before": null,
+    "proposal": false,
+    "refs": [
+      [
+        "report.md",
+        8,
+        "f0718a44dce488aa44e110740ac62c1973d4726e741106b312cb97db79195062"
+      ],
+      [
+        "report.md",
+        9,
+        "53edbf105bf06231d021bc3bc814ce7052a9c686507953a04f7326e75763d7f6"
+      ],
+      [
+        "report.md",
+        38,
+        "bcf8f4769dab069f974c034c1f3e316a5b1a40ae38b8beb7b17a28a46fc992e4"
+      ],
+      [
+        "report.md",
+        44,
+        "d1afaabe664787025799533d58bcf58490e5590395e200c308485fb290edbcb0"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "005-home-credit-credit-risk-model-stability": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "9-26", "principle": "group-history", "change": "過去申込", "cards": ["K017"], "factor": "compound", "other": "件数と経過", "metric": "mean_window_gini_stability", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "week-expanding-v1", "period": "週53–65、66–78、79–91", "review": "pending"},
+    {"id": "E01--E02", "baseline": ["E01", null], "candidate": ["E02", null], "lines": "21-27", "principle": "recent", "change": "直近重み", "cards": ["K044"], "factor": "single", "other": "", "metric": "mean_window_gini_stability", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "week-expanding-v1", "period": "週53–65、66–78、79–91", "review": "pending"},
+    {"id": "E01--E04", "baseline": ["E01", null], "candidate": ["E04", null], "lines": "32-36", "principle": "group-history", "change": "融資上限最大値", "cards": [], "factor": "single", "other": "", "metric": "mean_window_gini_stability", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "week-expanding-v1", "period": "週53–65、66–78、79–91", "review": "pending"}
+  ],
+  "006-amex-default-prediction": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "26-33", "principle": "group-history", "change": "履歴平均", "cards": [], "factor": "single", "other": "", "metric": "amex", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "customer-history-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "40-48", "principle": "missing", "change": "欠損率", "cards": [], "factor": "single", "other": "", "metric": "amex", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "customer-history-v1", "period": null, "review": "pending"}
+  ],
+  "008-microsoft-malware-prediction": [
+    {"id": "E00--E02", "baseline": ["E00", null], "candidate": ["E02", null], "lines": "23-43", "principle": "rare", "change": "希少値統合", "cards": ["K013"], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "signature-forward-v1", "period": null, "review": "pending"},
+    {"id": "E00--E03", "baseline": ["E00", null], "candidate": ["E03", null], "lines": "23-30", "principle": "ablation", "change": "製品版除外", "cards": [], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "signature-forward-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "48-54", "principle": "novelty", "change": "未知値数", "cards": [], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "signature-forward-v1", "period": null, "review": "pending"}
+  ],
+  "009-talkingdata-adtracking-fraud-detection": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "23-30", "principle": "frequency", "change": "過去IP件数", "cards": [], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "click-time-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "38-47", "principle": "recent", "change": "過去1時間件数", "cards": [], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "mean_fold", "phase": "unknown", "population": "click-time-v1", "period": null, "review": "pending"}
+  ],
+  "013-bosch-production-line-performance": [
+    {"id": "E00--E02", "baseline": ["E00", null], "candidate": ["E02", null], "lines": "29-34", "principle": "process", "change": "工程情報", "cards": [], "factor": "single", "other": "", "metric": "MCC", "maximize": true, "seed": 13, "basis": "pooled", "phase": "unknown", "population": "time-purged-v1", "period": null, "review": "pending"},
+    {"id": "E00--E04", "baseline": ["E00", null], "candidate": ["E04", null], "lines": "34-47", "principle": "count", "change": "センサー数", "cards": [], "factor": "single", "other": "", "metric": "MCC", "maximize": true, "seed": 13, "basis": "pooled", "phase": "unknown", "population": "time-purged-v1", "period": null, "review": "pending"}
+  ],
+  "016-petfinder-adoption-prediction": [
+    {"id": "E01--E03", "baseline": ["E01", null], "candidate": ["E03", null], "lines": "3-12", "principle": "threshold", "change": "内側閾値", "cards": ["K027"], "factor": "single", "other": "", "metric": "QWK", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "rescuer-image-v1", "period": null, "review": "pending"}
+  ],
+  "037-shopee-product-matching": [
+    {"id": "E00--E02", "baseline": ["E00", null], "candidate": ["E02", null], "lines": "5-17", "principle": "retrieval", "change": "画像候補", "cards": ["K038"], "factor": "single", "other": "", "metric": "mean_f1", "maximize": true, "seed": 42, "basis": "recorded", "phase": "unknown", "population": "split_v1", "period": null, "review": "pending", "constraint": "平均F1表記とfold単純平均の対応は未確認。記録値を併記"},
+    {"id": "E03--E04", "baseline": ["E03", null], "candidate": ["E04", null], "lines": "5-17", "principle": "mutual", "change": "双方向条件", "cards": [], "factor": "single", "other": "", "metric": "mean_f1", "maximize": true, "seed": 42, "basis": "recorded", "phase": "unknown", "population": "split_v1", "period": null, "review": "pending", "constraint": "平均F1表記とfold単純平均の対応は未確認。記録値を併記"}
+  ],
+  "042-jigsaw-unintended-bias-in-toxicity-classification": [
+    {"id": "E01--E03-r2", "baseline": ["E01", null], "candidate": ["E03-r2", null], "lines": "3-15", "principle": "character", "change": "文字特徴", "cards": ["K016"], "factor": "single", "other": "", "metric": "Jigsaw bias AUC", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "normalized-text-group-3fold-v1-seed42", "period": null, "review": "pending"}
+  ],
+  "043-jigsaw-multilingual-toxic-comment-classification": [
+    {"id": "E00--E03", "baseline": ["E00", null], "candidate": ["E03", null], "lines": "7-16", "principle": "adaptation", "change": "対象言語適応", "cards": ["K071"], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "lang-text-group-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "24-28", "principle": "ensemble", "change": "英語のみの予測を混合", "cards": ["K071"], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "lang-text-group-v1", "period": null, "review": "pending"}
+  ],
+  "051-feedback-prize-2021": [
+    {"id": "E00-final--E03-final", "baseline": ["E00-final", null], "candidate": ["E03-final", null], "lines": "30", "principle": "position", "change": "文書位置", "cards": [], "factor": "single", "other": "", "metric": "span macro F1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "essay-group-v1", "period": null, "review": "pending", "constraint": "再実行・再認証と初回は別記録"},
+    {"id": "E00-final--E01-final", "baseline": ["E00-final", null], "candidate": ["E01-final", null], "lines": "28", "principle": "decode", "change": "BIO制約", "cards": ["K067"], "factor": "single", "other": "", "metric": "span macro F1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "essay-group-v1", "period": null, "review": "pending", "constraint": "再実行・再認証と初回は別記録"}
+  ],
+  "057-kaggle-llm-science-exam": [
+    {"id": "E00-r5--E01-r5", "baseline": ["E00-r5", null], "candidate": ["E01-r5", null], "lines": "19-26", "principle": "retrieval", "change": "検索文追加", "cards": ["K072"], "factor": "single", "other": "", "metric": "map3", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "science-group-v1", "period": null, "review": "pending"},
+    {"id": "E01-r5--E02-r5", "baseline": ["E01-r5", null], "candidate": ["E02-r5", null], "lines": "19-26", "principle": "query", "change": "選択肢を検索に追加", "cards": [], "factor": "single", "other": "", "metric": "map3", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "science-group-v1", "period": null, "review": "pending"},
+    {"id": "S00-r5--S01-r5", "baseline": ["S00-r5", null], "candidate": ["S01-r5", null], "lines": "39-46", "principle": "permutation", "change": "選択肢循環平均", "cards": ["K072"], "factor": "single", "other": "", "metric": "map3", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "science-group-v1", "period": null, "review": "pending"}
+  ],
+  "058-eedi-mining-misconceptions-in-mathematics": [
+    {"id": "E00--E04", "baseline": ["E00", null], "candidate": ["E04", null], "lines": "7-32", "principle": "context", "change": "構成概念説明", "cards": [], "factor": "unknown", "other": "検索経路も確認要", "metric": "MAP@25", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "v1", "period": null, "review": "pending"}
+  ],
+  "062-rsna-pneumonia-detection-challenge": [
+    {"id": "E00--E02", "baseline": ["E00", null], "candidate": ["E02", null], "lines": "13-37", "principle": "nms", "change": "重複抑制", "cards": ["K034"], "factor": "single", "other": "", "metric": "image_map", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "pneumonia-group-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "43-50", "principle": "flip-tta", "change": "反転推論", "cards": [], "factor": "single", "other": "", "metric": "image_map", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "pneumonia-group-v1", "period": null, "review": "pending"}
+  ],
+  "064-rsna-breast-cancer-detection": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "38", "principle": "threshold", "change": "内側閾値", "cards": ["K087"], "factor": "single", "other": "", "metric": "pf1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "sgkf_patient_v1", "period": null, "review": "pending"},
+    {"id": "P6A--P6B", "baseline": ["P6A", null], "candidate": ["P6B", null], "lines": "29-50", "principle": "pooling", "change": "meanからmax集約", "cards": [], "factor": "single", "other": "", "metric": "pf1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "sgkf_patient_v1", "period": null, "review": "pending"}
+  ],
+  "067-rsna-2024-lumbar-spine-degenerative-classification": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "25", "principle": "calibration", "change": "logit補正", "cards": ["K083"], "factor": "single", "other": "", "metric": "RSNA 2024 weighted log loss", "maximize": false, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "study-stratified-any-severe-5fold-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "37", "principle": "share", "change": "左右分類器共有", "cards": [], "factor": "compound", "other": "左右共有と右入力反転", "metric": "RSNA 2024 weighted log loss", "maximize": false, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "study-stratified-any-severe-5fold-v1", "period": null, "review": "pending"}
+  ],
+  "068-siim-isic-melanoma-classification": [
+    {"id": "E00--E03", "baseline": ["E00", null], "candidate": ["E03", null], "lines": "7-15", "principle": "class-weight", "change": "陽性重み", "cards": ["K014"], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "patient-duplicate-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "7-41", "principle": "flip-tta", "change": "反転", "cards": [], "factor": "single", "other": "", "metric": "roc_auc", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "patient-duplicate-v1", "period": null, "review": "pending"}
+  ],
+  "069-isic-2024-challenge": [
+    {"id": "B00-p6--E04", "baseline": ["B00-p6", null], "candidate": ["E04", null], "lines": "17", "principle": "sampling", "change": "陰性抽出", "cards": ["K058"], "factor": "unknown", "other": "陰性抽出による学習件数・計算量差", "metric": "pAUC_TPR80", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "patient-v1", "period": null, "review": "pending", "relation": "rerun"}
+  ],
+  "070-tgs-salt-identification-challenge": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "5-18", "principle": "threshold", "change": "内側閾値", "cards": ["K002"], "factor": "single", "other": "", "metric": "mean_iou_precision", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "coverage-group-v1", "period": null, "review": "pending"},
+    {"id": "E00--E03", "baseline": ["E00", null], "candidate": ["E03", null], "lines": "5-24", "principle": "flip-train", "change": "左右反転", "cards": ["K023"], "factor": "single", "other": "", "metric": "mean_iou_precision", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "coverage-group-v1", "period": null, "review": "pending"}
+  ],
+  "072-severstal-steel-defect-detection": [
+    {"id": "E00-r2--E01", "baseline": ["E00-r2", null], "candidate": ["E01", null], "lines": "9-20", "principle": "loss", "change": "非空マスク損失", "cards": [], "factor": "single", "other": "", "metric": "mean_dice", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "v1", "period": null, "review": "pending"},
+    {"id": "E00-r2--E04", "baseline": ["E00-r2", null], "candidate": ["E04", null], "lines": "9-35", "principle": "gate", "change": "欠陥有無分類", "cards": ["K042"], "factor": "single", "other": "", "metric": "mean_dice", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "v1", "period": null, "review": "pending"}
+  ],
+  "073-airbus-ship-detection": [
+    {"id": "E00-final--E02-final", "baseline": ["E00-final", null], "candidate": ["E02-final", null], "lines": "18", "principle": "area", "change": "微小成分除去", "cards": ["K066"], "factor": "single", "other": "", "metric": "image mean F2", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "image-group-v1", "period": null, "review": "pending", "constraint": "再実行・再認証と初回は別記録"}
+  ],
+  "074-global-wheat-detection": [
+    {"id": "E00-r2--E01", "baseline": ["E00-r2", null], "candidate": ["E01", null], "lines": "7-14", "principle": "split", "change": "画像分割", "cards": ["K011"], "factor": "invalid", "other": "撮影元共有", "metric": "wheat-image-precision", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "source-v1", "period": null, "review": "pending"},
+    {"id": "E00-r2--E02", "baseline": ["E00-r2", null], "candidate": ["E02", null], "lines": "7-22", "principle": "resolution", "change": "解像度", "cards": [], "factor": "single", "other": "", "metric": "wheat-image-precision", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "source-v1", "period": null, "review": "pending"}
+  ],
+  "076-tensorflow-great-barrier-reef": [
+    {"id": "E00-r2--E01", "baseline": ["E00-r2", null], "candidate": ["E01", null], "lines": "17-26", "principle": "resolution", "change": "高解像度", "cards": [], "factor": "single", "other": "", "metric": "great_barrier_reef_f2", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "video-v1", "period": null, "review": "pending"},
+    {"id": "E00-r2--E03", "baseline": ["E00-r2", null], "candidate": ["E03", null], "lines": "17-32", "principle": "carry", "change": "直前フレーム補完", "cards": ["K081"], "factor": "diagnostic", "other": "固定検出再生とは別", "metric": "great_barrier_reef_f2", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "video-v1", "period": null, "review": "pending"},
+    {"id": "E00-final--E01-final", "baseline": ["E00-final", null], "candidate": ["E01-final", null], "lines": "40-45", "principle": "resolution", "change": "最終解像度", "cards": [], "factor": "single", "other": "", "metric": "great_barrier_reef_f2", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "video-v1", "period": null, "review": "pending"}
+  ],
+  "077-sartorius-cell-instance-segmentation": [
+    {"id": "E00--E03", "baseline": ["E00", null], "candidate": ["E03", null], "lines": "22", "principle": "area", "change": "面積比棄却", "cards": ["K057"], "factor": "single", "other": "", "metric": "image mean AP IoU", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "sample-group-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "33", "principle": "rerank", "change": "マスク確率で再順位付け", "cards": [], "factor": "single", "other": "", "metric": "image mean AP IoU", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "sample-group-v1", "period": null, "review": "pending"}
+  ],
+  "078-hubmap-organ-segmentation": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "27-33", "principle": "resolution", "change": "解像度", "cards": ["K063"], "factor": "compound", "other": "バッチサイズ", "metric": "mean_dice", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "donor-group-holdout20-cv5-v1", "period": null, "review": "pending"},
+    {"id": "P6B--P6C", "baseline": ["P6B", null], "candidate": ["P6C", null], "lines": "38", "principle": "threshold", "change": "臓器別較正", "cards": ["K079"], "factor": "single", "other": "", "metric": "mean_dice", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "donor-group-holdout20-cv5-v1", "period": null, "review": "pending"}
+  ],
+  "079-hubmap-hacking-the-human-vasculature": [
+    {"id": "E00-r3--E01", "baseline": ["E00-r3", null], "candidate": ["E01", null], "lines": "18", "principle": "resolution", "change": "512px", "cards": ["K063"], "factor": "unknown", "other": "解像度と演算予算の分離未確認", "metric": "Open Images AP@0.60", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "dataset1-leave-one-wsi-out-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "44", "principle": "rotation", "change": "直角回転", "cards": [], "factor": "single", "other": "", "metric": "Open Images AP@0.60", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "dataset1-leave-one-wsi-out-v1", "period": null, "review": "pending"}
+  ],
+  "080-uw-madison-gi-tract-image-segmentation": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "17", "principle": "slices", "change": "近傍スライス", "cards": ["K068"], "factor": "unknown", "other": "近傍スライスと入力幅の分離未確認", "metric": "dice-hd3d-local-v1", "maximize": true, "seed": 80, "basis": "pooled", "phase": "unknown", "population": "v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "31", "principle": "gate", "change": "孤立マスク抑制", "cards": [], "factor": "single", "other": "", "metric": "dice-hd3d-local-v1", "maximize": true, "seed": 80, "basis": "pooled", "phase": "unknown", "population": "v1", "period": null, "review": "pending"}
+  ],
+  "082-google-research-identify-contrails-reduce-global-warming": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "31", "principle": "temporal", "change": "前後フレーム", "cards": ["K068"], "factor": "unknown", "other": "実フレーム追加と入力仕様の差", "metric": "global-dice", "maximize": true, "seed": 82, "basis": "pooled", "phase": "unknown", "population": "official-v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "42", "principle": "soft-label", "change": "票平均", "cards": ["K065"], "factor": "single", "other": "", "metric": "global-dice", "maximize": true, "seed": 82, "basis": "pooled", "phase": "unknown", "population": "official-v1", "period": null, "review": "pending"}
+  ],
+  "084-freesound-audio-tagging-2019": [
+    {"id": "E01--E03", "baseline": ["E01", null], "candidate": ["E03", null], "lines": "11-20", "principle": "pooling", "change": "最大値集約", "cards": [], "factor": "single", "other": "", "metric": "lwlrap", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "curated-group-3fold-v1", "period": null, "review": "pending", "constraint": "R1旧参照不整合。依存範囲を要確認"},
+    {"id": "E02--E05", "baseline": ["E02", null], "candidate": ["E05", null], "lines": "11-26", "principle": "curriculum", "change": "弱ラベルの順序", "cards": ["K035"], "factor": "single", "other": "", "metric": "lwlrap", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "curated-group-3fold-v1", "period": null, "review": "pending", "constraint": "R1旧参照不整合。依存範囲を要確認"}
+  ],
+  "086-birdclef-2021": [
+    {"id": "E00-final--E01-final", "baseline": ["E00-final", null], "candidate": ["E01-final", null], "lines": "13-22", "principle": "soft-label", "change": "副ラベル", "cards": [], "factor": "single", "other": "", "metric": "row_mean_f1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "cor-ssw-v1", "period": null, "review": "pending", "constraint": "再実行・再認証と初回は別記録"},
+    {"id": "E00-final--E04-final", "baseline": ["E00-final", null], "candidate": ["E04-final", null], "lines": "30-42", "principle": "prior", "change": "地点補正", "cards": ["K014"], "factor": "single", "other": "", "metric": "row_mean_f1", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "cor-ssw-v1", "period": null, "review": "pending", "constraint": "再実行・再認証と初回は別記録"}
+  ],
+  "090-child-mind-institute-detect-sleep-states": [
+    {"id": "E00--E04", "baseline": ["E00", null], "candidate": ["E04", null], "lines": "3-15", "principle": "calendar", "change": "現地時刻", "cards": ["K036"], "factor": "single", "other": "", "metric": "event_detection_ap", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "series-3fold-v1", "period": null, "review": "pending"},
+    {"id": "E01--E04", "baseline": ["E01", null], "candidate": ["E04", null], "lines": "10-28", "principle": "calendar", "change": "時間特徴比較", "cards": [], "factor": "compound", "other": "前後統計を時刻に変更", "metric": "event_detection_ap", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "series-3fold-v1", "period": null, "review": "pending"},
+    {"id": "E01-seed2026--E04-seed2026", "baseline": ["E01-seed2026", null], "candidate": ["E04-seed2026", null], "lines": "10-40", "principle": "calendar", "change": "別分割感度", "cards": [], "factor": "diagnostic", "other": "別分割", "metric": "event_detection_ap", "maximize": true, "seed": 2026, "basis": "pooled", "phase": "after", "population": "series-3fold-v1-seed2026", "period": null, "review": "pending", "seed_use": "post_selection"},
+    {"id": "E00-capped--E04-capped", "baseline": ["E00-capped", null], "candidate": ["E04-capped", null], "lines": "42-49", "principle": "control", "change": "候補制限後の構成比較", "cards": [], "factor": "diagnostic", "other": "両端とも候補制限後。初回形式エラーを除外", "metric": "event_detection_ap", "maximize": true, "seed": 42, "basis": "pooled", "phase": "after_external", "population": "series-3fold-v1", "period": null, "review": "pending"}
+  ],
+  "095-open-problems-multimodal": [
+    {"id": "E02--E03", "baseline": ["E02", null], "candidate": ["E03", null], "lines": "27", "principle": "nonlinear", "change": "非線形モデル", "cards": [], "factor": "compound", "other": "RidgeからResidualMLP、容量と最適化経路が変化", "metric": "Row-wise Pearson correlation (test-ratio weighted, multiome 3512-gene mask)", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "donor_gkf3_masked3512_v1", "period": null, "review": "pending"},
+    {"id": "S00--S01", "baseline": ["S00", null], "candidate": ["S01", null], "lines": "31", "principle": "aggregate", "change": "細胞行統計", "cards": [], "factor": "single", "other": "", "metric": "Row-wise Pearson correlation (test-ratio weighted, multiome 3512-gene mask)", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "donor_gkf3_masked3512_v1", "period": null, "review": "pending"}
+  ],
+  "096-open-problems-single-cell-perturbations": [
+    {"id": "E04--P6B-r2", "baseline": ["E04", null], "candidate": ["P6B-r2", null], "lines": "10", "principle": "loss", "change": "ロバスト複合損失", "cards": [], "factor": "compound", "other": "損失を混合", "metric": "mrrmse", "maximize": false, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "celltype-anchor-v1", "period": null, "review": "pending", "relation": "stage"},
+    {"id": "E04--P6A-r2", "baseline": ["E04", null], "candidate": ["P6A-r2", null], "lines": "43", "principle": "target-stats", "change": "厳密内側OOF再評価", "cards": [], "factor": "diagnostic", "other": "再評価", "metric": "mrrmse", "maximize": false, "seed": 42, "basis": "pooled", "phase": "after", "population": "celltype-anchor-v1", "period": null, "review": "pending", "relation": "stage"},
+    {"id": "E04--P6A", "baseline": ["E04", null], "candidate": ["P6A", null], "lines": "38-44", "principle": "target-stats", "change": "旧LOOターゲット統計とSVD", "cards": ["K077"], "factor": "diagnostic", "other": "旧経路。自己ラベル間接依存と内側SVD再計算が交絡", "metric": "mrrmse", "maximize": false, "seed": 42, "basis": "pooled", "phase": "staged", "population": "celltype-anchor-v1", "period": null, "review": "pending", "relation": "stage"}
+  ],
+  "097-stanford-ribonanza-rna-folding": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "40", "principle": "weighting", "change": "SNR重み", "cards": ["K045"], "factor": "compound", "other": "SNR重み・SN=1から全配列・12→8 epoch", "metric": "clipped_mae", "maximize": false, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "cluster20_gkf4_v1", "period": null, "review": "pending"},
+    {"id": "S01--S02", "baseline": ["S01", null], "candidate": ["S02", null], "lines": "54", "principle": "convolution", "change": "層内畳み込み", "cards": [], "factor": "compound", "other": "Depthwise ConvとGLU、容量が変化", "metric": "clipped_mae", "maximize": false, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "cluster20_gkf4_v1", "period": null, "review": "pending"}
+  ],
+  "098-leash-BELKA": [
+    {"id": "E00--E01", "baseline": ["E00", null], "candidate": ["E01", null], "lines": "8-40", "principle": "representation", "change": "完成分子表現", "cards": ["K078"], "factor": "single", "other": "", "metric": "map_3protein", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "bb-group-v1", "period": null, "review": "pending", "constraint": "外側checkpointの履歴は再現・独立性に制約。報告書28行", "block": "外側利用制約"},
+    {"id": "P6C--P6B", "baseline": ["P6C", null], "candidate": ["P6B", null], "lines": "8-52", "principle": "auxiliary", "change": "補助タスク入りモデルへ置換", "cards": [], "factor": "single", "other": "", "metric": "map_3protein", "maximize": true, "seed": 42, "basis": "pooled", "phase": "unknown", "population": "bb-group-v1", "period": null, "review": "pending", "constraint": "外側checkpointの履歴は再現・独立性に制約。報告書28行", "block": "外側利用制約"}
+  ]
+}

@@ -222,7 +222,12 @@ def check() -> None:
             if path == files[0]:
                 allowed.extend(
                     ROOT / name
-                    for name in ("PROGRESS.md", "AGENTS.md", "catalog/kaggle100_catalog.md")
+                    for name in (
+                        "PROGRESS.md",
+                        "AGENTS.md",
+                        "catalog/kaggle100_catalog.md",
+                        "tools/phase5c/README.md",
+                    )
                 )
             require(dest in allowed, link)
             if anchor or label.startswith("F"):

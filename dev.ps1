@@ -29,6 +29,7 @@ function Invoke-Test {
 
 function Invoke-CheckTests([string[]] $Competitions = @()) {
     Invoke-Native uv run pytest tests
+    Invoke-Native uv run python -m pytest tools/phase5c
     if ($Competitions.Count -eq 0) {
         $Competitions = @(Get-ChildItem competitions -Directory | ForEach-Object { $_.FullName })
     }

@@ -1,2 +1,3 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+public-data/review-02/snapshot.json text eol=lf

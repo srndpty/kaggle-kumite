@@ -34,6 +34,33 @@ jobs:
       # competitions/ の型検査に ML ライブラリが要るため、全既定グループ（audio含む。torch は CPU 版）を入れる。
       - run: uv sync --locked
         if: steps.scope.outputs.mode != 'docs'
+      - name: 公開候補の追跡範囲・固定指紋・異常対照
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -S tools/phase5a3b/check.py public-data/review-02
+          python3 - <<'PY'
+          from pathlib import Path
+          from subprocess import check_output
+          from tools.phase5a3b.probe import probe
+          from tools.phase5a3b.generate import BOOK, COPY, sha
+
+          if sha(BOOK.read_bytes()) != COPY:
+              raise SystemExit("文章辞書の指紋不一致")
+
+          root = Path("public-data")
+          folder = root / "review-02"
+          tracked = check_output(["git", "ls-files", "-z", "--", "public-data", "tmp"])
+          if tracked != b"public-data/review-02/snapshot.json\0":
+              raise SystemExit("未承認の追跡範囲")
+          if root.is_symlink() or list(root.iterdir()) != [folder] or folder.is_symlink():
+              raise SystemExit("未承認のファイルまたはリンク")
+          if len(probe(folder)) != 55:
+              raise SystemExit("異常対照数")
+          print("55 異常対照を確認")
+          PY
+      - run: uv run --frozen python -m pytest -q tests/test_phase5a_public.py
+        if: steps.scope.outputs.mode != 'docs'
       - name: Quality Gate ポリシー弱体化検査
         if: github.event_name == 'pull_request' && steps.scope.outputs.mode != 'docs'
         shell: bash

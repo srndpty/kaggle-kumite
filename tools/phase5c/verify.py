@@ -12,8 +12,8 @@ from tools.phase5a3b.check import inspect, need, regular
 
 HERE = Path(__file__).resolve().parent
 ASSETS = {
-    "search.js": "155b280e7ed3f4b33a85e93a0c31ec57ba25a5bb612ab6b8a89280ec5ffdb1ac",
-    "style.css": "b8a57184eef859d1fb41d7d50bf8e009666ce6a83f1a02de785f0bff82a658c4",
+    "search.js": "34eb336d7e88f0a9c40c01e797a5311b638d395476f388a96c384e7ce2245443",
+    "style.css": "e11b1b1cfa497296cb8b8bb46afd0f6cdb4891aaa85d986e5af89a742a4fcf03",
 }
 STATIC = {"index", "competitions", "cards", "themes", "search", "about", "guide", "compare"}
 FORBIDDEN = re.compile(

@@ -33,6 +33,9 @@ def test_bundle(tmp_path: Path) -> None:
             "C:\\",
         ]:
             assert forbidden not in doc
+        # JS の属性セレクタは配信ページのリンクではない。
+        if path.suffix != ".html":
+            continue
         for url in re.findall(r'(?:href|src|action)="([^"]+)"', doc):
             name, _, fragment = url.partition("#")
             target = dest / name.split("?")[0] if name else path
@@ -42,6 +45,7 @@ def test_bundle(tmp_path: Path) -> None:
     home = (dest / "index.html").read_text("utf8")
     assert "#099 の公式 0 点" in home and "79件" in home and "94枚" in home
     search = (dest / "compare.html").read_text("utf8")
+    assert "図は" not in search and "観測欄は RMSPE の差" in search
     assert search.count('class="comparison"') == 30
     assert search.count("比較不能　") == 6 and search.count("記載値のみ　") == 12
     assert search.count("差分のみ（両端非掲載）") == 18
@@ -156,6 +160,17 @@ def test_routes(tmp_path: Path) -> None:
     assert.deepStrictEqual(ids("",{status:"外部未達"}),["C088","C091"]);
     assert.deepStrictEqual(ids("",{metric:"LogLoss（レーダー分類）",task:"レーダー分類",kind:"K"}),["K112"]);
     assert.deepStrictEqual(ids("",{metric:"RMSPE",method:"早期停止"}),["C019","K113"]);
+    assert.deepStrictEqual(ids("独自貢献",{status:"代替承認"}),["K110"]);
+    assert.deepStrictEqual(ids("スコアへの影響",{metric:"RMSPE"}),["K113"]);
+    assert.deepStrictEqual(ids("スコアへの影響 早期停止"),["K113"]);
+    assert.deepStrictEqual(ids("セグメンテーション",{metric:"Dice"}),["K063"]);
+    const cards = items.filter(x=>/^K[0-9]+ F/.test(x.ids));
+    assert.strictEqual(cards.length,19);
+    for (const card of cards){
+      const statuses=new Set(card.fields.map(f=>f.status).filter(Boolean));
+      assert(statuses.size);
+      for (const status of statuses) assert(ids(card.name,{status}).includes(card.ids.split(" ")[0]),card.name);
+    }
     for (const q of ["Rossmann RMSLE","Rossmann Private"]) assert.deepStrictEqual(ids(q),[]);
     assert.deepStrictEqual(ids("AP@0.60",{status:"完了・再審議"}),[]);
     assert.deepStrictEqual(ids("AP@0.60",{status:"公式記録"}),["C079","K063"]);
@@ -246,3 +261,31 @@ def test_asset_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             with pytest.raises(ValueError, match="静的資産の禁止情報"):
                 verify(dest, pages)
             path.write_bytes(orig)
+
+
+def test_accessible_catalog_and_restore(tmp_path: Path) -> None:
+    dest = tmp_path / "static"
+    build(dest)
+    for path in dest.glob("*.html"):
+        doc = path.read_text("utf8")
+        assert '<main id="content" tabindex="-1">' in doc and 'href="#content"' in doc
+        assert doc.count("<h1") == 1
+        ids = re.findall(r' id="([^"]+)"', doc)
+        assert len(set(ids)) == len(ids)
+    for name in ("search", "cards", "competitions", "compare"):
+        doc = (dest / f"{name}.html").read_text("utf8")
+        assert "<noscript>" in doc
+        assert doc.count('role="status"') >= 2
+        assert "<summary>" in doc
+    script = """
+    const {selection} = require("./search.js");
+    const assert = require("assert").deepStrictEqual;
+    const p = new URLSearchParams("pick=F03-C019&pick=F03-C019&pick=F99-C000");
+    const allowed = new Set(["F03-C019","F19-C100"]);
+    const test = hash => [...selection(p, hash, allowed)];
+    assert(test(""),["F03-C019"]);
+    assert(test("#pick="),[]);
+    assert(test("#pick=F19-C100,F19-C100,F09-C000"),["F19-C100"]);
+    assert(test("#pick=%xx"),["F03-C019"]);
+    """
+    subprocess.run(["node", "-e", script], cwd=dest, check=True)

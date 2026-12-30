@@ -87,11 +87,11 @@ def page(title: str, body: str) -> str:
 <title>{h(title)} ｜ Kaggle Kumite</title><link rel="stylesheet" href="style.css">
 <script defer src="search.js"></script></head><body>
 <a class="skip" href="#content">本文へ</a>
-<header><nav><a class="brand" href="index.html"><i aria-hidden="true"></i>Kaggle Kumite</a>
+<header><nav aria-label="主要メニュー"><a class="brand" href="index.html"><i aria-hidden="true"></i>Kaggle Kumite</a>
 <a href="competitions.html">コンペ</a><a href="cards.html">知見</a><a href="themes.html">テーマ</a><a href="compare.html">比較</a><a href="guide.html">実践ガイド</a>
 <a href="search.html" class="lookup">検索</a></nav></header>
-<main id="content">{body}</main>
-<footer><a href="index.html">Kaggle Kumite</a><a href="about.html">評価と掲載範囲</a><a href="guide.html">実践ガイド</a><small>review-02</small></footer>
+<main id="content" tabindex="-1">{body}</main>
+<footer><a href="#content">本文の先頭へ</a><a href="index.html">Kaggle Kumite</a><a href="about.html">評価と掲載範囲</a><a href="guide.html">実践ガイド</a><small>review-02</small></footer>
 </body></html>"""
 
 
@@ -125,7 +125,7 @@ def home(d: Row, tags: dict[str, Row], findings: dict[str, Row]) -> str:
         cases += f"""<a class="case" href="{link}"><small>{k}　/　{h(t["task"])}</small>
         <h3>{TITLES[k]}</h3><b>{headline}</b><p>{description}</p><span>{h(f["level"])}　↗</span></a>"""
     themes = "".join(
-        f'<a href="themes.html#topic{i}"><small>{i:02}</small>{h(t)} <span>→</span></a>'
+        f'<a href="themes.html#topic{i}"><small>{i:02}</small>{h(t)} <span aria-hidden="true">→</span></a>'
         for i, t in enumerate(dict.fromkeys(x["theme"] for x in tags.values()), 1)
     )
 
@@ -251,7 +251,7 @@ def chart(fid: str, rows: list[Row]) -> str:
 
 
 INTRO = {
-    "F03": "A は外側の正解で早期停止。B は過去2窓から反復数を固定。C は A の停止回数で再学習した診断対照です。図は RMSPE の差、本文の % は相対差です。",
+    "F03": "A は外側の正解で早期停止。B は過去2窓から反復数を固定。C は A の停止回数で再学習した診断対照です。観測欄は RMSPE の差（候補 − 対照）、本文の % は相対差です。",
     "F19": "同点で選ばれた回数と、その候補だけが短縮できた手数を分けて考えます。開発中に選んだ方法を別の問題で確かめます。",
     "F16": "文字モデルの CV は E00-r3、外部評価は選定後に提出した別 run の E00-d1 です。",
     "F10": "全体の改善に対して起点1と5で悪化。学習損失と早期停止指標の変更を分離できません。",
@@ -339,7 +339,7 @@ def compare(
         tag = tags[f["topic"]]
         operation = scope(key, tag, rows)["label"]
         choices += f'<label><input name="pick" type="checkbox" value="{key}"> {fid} · #{cid[1:]}　{h(operation)}</label>'
-        panels += f"""<section class="comparison" data-group="{key}" hidden>
+        panels += f"""<section class="comparison" data-group="{key}">
         <small>{fid} · #{cid[1:]}　/　{h(tag["task"])}</small>
         <h2>{h(operation)}</h2>{link(cid[1:] + ".html", comps[cid]["title"])}
         <p>{h(INTRO.get(fid, ""))}</p>{records(rows, True)}
@@ -351,8 +351,8 @@ def compare(
     <h1>事例を比較する</h1>
     <p>差は各課題内の候補 − 対照。指標が同じでも、母集団・系列・集約・分割の一致は保証されません。数値の順位付けには使えません。</p>
     <div class="presets">{presets}</div>
-    <details id="choose"><summary>文案とコンペを選ぶ</summary><form class="options" action="compare.html">
-    {choices}<button>選択を反映</button></form></details>
+    <noscript>選択比較には JavaScript が必要です。各組の記録を順に掲載します。</noscript><details id="choose" hidden><summary>文案とコンペを選ぶ</summary><form class="options" action="compare.html">
+    {choices}<button>選択を反映</button><button type="button" id="empty">選択をクリア</button><span role="status" id="draft"></span></form></details>
     <p role="status" id="selection"></p><div class="columns">{panels}</div></div>""",
     )
 
@@ -445,7 +445,7 @@ def index_page(
         )
         items += f"""<section class="item" id="{rid}" data-name="{h(r["title"])}" data-ids="{rid} {fid or ""}" data-fields="{h(json.dumps(attrs, ensure_ascii=False))}">
         <small>{label}　/　{state}</small><h2>{heading}</h2><p>{h(info)}</p>
-        {f'<div class="picks">{picks}</div>' if picks else ""}</section>"""
+        {f'<div class="picks" hidden>{picks}</div>' if picks else ""}</section>"""
     filters = ""
     for k, label in facets.items():
         options = "".join(f"<option>{h(v)}</option>" for v in sorted(values[k]))
@@ -455,10 +455,14 @@ def index_page(
     return page(
         title,
         f"""<div class="catalog"><small>INDEX　/　100 コンペ · 113 カード · 19 文案</small>
-    <h1>{title}</h1><p>複数語は空白で区切ります。詳細未審議は索引のみで、表題には仮説も含みます。属性は文案と課題の組で照合。本文・制約はカード内の一文で検索し、課題別の属性とは組み合わせません。</p>
-    <form class="filters" action="{kind}.html"><label class="query">キーワード<input name="q" type="search" placeholder="例　K110、#019、画像分類" maxlength="120"></label>
-    {filters}<button>検索する</button><a href="{kind}.html">条件を解除</a></form>
-    <div class="toolbar"><b role="status" id="count"></b><a id="compare" href="compare.html">比較する</a></div>
+    <h1>{title}</h1><details><summary>検索範囲と未審議の表題について</summary><p>複数語は空白で区切ります。詳細未審議は索引のみで、表題には仮説も含みます。表題はカード共通です。手法・指標・評価状況は同じ課題の組で照合します。本文・制約はカード内の一文で検索し、課題別の属性とは組み合わせません。</p></details><noscript>検索・比較の選択には JavaScript が必要です。一覧から詳細を閲覧できます。</noscript>
+    <form hidden class="filters" action="{kind}.html"><label class="query">キーワード<input name="q" type="search" placeholder="例　K110、#019、画像分類" maxlength="120"></label>
+    <details class="facets" open><summary>絞り込み<span id="active"></span></summary><div>{filters}</div></details>
+    <button>検索する</button><a href="{kind}.html">条件を解除</a></form>
+    <details id="tray" hidden><summary>選択中の組を確認・解除</summary><ul></ul>
+    <button type="button">すべて解除</button></details>
+    <div id="notice" role="status"></div>
+    <div class="toolbar" hidden><button type="button" id="up">条件へ ↑</button><b role="status" id="count"></b><a id="compare" href="compare.html">比較する</a></div>
     <div id="list">{items}</div></div>""",
     )
 

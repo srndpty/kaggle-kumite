@@ -11,13 +11,19 @@ Kaggleの100課題で仮説を立て、モデルを比較し、外部評価の�
 完了には代替承認1件と歴史的な完了を維持して再審議する4件を含み、外部未達は2件。
 [review-02](public-data/review-02/snapshot.json) の「実施状況と監査記録」（SA）に基づく審議用の集計で、公式への再照会は行っていない。
 
+## ローカルで検索・比較する
+
+初めて読む場合は総括の代表事例から横断分析へ進み、次の実験を考えるときは実践ガイドを参照してください。静的サイトでは「候補の相補性」や「早期停止」で検索し、条件ごとの違いを比較できます。
+
+Python 3.12 または 3.13 でリポジトリ直下から `python -S -m tools.phase5c.build tmp/preview` を実行し、`tmp/preview/index.html` を開きます。出力先には未使用の名前を指定してください。閲覧版の生成に Kaggle 認証や学習データは不要です。[検査・更新と引き渡し手順](tools/phase5c/README.md)も参照してください。
+
 ## リポジトリの案内
 
 - コンペ一覧: [catalog/kaggle100_catalog.md](catalog/kaggle100_catalog.md)
 - 全体進捗: [PROGRESS.md](PROGRESS.md)
 - 進め方・規約: [AGENTS.md](AGENTS.md)
 
-## セットアップ
+## 実験用のセットアップ
 
 必要なもの: [uv](https://docs.astral.sh/uv/)、PowerShell 7、kaggle CLI（`~/.kaggle/kaggle.json` 設定済み）。
 

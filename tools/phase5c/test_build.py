@@ -3,8 +3,10 @@
 import json
 import re
 import subprocess
+from collections import Counter
 from html import unescape
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -289,3 +291,171 @@ def test_accessible_catalog_and_restore(tmp_path: Path) -> None:
     assert(test("#pick=%xx"),["F03-C019"]);
     """
     subprocess.run(["node", "-e", script], cwd=dest, check=True)
+
+
+def test_failed_bundle_never_published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tools.phase5c import verify as checks
+
+    dest = tmp_path / "preview"
+    monkeypatch.setitem(checks.ASSETS, "style.css", "0" * 64)
+    with pytest.raises(ValueError, match="静的資産の指紋"):
+        build(dest)
+    assert not dest.exists() and not list(tmp_path.iterdir())
+
+
+# 5C.2 の30組の審議表。操作名はスナップショットだけからは決まらない。
+REVIEWED_OPERATIONS = {
+    "F01-C001": "内側OOF（直接比較）",
+    "F02-C019": "分割別の店舗統計追加（直接比較）",
+    "F02-C024": "分割別の特徴比較（条件）",
+    "F03-C019": "早期停止（直接比較）",
+    "F04-C096": "低ランク統計（直接比較）",
+    "F05-C019": "暦の打ち切り（直接比較）",
+    "F06-C019": "対数変換（直接比較）",
+    "F06-C024": "対数変換（直接比較）",
+    "F07-C001": "単一モデルと4平均（記載・診断）",
+    "F07-C019": "全量再学習（記載・診断）",
+    "F07-C024": "全量再学習（直接比較）",
+    "F07-C027": "全量再学習（直接比較）",
+    "F07-C060": "近傍処理（背景）",
+    "F08-C060": "近傍平均（直接比較）",
+    "F09-C029": "採点区間（直接比較）",
+    "F10-C028": "損失の頭打ちと停止指標変更（直接比較）",
+    "F11-C028": "整数丸め（直接比較）",
+    "F12-C071": "解像度（直接比較）",
+    "F12-C078": "解像度（直接比較・バッチサイズ変更を伴う）",
+    "F12-C079": "解像度（直接比較）",
+    "F12-C080": "操作保留（反例・操作の特定不可）",
+    "F13-C072": "空マスク判定（直接比較）",
+    "F14-C077": "重複棄却（直接比較）",
+    "F15-C065": "重み補正（直接比較）",
+    "F15-C066": "学習重み変更（制約）",
+    "F15-C067": "重み補正（直接比較）",
+    "F16-C056": "平均負対数尤度（CV直接比較・外部は別run診断）",
+    "F17-C039": "件数調整（直接比較）",
+    "F18-C061": "バンド差と角度（直接比較）",
+    "F19-C100": "問題別選択（直接比較）",
+}
+
+
+def check_groups(page: str, data: dict[str, Any]) -> None:
+    cards = {f["id"]: f["card"] for f in data["findings"]}
+    groups: dict[str, set[str]] = {}
+    for row in data["observations"]:
+        key = row["claim"] + "-" + row["competition"]
+        groups.setdefault(key, set()).add(row["id"])
+    assert len(groups) == 30 and groups.keys() == REVIEWED_OPERATIONS.keys()
+    ids = [o["id"] for o in data["observations"]]
+    assert len(ids) == len(set(ids)) == 84
+    sections = re.findall(
+        r'<section class="comparison" data-group="([^"]+)">(.*?)</section>', page, re.S
+    )
+    assert Counter(key for key, _ in sections) == Counter(groups.keys()), "比較グループ"
+    assert Counter(re.findall(r'data-observation="([^"]+)"', page)) == Counter(ids), "観測の一意性"
+    choices = re.findall(
+        r'<label><input name="pick" type="checkbox" value="([^"]+)"> (.*?)</label>', page
+    )
+    assert Counter(key for key, _ in choices) == Counter(groups.keys()), "選択肢集合"
+    assert page.count('name="pick"') == len(groups)
+    for key, section in sections:
+        fid, cid = key.split("-")
+        title = f"{fid} · #{cid[1:]}"
+        operation = REVIEWED_OPERATIONS[key]
+        assert Counter(re.findall(r'data-observation="([^"]+)"', section)) == Counter(
+            groups[key]
+        ), f"所属 {key}"
+        assert unescape(dict(choices)[key]) == title + "　" + operation, f"選択肢 {key}"
+        assert f"<small>{title}　/" in section and f"<h2>{operation}</h2>" in section, f"操作 {key}"
+        assert re.findall(r'href="([^"]+)"', section) == [
+            cid[1:] + ".html",
+            cards[fid] + ".html",
+        ], f"リンク {key}"
+
+
+def test_observation_identity_and_display() -> None:
+    """表示用の関数とは独立に、同じ行の数値・系列・両端・出典を突合する。"""
+    from tools.phase5b.check import observation
+
+    data = inspect(Path(__file__).resolve().parents[2] / "public-data/review-02")
+    pages = render(data)
+    check_groups(pages["compare.html"], data)
+    cards = {f["id"]: f["card"] for f in data["findings"]}
+    for o in data["observations"]:
+        observation(o)  # 文書側の差分・改善方向・出典検査
+        location = f"#{o['competition'][1:]} · {o['evaluation']} / {o['series']} · {o['position']} · {o['metric']}"
+        if o["seed"] is not None:
+            location += f" · seed {o['seed']}"
+        ends = f"{o['baseline'] or '対照記載なし'} → {o['candidate'] or '候補記載なし'}"
+        source = f"{o['role']}　{o['id']}　{o['source']}"
+        precision = o["precision"]
+        values = [
+            f"{o[k]:,.{precision}f}" if o[k] is not None else "欠測" for k in ("left", "right")
+        ]
+        if o["form"] == "reported":
+            expected = "記載値のみ　" + (" / ".join(x for x in values if x != "欠測") or "欠測")
+        elif o["form"] == "incomparable":
+            expected = "比較不能　" + " / ".join(values)
+        else:
+            base = " → ".join(values) if o["form"] == "pair" else "差分のみ（両端非掲載）"
+            change = f"{o['delta']:+,.{precision}f}（{o['effect']}）"
+            if o["delta"] == 0:
+                change = "0（完全同値）" if o["zero"] == "exact" else "表示精度未満の" + o["effect"]
+            expected = base + "　差 " + change
+        for stem in ("compare", cards[o["claim"]], o["competition"][1:]):
+            row = (
+                pages[stem + ".html"]
+                .split(f'data-observation="{o["id"]}"', 1)[1]
+                .split("</li>", 1)[0]
+            )
+            sense = {"min": "小さい方が良い", "max": "大きい方が良い", "none": "記述"}[
+                o["direction"]
+            ]
+            assert (
+                unescape(row.split("<small>", 1)[1].split("</small>", 1)[0])
+                == location + " · " + sense
+            ), f"方向 {stem} {o['id']}"
+            for token in (
+                ends,
+                source,
+                f"<strong>{expected}</strong>",
+                f'data-form="{o["form"]}"',
+            ):
+                assert token in unescape(row), (stem, o["id"], token)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("小さい方が良い", "大きい方が良い"),
+        ("大きい方が良い", "小さい方が良い"),
+        (" · 記述</small>", " · 記述 · 大きい方が良い</small>"),
+        (" · 小さい方が良い</small>", "</small>"),
+    ],
+)
+def test_wrong_direction(monkeypatch: pytest.MonkeyPatch, old: str, new: str) -> None:
+    def changed(data: dict[str, Any]) -> dict[str, str]:
+        pages = render_original(data)
+        assert old in pages["compare.html"]
+        pages["compare.html"] = pages["compare.html"].replace(old, new, 1)
+        return pages
+
+    render_original = render
+    monkeypatch.setitem(globals(), "render", changed)
+    with pytest.raises(AssertionError, match="方向"):
+        test_observation_identity_and_display()
+
+
+def test_misplaced_group() -> None:
+    data = inspect(Path(__file__).resolve().parents[2] / "public-data/review-02")
+    page = render(data)["compare.html"]
+    rows = re.findall(r"<li data-observation=.*?</li>", page, re.S)
+    for left, right, reason in [
+        ('data-group="F03-C019"', 'data-group="F19-C100"', "所属"),
+        ('value="F03-C019"', 'value="F19-C100"', "選択肢"),
+        (rows[0], rows[-1], "所属"),
+    ]:
+        changed = page.replace(left, "__swap__").replace(right, left).replace("__swap__", right)
+        with pytest.raises(AssertionError, match=reason):
+            check_groups(changed, data)
+    with pytest.raises(AssertionError, match="比較グループ"):
+        check_groups(page.replace('data-group="F03-C019"', 'data-group="F19-C100"'), data)
